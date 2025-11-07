@@ -1,0 +1,33 @@
+{
+  "name": "@svelte-third-parties/monorepo",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r dev",
+    "build": "pnpm -r build",
+    "preview": "pnpm -r preview",
+    "package": "pnpm -r package",
+    "check": "pnpm -r check",
+    "lint": "prettier --check . && eslint .",
+    "format": "prettier --write .",
+    "test": "pnpm -r test",
+    "release": "changeset publish"
+  },
+  "devDependencies": {
+    "@changesets/cli": "catalog:",
+    "@eslint/compat": "catalog:",
+    "@eslint/js": "catalog:",
+    "@types/eslint": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-plugin-svelte": "catalog:",
+    "globals": "catalog:",
+    "prettier": "catalog:",
+    "prettier-plugin-svelte": "catalog:",
+    "typescript-eslint": "catalog:"
+  },
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "pnpm": "^10.20.0"
+  }
+}
