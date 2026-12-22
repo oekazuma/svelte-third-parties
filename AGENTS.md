@@ -40,7 +40,7 @@ Each vendor has its own entry point: `svelte-third-parties/google`, `/meta`, `/t
 
 - `GoogleAnalytics` and `GoogleTagManager` initialize in `$effect.pre`, not `onMount`. Children run `onMount` before their parents, so events sent there would be queued before the `config` command.
 - gtag.js ignores plain arrays in the data layer, so `ga.ts` pushes `arguments` objects.
-- `loadScript` skips both the initialization and the script when the page already has the same URL. Remounts and duplicate components rely on it. With `trigger` the commands are queued at once and only the script waits, so it also remembers the URLs it has initialized.
+- `loadScript` skips both the initialization and the script when the page already has the same URL. Remounts and duplicate components rely on it. With `trigger` the commands are queued at once and only the script waits, so it also remembers the URLs it has initialized. A script that failed is removed, so the next component loads it again, without repeating the commands.
 - `fbevents.js` stops reading its queue at `consent revoke`, so the stub in `meta/pixel.ts` keeps one consent command, the latest, at the front.
 - `events.js` of TikTok replaces the methods of `window.ttq`, so the stub must not define them again for the next pixel. `holdConsent` keeps events and `revokeConsent` drops them, which is why `defaultConsent` uses the first.
 - All Meta pixels share one script URL, so `meta/pixel.ts` remembers the pixel IDs it has started instead of relying on `loadScript`.

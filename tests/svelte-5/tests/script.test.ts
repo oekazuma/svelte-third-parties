@@ -16,7 +16,7 @@ const scripts = (page: Page, name: string) => page.locator(`script[src="https://
 
 /** Clicks without the pointer events that a visitor causes. */
 const click = (page: Page, name: string) =>
-  page.getByRole('button', { name }).evaluate((button) => (button as HTMLButtonElement).click());
+  page.getByRole('button', { name, exact: true }).evaluate((button) => (button as HTMLButtonElement).click());
 
 /** What the handlers of one script reported. */
 const calls = async (page: Page, name: string) =>
@@ -60,6 +60,22 @@ test('a script that fails is loaded again by the next component', async ({ page 
   await click(page, 'Second');
   await expect.poll(() => calls(page, 'second')).toEqual(['second load', 'second ready DIV']);
   await expect(scripts(page, 'widget')).toHaveCount(1);
+});
+
+test('loads a script again that failed in another component of the library', async ({ page }) => {
+  const url = 'https://connect.facebook.net/en_US/fbevents.js';
+  await page.route(url, (route) => route.abort());
+  await page.goto('/script');
+  const failed = page.waitForEvent('requestfailed', (request) => request.url() === url);
+  await click(page, 'Pixel');
+  await failed;
+
+  await (
+    await hold(page, url)
+  )();
+  await click(page, 'Script of the pixel');
+  await expect.poll(() => calls(page, 'pixel')).toEqual(['pixel load', 'pixel ready DIV']);
+  await expect(page.locator(`script[src="${url}"]`)).toHaveCount(1);
 });
 
 test('a script that removes its own element runs only once', async ({ page }) => {

@@ -7,7 +7,10 @@ const commands = [
   ['config', 'G-TEST']
 ];
 
+const gtag = '**/metrics/gtag.js?*';
+
 test('`interaction` queues the commands and loads the script when the visitor uses the page', async ({ page }) => {
+  await page.route(gtag, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
   await page.goto('/trigger');
   const script = page.locator('script[src*="/metrics/gtag.js"]');
   // `evaluate` clicks without the pointer events that a visitor causes
@@ -33,6 +36,24 @@ test('a component that is removed before its trigger loads nothing', async ({ pa
   await page.keyboard.press('Tab');
   await expect(page.locator('script[src*="gtm.js"]')).toHaveCount(1);
   await expect(page.locator('script[src*="/metrics/gtag.js"]')).toHaveCount(0);
+});
+
+test('a script that fails is loaded again when the component returns, without repeating the commands', async ({
+  page
+}) => {
+  await page.route(gtag, (route) => route.abort());
+  await page.goto('/trigger');
+  const failed = page.waitForEvent('requestfailed', (request) => request.url().includes('/metrics/gtag.js'));
+  await page.keyboard.press('Tab');
+  await failed;
+
+  await page.route(gtag, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  const toggle = page.getByRole('button', { name: 'Toggle' });
+  await toggle.click();
+  await toggle.click();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('script[src*="/metrics/gtag.js"]')).toHaveCount(1);
+  expect((await readCommands(page)).map(({ values }) => values)).toEqual(commands);
 });
 
 test('`idle` waits until the page has loaded', async ({ page }) => {

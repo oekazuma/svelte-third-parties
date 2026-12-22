@@ -45,7 +45,12 @@ function addScript(url: URL, attributes: Record<string, unknown>): Promise<Event
 
   const load = new Promise<Event>((resolve, reject) => {
     script.addEventListener('load', resolve);
-    script.addEventListener('error', reject);
+    script.addEventListener('error', (event) => {
+      // So that the next component tries again
+      script.remove();
+      loads.delete(url.href);
+      reject(event);
+    });
   });
   // The browser reports a script that fails. Not every caller needs to hear of it.
   load.catch(() => {});
@@ -55,28 +60,18 @@ function addScript(url: URL, attributes: Record<string, unknown>): Promise<Event
   return load;
 }
 
-/**
- * Adds the script unless the page has it. Resolves when it has run and rejects when it fails to load.
- * After a failure the next call tries again.
- */
+/** Adds the script unless the page has it. Resolves when it has run and rejects when it fails to load. */
 export function requestScript(url: URL, attributes: Record<string, unknown>): Promise<Event> {
-  let load = loads.get(url.href);
-  if (load) return load;
+  const known = loads.get(url.href);
+  if (known) return known;
+  if (!isOnPage(url)) return addScript(url, attributes);
 
-  if (isOnPage(url)) {
-    // It may have loaded before anyone could listen, but not later than the page that contains it.
-    load = new Promise((resolve) => {
-      if (document.readyState === 'complete') resolve(new Event('load'));
-      else window.addEventListener('load', resolve, { once: true });
-    });
-    loads.set(url.href, load);
-  } else {
-    load = addScript(url, attributes);
-    load.catch((event: Event) => {
-      (event.target as HTMLScriptElement).remove();
-      loads.delete(url.href);
-    });
-  }
+  // It may have loaded before anyone could listen, but not later than the page that contains it.
+  const load = new Promise<Event>((resolve) => {
+    if (document.readyState === 'complete') resolve(new Event('load'));
+    else window.addEventListener('load', resolve, { once: true });
+  });
+  loads.set(url.href, load);
   return load;
 }
 
