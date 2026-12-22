@@ -1,18 +1,24 @@
 ---
 name: svelte-third-parties
-description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, YouTube and Google Maps, and send events with it. Use when asked to add analytics, a tag manager, a YouTube video or a map to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM or embed snippets, or to port code that uses `@next/third-parties` from Next.js.
+description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube and Google Maps, and send events with it. Use when asked to add analytics, a tag manager, a Meta (Facebook) or TikTok pixel, a YouTube video or a map to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code that uses `@next/third-parties` from Next.js.
 ---
 
 # svelte-third-parties
 
-Everything is imported from `svelte-third-parties/google`: `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent` and `updateConsent`. The README of the package (`node_modules/svelte-third-parties/README.md`) lists every prop. Read the section of each component you use.
+| Import from                   | Exports                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `svelte-third-parties/google` | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent` |
+| `svelte-third-parties/meta`   | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                        |
+| `svelte-third-parties/tiktok` | `TikTokPixel`, `sendTikTokEvent`, `updateTikTokConsent`                                                                  |
+
+The README of the package (`node_modules/svelte-third-parties/README.md`) lists every prop. Read the section of each component you use.
 
 ## 1. Look at the project
 
 - `package.json`: the package needs Svelte 5 and Vite. On Svelte 4, stop and tell the user. SvelteKit (`@sveltejs/kit`) is optional.
-- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `youtube.com/embed`, `youtube-nocookie.com`, `google.com/maps/embed` and `@next/third-parties`. Reuse the IDs and keys you find.
+- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `google.com/maps/embed` and `@next/third-parties`. Reuse the IDs and keys you find.
 
-Set up only what the user asked for. If they did not say, ask which of the four they need. Never make up an ID or a key: ask for one you cannot find. Measurement IDs, container IDs and Maps API keys are all visible to visitors, so they are not secrets. Write them inline, unless the project, or the app you port, keeps them in environment variables:
+Set up only what the user asked for. If they did not say, ask which of the services they need. Never make up an ID or a key: ask for one you cannot find. Measurement IDs, container IDs, pixel IDs and Maps API keys are all visible to visitors, so they are not secrets. Write them inline, unless the project, or the app you port, keeps them in environment variables:
 
 | App                      | Public environment variable                                                                    |
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
@@ -43,7 +49,7 @@ Render the component once, in the root layout: `src/routes/+layout.svelte` in Sv
 `<GoogleTagManager gtmId="GTM-XYZ" />` goes in the same place.
 
 - Remove the hand-written snippet that the component replaces, its `<noscript>` iframe included, or every page view is counted twice. Carry over what it configures: the third argument of `gtag('config', …)` becomes the `config` prop, `gtag('consent', 'default', …)` the `defaultConsent` prop, `gtag('consent', 'update', …)` a call of `updateConsent(…)`, `gtag('set', …)` a call in the `onBeforeStart` prop, and a script from another host the `gaScriptUrl` or `gtmScriptUrl` prop. When the snippet waits for a timeout, for `requestIdleCallback` or for an interaction, set `trigger` to `"idle"` or `"interaction"`. When a consent banner from another service sends these commands itself, leave them to it.
-- When the snippet you replace runs on some pages only, render the component in those pages, or in their nested layout, instead of the root layout. Ask before you track pages that were not tracked before.
+- When the snippet you replace runs on some pages only, render the component in those pages, or in their nested layout, instead of the root layout. A loaded script stays active during client-side navigations, so also set `data-sveltekit-reload` on the links that leave those pages, and tell the user why. Ask before you track pages that were not tracked before.
 - If the container in Google Tag Manager already loads Google Analytics, use only `GoogleTagManager`. You cannot see inside the container: when the project already uses both, keep both and ask the user to check that the container does not load Google Analytics too.
 - Do not send a `page_view` on navigation, unless the app has to control page views itself. Google Analytics counts client-side navigations by itself through Enhanced Measurement. Remove an `afterNavigate` that does this, and tell the user to check that "Page changes based on browser history events" is selected in Google Analytics.
 - The scripts load during hydration, later than a snippet in `<head>`, so visitors who leave before that are not counted. Tell the user when you replace such a snippet.
@@ -63,7 +69,27 @@ Send events from code that runs in the browser, such as event handlers, never fr
 
 `sendGAEvent` takes the arguments of `gtag()`, so `gtag('event', …)` becomes `sendGAEvent('event', …)`. `sendGTMEvent` takes the object of `dataLayer.push()`.
 
-## 3. YouTube and Google Maps
+## 3. Meta Pixel and TikTok Pixel
+
+Render `<MetaPixel pixelId="…" />` or `<TikTokPixel pixelId="…" />` in the same place, once for each pixel. What step 2 says about the place, `csr = false`, the later start and where to send events holds here too.
+
+| Hand-written                                                     | Replacement                                                      |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| The base code, with its `<noscript>` image                       | The component                                                    |
+| `fbq('init', ID, { em: … })`                                     | The `pixelId` and `userData` props                               |
+| `fbq('track', 'PageView')`, `ttq.page()` after the base code     | Nothing, the component sends it                                  |
+| `fbq('track', …)`, `fbq('trackCustom', …)`                       | `sendMetaEvent('track', …)`, `sendMetaEvent('trackCustom', …)`   |
+| `ttq.track(…)`, `ttq.identify(…)`                                | `sendTikTokEvent('track', …)`, `sendTikTokEvent('identify', …)`  |
+| Other `fbq` or `ttq` calls before `init` or `page`               | The `onBeforeStart` prop                                         |
+| Another URL of `events.js` in the TikTok base code               | The `scriptUrl` prop                                             |
+| `fbq('consent', 'revoke')`, `ttq.holdConsent()` in the base code | `defaultConsent="denied"`                                        |
+| `fbq('consent', 'grant')`, `ttq.grantConsent()`                  | `updateMetaConsent('granted')`, `updateTikTokConsent('granted')` |
+
+- Remove an `afterNavigate` that sends `PageView` to Meta, because its script counts client-side navigations by itself. Keep one that calls `ttq.page()`, as `sendTikTokEvent('page')`: whether TikTok counts navigations by itself depends on the pixel. Do not add one that was not there.
+- If the container in Google Tag Manager already loads the pixel, do not add the component.
+- When the app asks for consent, follow the "Consent for the pixels" section of the README, and ask the user for the default as in step 2. With denied consent the scripts still load and can set cookies, so use `{#if}` when nothing may be stored before the visitor agrees.
+
+## 4. YouTube and Google Maps
 
 | Existing iframe                                         | Component                                                     |
 | ------------------------------------------------------- | ------------------------------------------------------------- |
@@ -77,11 +103,11 @@ Send events from code that runs in the browser, such as event handlers, never fr
 - Some defaults differ from a plain iframe. `GoogleMapsEmbed` has no border and allows fullscreen: pass `style` or `allowfullscreen={false}` to change that. `YouTubeEmbed` allows fullscreen and plays from `youtube-nocookie.com`. Code that uses `YT.Player` needs the `events` prop for its event handlers, and the `js-api` prop with `getYTPlayer()` to control the video, see the README.
 - A playlist or a channel (`embed/videoseries`, `embed/live_stream`) has no video ID, so leave its iframe.
 
-## 4. Content Security Policy
+## 5. Content Security Policy
 
-Only when the project sets one (`csp` in `svelte.config.js` or in the `sveltekit()` options of `vite.config`, a `Content-Security-Policy` header in `hooks.server`, the hosting config or a `<meta>` tag): add the sources from the table in the "Rendering and Content Security Policy" section of the README, for the components you used. With `'strict-dynamic'` in `script-src`, the Google Analytics and Google Tag Manager scripts need neither a source nor a nonce. Do not add a policy to a project that has none.
+Only when the project sets one (`csp` in `svelte.config.js` or in the `sveltekit()` options of `vite.config`, a `Content-Security-Policy` header in `hooks.server`, the hosting config or a `<meta>` tag): add the sources from the table in the "Rendering and Content Security Policy" section of the README, for the components you used. With `'strict-dynamic'` in `script-src`, the scripts of Google Analytics, Google Tag Manager and the pixels need neither a `script-src` source nor a nonce. Do not add a policy to a project that has none.
 
-## 5. Port from `@next/third-parties`
+## 6. Port from `@next/third-parties`
 
 The components, functions and props have the same names. Change the import to `svelte-third-parties/google`, then:
 
@@ -91,13 +117,13 @@ The components, functions and props have the same names. Change the import to `s
 | The same components in one page                                      | That page's `+page.svelte`                                                                                                                                                                   |
 | `onClick={() => sendGAEvent(…)}`                                     | `onclick={() => sendGAEvent(…)}`                                                                                                                                                             |
 | `'use client'`                                                       | Nothing                                                                                                                                                                                      |
-| `nonce={nonce}`                                                      | Nothing, see step 4. When the old app sets a policy (`middleware.ts`, `proxy.ts`, `next.config`, the hosting config), tell the user which sources it will need                               |
+| `nonce={nonce}`                                                      | Nothing, see step 5. When the old app sets a policy (`middleware.ts`, `proxy.ts`, `next.config`, the hosting config), tell the user which sources it will need                               |
 | `process.env.NEXT_PUBLIC_…`                                          | A public environment variable, see step 1                                                                                                                                                    |
 | CSS that selects `[data-ntpc="YouTubeEmbed"]` or `"GoogleMapsEmbed"` | `style` or `class` on the component, because there is no wrapper element. The class must be in global CSS: a component's `<style>` does not reach into another component                     |
 | `window.dataLayer.push(…)`                                           | `sendGTMEvent(…)`, or `sendGTMEvent(…, 'dataLayer')` when the app has more than one data layer. Without a name, the event goes to the layer of the `GoogleTagManager` that was rendered last |
 
-## 6. Check
+## 7. Check
 
 1. Run the project's type check and build. Report an error that has nothing to do with your change instead of fixing it.
-2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A script element and a filled data layer are not enough: both are there even when the browser blocks the script. A `YouTubeEmbed` shows its poster and starts to play on click. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. Without a browser, look for `<lite-youtube` and the Maps `src` in the HTML that the server renders. The Google Analytics and Google Tag Manager scripts are never in that HTML.
+2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A script element and a filled data layer are not enough: both are there even when the browser blocks the script. For the pixels, look for one request to `https://connect.facebook.net/en_US/fbevents.js`, or to `events.js` for each TikTok pixel, and for the page view, a request to `https://www.facebook.com/tr/` or `https://analytics.tiktok.com/api/v2/pixel`. With denied consent there must be no page view until the visitor agrees. A `YouTubeEmbed` shows its poster and starts to play on click. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. Without a browser, look for `<lite-youtube` and the Maps `src` in the HTML that the server renders. The scripts of Google Analytics, Google Tag Manager and the pixels are never in that HTML.
 3. Tell the user what you added and replaced, what you left as it was and why, and what only they can do: the Enhanced Measurement setting, and restricting the Maps API key to the site.

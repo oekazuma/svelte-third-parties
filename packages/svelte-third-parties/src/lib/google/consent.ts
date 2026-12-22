@@ -1,4 +1,4 @@
-import { createGtag, getDataLayer, type Gtag } from './load-script.js';
+import { createGtag, getDataLayer, type Gtag } from './data-layer.js';
 
 type ConsentStatus = 'granted' | 'denied';
 

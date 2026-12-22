@@ -1,5 +1,6 @@
 import { startDataLayer, type DefaultConsent } from './consent.js';
-import { getDataLayer, loadScript, type Gtag, type LoadTrigger } from './load-script.js';
+import { getDataLayer, type Gtag } from './data-layer.js';
+import { loadScript, type LoadTrigger } from '../load-script.js';
 
 interface GoogleTagManagerBaseProps {
   /** Object to push to the data layer before the container loads. */

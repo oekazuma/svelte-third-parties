@@ -1,7 +1,7 @@
 {
   "name": "svelte-third-parties",
   "version": "0.3.0",
-  "description": "Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast",
+  "description": "Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast",
   "license": "MIT",
   "type": "module",
   "keywords": [
@@ -11,7 +11,10 @@
     "google-analytics",
     "google-tag-manager",
     "google-maps",
-    "youtube-embed"
+    "youtube-embed",
+    "meta-pixel",
+    "facebook-pixel",
+    "tiktok-pixel"
   ],
   "repository": {
     "type": "git",
@@ -54,6 +57,14 @@
     "./google": {
       "types": "./dist/google/index.d.ts",
       "svelte": "./dist/google/index.js"
+    },
+    "./meta": {
+      "types": "./dist/meta/index.d.ts",
+      "svelte": "./dist/meta/index.js"
+    },
+    "./tiktok": {
+      "types": "./dist/tiktok/index.d.ts",
+      "svelte": "./dist/tiktok/index.js"
     }
   },
   "files": [

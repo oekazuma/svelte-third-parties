@@ -1,18 +1,3 @@
-export function getDataLayer(name: string): unknown[] {
-  const globals = window as unknown as Record<string, unknown[] | undefined>;
-  return (globals[name] ??= []);
-}
-
-export type Gtag = (...command: unknown[]) => void;
-
-export function createGtag(dataLayerName: string): Gtag {
-  return function (..._command) {
-    // gtag.js only processes `arguments` objects and ignores plain arrays
-    // oxlint-disable-next-line prefer-rest-params
-    getDataLayer(dataLayerName).push(arguments);
-  };
-}
-
 /** `idle` waits until the page has loaded and the browser is idle, `interaction` until the visitor uses the page. */
 export type LoadTrigger = 'idle' | 'interaction';
 
@@ -48,7 +33,7 @@ const initialized = new Set<string>();
 export function loadScript(
   url: URL,
   { nonce, trigger }: { nonce?: string; trigger?: LoadTrigger },
-  init: () => void
+  init: () => void = () => {}
 ): (() => void) | undefined {
   const isInDocument = () => Array.from(document.scripts).some((script) => script.src === url.href);
   if (isInDocument()) return;
