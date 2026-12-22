@@ -194,15 +194,15 @@ The components, functions and props have the same names, so change the import fi
 +import { GoogleAnalytics, sendGAEvent } from 'svelte-third-parties/google';
 ```
 
-| Next.js                            | SvelteKit                                                                                                                                            |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/layout.tsx`, `pages/_app.tsx` | `src/routes/+layout.svelte`                                                                                                                          |
-| `app/page.tsx`, `pages/index.tsx`  | `src/routes/+page.svelte`                                                                                                                            |
-| `onClick={…}`                      | `onclick={…}`                                                                                                                                        |
-| `'use client'`                     | Not needed                                                                                                                                           |
-| `nonce`                            | Not needed, see [Content Security Policy](#rendering-and-content-security-policy)                                                                    |
-| `process.env.NEXT_PUBLIC_…`        | [`$app/env/public`](https://svelte.dev/docs/kit/environment-variables) in SvelteKit 3, `$env/static/public` with the `PUBLIC_` prefix in SvelteKit 2 |
-| `window.dataLayer.push(…)`         | `sendGTMEvent(…)`, because the package does not add types to `window`                                                                                |
+| Next.js                            | SvelteKit                                                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app/layout.tsx`, `pages/_app.tsx` | `src/routes/+layout.svelte`                                                                                                                                                                                              |
+| `app/page.tsx`, `pages/index.tsx`  | `src/routes/+page.svelte`                                                                                                                                                                                                |
+| `onClick={…}`                      | `onclick={…}`                                                                                                                                                                                                            |
+| `'use client'`                     | Not needed                                                                                                                                                                                                               |
+| `nonce`                            | Not needed, see [Content Security Policy](#rendering-and-content-security-policy)                                                                                                                                        |
+| `process.env.NEXT_PUBLIC_…`        | [`$app/env/public`](https://svelte.dev/docs/kit/environment-variables) in SvelteKit 3, after you declare the variable in `src/env.ts` with `public: true`; `$env/static/public` with the `PUBLIC_` prefix in SvelteKit 2 |
+| `window.dataLayer.push(…)`         | `sendGTMEvent(…)`, because the package does not add types to `window`                                                                                                                                                    |
 
 These parts work differently:
 
