@@ -1,23 +1,78 @@
-You are able to use the Svelte MCP server, where you have access to comprehensive Svelte 5 and SvelteKit documentation. Here's how to use the available tools effectively:
+# svelte-third-parties Coding Agent Guide
 
-## Available MCP Tools:
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-### 1. list-sections
+## Repository layout
 
-Use this FIRST to discover all available documentation sections. Returns a structured list with titles, use_cases, and paths.
-When asked about Svelte or SvelteKit topics, ALWAYS use this tool at the start of the chat to find relevant sections.
+This is a **pnpm workspace monorepo** driven through the Vite+ `vp` CLI (`vp install`, `vp run`, `vp exec`). The pnpm version is pinned via `packageManager` and the Node version via `devEngines.runtime` in the root `package.json`. All shared dependency versions live in the `catalog:` block of `pnpm-workspace.yaml`; package `package.json` files reference them via `"catalog:"` and should not pin versions directly (the published package's runtime `dependencies` are the exception).
 
-### 2. get-documentation
+Workspace members:
 
-Retrieves full documentation content for specific sections. Accepts single or multiple sections.
-After calling the list-sections tool, you MUST analyze the returned documentation sections (especially the use_cases field) and then use the get-documentation tool to fetch ALL documentation sections that are relevant for the user's task.
+- `packages/svelte-third-parties/` — the published library (the only public package). Source is in `src/lib/`, unit tests in `tests/`. Its `README.md` is the user documentation.
+- `tests/svelte-5/` — a SvelteKit app dedicated to **Playwright e2e tests**. New component behavior must be verified here.
+- `example/` — a runnable SvelteKit demo. It has no tests of its own, but CI builds it as a smoke check.
 
-### 3. svelte-autofixer
+## Common commands
 
-Analyzes Svelte code and returns issues and suggestions.
-You MUST use this tool whenever writing Svelte code before sending it to the user. Keep calling it until no issues or suggestions are returned.
+Run from the repo root. If `vp` is not installed globally, use `pnpm install` and `pnpm exec vp`.
 
-### 4. playground-link
+```bash
+vp install                 # install workspace deps
+vp run package             # svelte-kit sync && svelte-package && publint (library output -> packages/svelte-third-parties/dist)
+vp run check               # svelte-check across workspaces
+vp run lint                # vp check (Oxfmt + Oxlint) && eslint .
+vp run format              # vp fmt .
+vp run test                # Vitest in the library, Playwright in tests/svelte-5
+```
 
-Generates a Svelte Playground link with the provided code.
-After completing the code, ask the user if they want a playground link. Only call this tool after user confirmation and NEVER if code was written to files in their project.
+```bash
+vp run --filter svelte-third-parties test                              # unit tests only
+cd tests/svelte-5 && vp exec playwright test --project=chromium        # one browser
+```
+
+**`tests/svelte-5` and `example` resolve `svelte-third-parties` from `dist/`.** Run `vp run package` first whenever you change library source.
+
+## Library architecture
+
+The public surface is `svelte-third-parties/google` (`src/lib/google/index.ts`). It mirrors the props of `@next/third-parties/google`. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
+
+### Behaviors that are easy to break
+
+- `GoogleAnalytics` and `GoogleTagManager` initialize in `$effect.pre`, not `onMount`. Children run `onMount` before their parents, so events sent there would be queued before the `config` command.
+- gtag.js ignores plain arrays in the data layer, so `ga.ts` pushes `arguments` objects.
+- `loadScript` skips both the initialization and the script when the document already contains the same URL. Remounts and duplicate components rely on it.
+- Scripts are created with `document.createElement`. A nested `<script>` in a Svelte template is raw text (`{expressions}` are not interpolated) and would need a CSP nonce.
+- In Safari, `lite-youtube` elements cloned from a template before `customElements.define` get no registry and are never upgraded. `customElements.initialize` fixes it, and only the WebKit e2e run after a client-side navigation catches a regression.
+- `GoogleMapsEmbed` takes no rest props. Svelte renders inline `onload` handlers for an iframe with spread attributes, which a strict CSP blocks.
+
+## Releases
+
+Versioning and publishing go through **Changesets**:
+
+1. Add a changeset describing the user-facing change. `vp exec changeset` is an interactive prompt — as an agent, write `.changeset/<short-slug>.md` directly instead. The only published package is `svelte-third-parties`. Write changesets in English. Internal-only changes (tests, CI, example app) need **no** changeset.
+2. On merge to `main`, `.github/workflows/release.yml` runs `changesets/action`, which either opens/updates a "Version Packages" PR or, when that PR is merged, runs `vp run release` (`changeset publish`) to publish to npm with provenance.
+
+Do **not** bump versions or edit `CHANGELOG.md` manually. `pnpm-workspace.yaml` sets a `minimumReleaseAge` so new dependency releases are only installed after a cooldown — preserve that field when editing the workspace file.
+
+## CI and workflows
+
+- `ci.yml` runs `lint`, `check` and `test` on every PR. PRs test Chromium only; pushes to `main` test Chromium, Firefox and WebKit.
+- The Version Packages pull request is opened with `GITHUB_TOKEN`, which triggers no workflow, so `release.yml` starts `ci.yml` on `changeset-release/main` with `workflow_dispatch`.
+- All GitHub Actions are **pinned to a commit SHA** with a `# vX.Y.Z` comment. Local composite actions use the self-repository syntax (`uses: $/.github/workflows/<name>`), not `./`.
+- To change the Node or pnpm version, edit the root `package.json` only — not the workflows.
+
+## Tooling notes
+
+- **Vite+** provides Vite, Vitest, Oxlint and Oxfmt. `vite` in the catalog is aliased to `@voidzero-dev/vite-plus-core` and forced on every package via `overrides`. Lint and format config live in the root `vite.config.ts`.
+- **Oxfmt** breaks a single-quoted attribute that contains double quotes (`title='a "b"'`). Move such a value to a variable.
+- **ESLint** runs only on `*.svelte` / `*.svelte.{ts,js}` for `eslint-plugin-svelte`'s template rules. General JS/TS rules belong in Oxlint.
+- Write Svelte 5 with runes. The library supports `svelte ^5.0.0`, so avoid newer syntax such as `{@attach}` (5.29) in `src/lib`.
+
+## Svelte MCP server
+
+The Svelte MCP server provides Svelte 5 / SvelteKit documentation and code validation. Use it when writing Svelte code, or when a task depends on Svelte 5 / SvelteKit behavior you need to confirm.
+
+- `list-sections` returns the documentation sections with their `use_cases`. Use it to find section names.
+- `get-documentation` fetches the sections relevant to the task.
+- `svelte-autofixer` checks Svelte code you write or change. Re-run it until it returns no issues or suggestions.
+- `playground-link` creates a Svelte Playground link. Offer it only for code that was not written to files in the project, and call it only after the user confirms.

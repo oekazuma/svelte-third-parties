@@ -1,0 +1,168 @@
+# svelte-third-parties
+
+Components and utilities for loading third-party libraries efficiently in Svelte and SvelteKit applications. It is the Svelte counterpart of [`@next/third-parties`](https://nextjs.org/docs/app/guides/third-party-libraries).
+
+## Install
+
+```sh
+npm install svelte-third-parties
+```
+
+```sh
+pnpm add svelte-third-parties
+```
+
+It requires Svelte 5 and Vite. SvelteKit is optional.
+
+## Google Tag Manager
+
+`GoogleTagManager` loads a [Google Tag Manager](https://developers.google.com/tag-platform/tag-manager) container during hydration. Add it to the root layout to load it on every route:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { GoogleTagManager } from 'svelte-third-parties/google';
+
+  let { children } = $props();
+</script>
+
+<GoogleTagManager gtmId="GTM-XYZ" />
+
+{@render children()}
+```
+
+Use `sendGTMEvent` to push an object to the data layer:
+
+```svelte
+<script>
+  import { sendGTMEvent } from 'svelte-third-parties/google';
+</script>
+
+<button onclick={() => sendGTMEvent({ event: 'buttonClicked', value: 'xyz' })}>Send event</button>
+```
+
+| Prop            | Type                      | Description                                                                                                                 |
+| --------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `gtmId`         | `string`                  | Your GTM container ID. Usually starts with `GTM-`. Required unless `gtmScriptUrl` is set.                                   |
+| `gtmScriptUrl`  | `string`                  | URL of the GTM script, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtm.js`. |
+| `dataLayer`     | `Record<string, unknown>` | Object to push to the data layer before the container loads.                                                                |
+| `dataLayerName` | `string`                  | Name of the data layer. Default: `dataLayer`.                                                                               |
+| `auth`          | `string`                  | Value of the `gtm_auth` parameter for environment snippets.                                                                 |
+| `preview`       | `string`                  | Value of the `gtm_preview` parameter for environment snippets.                                                              |
+| `nonce`         | `string`                  | CSP nonce for the script element.                                                                                           |
+
+## Google Analytics
+
+`GoogleAnalytics` loads [Google Analytics 4](https://developers.google.com/analytics/devguides/collection/ga4) through the Google tag (`gtag.js`) during hydration. If you already use Google Tag Manager, configure Google Analytics there instead of adding this component.
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { GoogleAnalytics } from 'svelte-third-parties/google';
+
+  let { children } = $props();
+</script>
+
+<GoogleAnalytics gaId="G-XYZ" />
+
+{@render children()}
+```
+
+Use `sendGAEvent` to send an event. It takes the same arguments as `gtag()`:
+
+```svelte
+<script>
+  import { sendGAEvent } from 'svelte-third-parties/google';
+</script>
+
+<button onclick={() => sendGAEvent('event', 'buttonClicked', { value: 'xyz' })}>Send event</button>
+```
+
+Google Analytics tracks client-side navigations by itself when [Enhanced Measurement](https://support.google.com/analytics/answer/9216061) is on and "Page changes based on browser history events" is selected.
+
+| Prop            | Type      | Description                                                                                                      |
+| --------------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `gaId`          | `string`  | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`. |
+| `dataLayerName` | `string`  | Name of the data layer. Default: `dataLayer`.                                                                    |
+| `debugMode`     | `boolean` | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                   |
+| `nonce`         | `string`  | CSP nonce for the script element.                                                                                |
+
+## YouTube Embed
+
+`YouTubeEmbed` shows the poster image and loads the player when it is clicked. It uses [`lite-youtube-embed`](https://github.com/paulirish/lite-youtube-embed), which is bundled with your app and imported only where the component is used.
+
+```svelte
+<script>
+  import { YouTubeEmbed } from 'svelte-third-parties/google';
+</script>
+
+<YouTubeEmbed videoid="ogfYd705cRs" height={400} params="controls=0" />
+```
+
+| Prop        | Type               | Description                                                                                                      |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `videoid`   | `string`           | Required. YouTube video ID.                                                                                      |
+| `width`     | `number \| string` | Numbers are pixels, strings such as `100%` are used as is. By default the video fills its container up to 720px. |
+| `height`    | `number \| string` | Numbers are pixels, strings are used as is. By default it follows the 16:9 aspect ratio.                         |
+| `playlabel` | `string`           | Visually hidden label of the play button.                                                                        |
+| `params`    | `string`           | [Player parameters](https://developers.google.com/youtube/player_parameters#Parameters) as a query string.       |
+| `style`     | `string`           | Styles for the video container.                                                                                  |
+
+Other HTML attributes are passed to the `<lite-youtube>` element.
+
+## Google Maps Embed
+
+`GoogleMapsEmbed` renders a [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map) iframe, which loads lazily by default.
+
+```svelte
+<script>
+  import { GoogleMapsEmbed } from 'svelte-third-parties/google';
+</script>
+
+<GoogleMapsEmbed apiKey="XYZ" mode="place" q="Brooklyn Bridge, New York, NY" width="100%" height={300} />
+```
+
+| Prop              | Type                                                            | Description                                                        |
+| ----------------- | --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `apiKey`          | `string`                                                        | Required. Your API key. It is visible to visitors, so restrict it. |
+| `mode`            | `'place' \| 'view' \| 'directions' \| 'streetview' \| 'search'` | Required. Map mode.                                                |
+| `width`           | `number \| string`                                              | Numbers are pixels, strings such as `100%` are used as is.         |
+| `height`          | `number \| string`                                              | Numbers are pixels, strings are used as is.                        |
+| `style`           | `string`                                                        | Styles for the iframe.                                             |
+| `loading`         | `'eager' \| 'lazy'`                                             | Default: `lazy`. Use `eager` when the map is above the fold.       |
+| `allowfullscreen` | `boolean`                                                       | Default: `true`.                                                   |
+| `title`           | `string`                                                        | Accessible name of the iframe. Default: `Google Maps`.             |
+| `id`, `class`     | `string`                                                        | Attributes of the iframe.                                          |
+
+The remaining props are the parameters of each map mode:
+
+| Mode         | Required                | Optional                                    |
+| ------------ | ----------------------- | ------------------------------------------- |
+| `place`      | `q`                     |                                             |
+| `search`     | `q`                     |                                             |
+| `view`       | `center`                |                                             |
+| `directions` | `origin`, `destination` | `waypoints`, `travelMode`, `avoid`, `units` |
+| `streetview` | `location` or `pano`    | `heading`, `pitch`, `fov`                   |
+
+Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `travelMode` is sent as the API's `mode` parameter.
+
+## Rendering and Content Security Policy
+
+`GoogleTagManager` and `GoogleAnalytics` add their scripts from the client, so they do nothing on pages with `csr = false`.
+
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use:
+
+| Component                             | Directive        | Source                                                     |
+| ------------------------------------- | ---------------- | ---------------------------------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics` | `script-src`     | `https://www.googletagmanager.com`                         |
+| `YouTubeEmbed`                        | `script-src`     | `https://www.youtube.com`                                  |
+| `YouTubeEmbed`                        | `frame-src`      | `https://www.youtube-nocookie.com https://www.youtube.com` |
+| `YouTubeEmbed`                        | `img-src`        | `https://i.ytimg.com data:`                                |
+| `GoogleMapsEmbed`                     | `frame-src`      | `https://www.google.com`                                   |
+| `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                                          |
+
+The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+
+## Repository
+
+https://github.com/oekazuma/svelte-third-parties
