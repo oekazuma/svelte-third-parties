@@ -14,6 +14,22 @@ Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps
 - YouTube Embed
 - Google Maps Embed
 
+## Set up with an AI agent
+
+Paste this prompt into your coding agent, such as Claude Code, Codex or Cursor:
+
+```text
+Set up svelte-third-parties in this project.
+
+1. Install `svelte-third-parties` with the project's package manager.
+2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
+3. Ask me which of Google Analytics, Google Tag Manager, YouTube and Google Maps I need, and for any ID or key you cannot find in the project.
+```
+
+The agent also replaces Google snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
+
+To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
+
 ## Links
 
 - [Documentation](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.md)

@@ -3,9 +3,7 @@
   import { withSizes } from './css-size.js';
   import { mapsEmbedUrl, type MapsEmbedParams } from './maps-url.js';
 
-  interface Props extends MapsEmbedParams {
-    id?: string;
-    class?: HTMLIframeAttributes['class'];
+  interface Props extends MapsEmbedParams, Omit<HTMLIframeAttributes, keyof MapsEmbedParams | 'src' | 'srcdoc'> {
     /** Accessible name of the iframe. Defaults to `Google Maps`. */
     title?: string;
     /** Defaults to `lazy`. Use `eager` when the map is above the fold. */
@@ -42,11 +40,10 @@
     width,
     height,
     style = '',
-    id,
-    class: className,
     title = 'Google Maps',
     loading = 'lazy',
-    allowfullscreen = true
+    allowfullscreen = true,
+    ...rest
   }: Props = $props();
 
   const src = $derived(
@@ -74,15 +71,17 @@
   );
 </script>
 
-<!-- No spread attributes: Svelte would render inline `onload` handlers for them, which a strict CSP blocks. -->
+<!-- svelte:element: for an <iframe> with spread attributes Svelte renders inline `onload` handlers, which a strict CSP blocks. -->
 <!-- referrerpolicy: API key restrictions need the referrer even when the page itself sends none. -->
-<iframe
-  {id}
-  class={className}
+<!-- srcdoc: a spread object can carry it past the types, and the browser would show it instead of `src`. -->
+<svelte:element
+  this={"iframe"}
+  referrerpolicy="strict-origin-when-cross-origin"
+  {...rest}
   {title}
   {loading}
   {allowfullscreen}
-  referrerpolicy="strict-origin-when-cross-origin"
   {src}
+  srcdoc={undefined}
   style={withSizes(`border: 0; ${style}`, { width, height })}
-></iframe>
+></svelte:element>

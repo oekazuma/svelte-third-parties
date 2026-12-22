@@ -2,6 +2,22 @@
 
 Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
 
+## Set up with an AI agent
+
+Paste this prompt into your coding agent, such as Claude Code, Codex or Cursor:
+
+```text
+Set up svelte-third-parties in this project.
+
+1. Install `svelte-third-parties` with the project's package manager.
+2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
+3. Ask me which of Google Analytics, Google Tag Manager, YouTube and Google Maps I need, and for any ID or key you cannot find in the project.
+```
+
+The agent also replaces Google snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
+
+To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
+
 ## Install
 
 ```sh
@@ -40,6 +56,8 @@ Use `sendGTMEvent` to push an object to the data layer:
 
 <button onclick={() => sendGTMEvent({ event: 'buttonClicked', value: 'xyz' })}>Send event</button>
 ```
+
+The object goes to the data layer of the `GoogleTagManager` that was rendered last. When you use more than one data layer, pass the name as the second argument, such as `sendGTMEvent(data, 'dataLayer')`.
 
 | Prop            | Type                      | Description                                                                                                                 |
 | --------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -109,6 +127,7 @@ If another snippet, such as a consent banner, already defines `window.gtag`, use
 | `width`     | `number \| string` | Numbers are pixels, strings such as `100%` are used as is. By default the video fills its container up to 720px. |
 | `height`    | `number \| string` | Numbers are pixels, strings are used as is. By default it follows the 16:9 aspect ratio.                         |
 | `playlabel` | `string`           | Visually hidden label of the play button.                                                                        |
+| `title`     | `string`           | Text shown over the poster.                                                                                      |
 | `params`    | `string`           | [Player parameters](https://developers.google.com/youtube/player_parameters#Parameters) as a query string.       |
 | `style`     | `string`           | Styles for the video container.                                                                                  |
 
@@ -136,7 +155,8 @@ Other HTML attributes are passed to the `<lite-youtube>` element.
 | `loading`         | `'eager' \| 'lazy'`                                             | Default: `lazy`. Use `eager` when the map is above the fold.       |
 | `allowfullscreen` | `boolean`                                                       | Default: `true`.                                                   |
 | `title`           | `string`                                                        | Accessible name of the iframe. Default: `Google Maps`.             |
-| `id`, `class`     | `string`                                                        | Attributes of the iframe.                                          |
+
+Other HTML attributes are passed to the iframe.
 
 The remaining props are the parameters of each map mode:
 
@@ -154,7 +174,7 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 
 `GoogleTagManager` and `GoogleAnalytics` add their scripts from the client, so they do nothing on pages with `csr = false`.
 
-They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use:
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, `GoogleTagManager` and `GoogleAnalytics` do not need theirs, because the scripts of your app, which the policy has to trust already, add them:
 
 | Component                             | Directive        | Source                                                     |
 | ------------------------------------- | ---------------- | ---------------------------------------------------------- |
@@ -166,6 +186,31 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                                          |
 
 The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+
+## Migrating from `@next/third-parties`
+
+The components, functions and props have the same names, so change the import first:
+
+```diff
+-import { GoogleAnalytics, sendGAEvent } from '@next/third-parties/google';
++import { GoogleAnalytics, sendGAEvent } from 'svelte-third-parties/google';
+```
+
+| Next.js                            | SvelteKit                                                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app/layout.tsx`, `pages/_app.tsx` | `src/routes/+layout.svelte`                                                                                                                                                                                              |
+| `app/page.tsx`, `pages/index.tsx`  | `src/routes/+page.svelte`                                                                                                                                                                                                |
+| `onClick={…}`                      | `onclick={…}`                                                                                                                                                                                                            |
+| `'use client'`                     | Not needed                                                                                                                                                                                                               |
+| `nonce`                            | Not needed, see [Content Security Policy](#rendering-and-content-security-policy)                                                                                                                                        |
+| `process.env.NEXT_PUBLIC_…`        | [`$app/env/public`](https://svelte.dev/docs/kit/environment-variables) in SvelteKit 3, after you declare the variable in `src/env.ts` with `public: true`; `$env/static/public` with the `PUBLIC_` prefix in SvelteKit 2 |
+| `window.dataLayer.push(…)`         | `sendGTMEvent(…)`, because the package does not add types to `window`                                                                                                                                                    |
+
+These parts work differently:
+
+- The scripts start to download during hydration. The App Router of Next.js preloads them.
+- `GoogleTagManager` pushes its `dataLayer` object before the `gtm.js` event, so tags that fire on that event can read it.
+- The embeds have no wrapper element with `data-ntpc`. Style them with `style`, or with `class` and global CSS.
 
 ## Repository
 
