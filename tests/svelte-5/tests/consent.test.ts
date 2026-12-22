@@ -20,18 +20,17 @@ test('a saved choice precedes the first page view', async ({ page }) => {
   await page.goto('/gaConsent');
   await expect(page.locator('script[src*="gtag/js"]')).toHaveCount(1);
 
-  const commands = (await readCommands(page)).map(({ values }) => values.slice(0, 2));
-  expect(commands).toEqual([
-    ['consent', 'default'],
-    ['consent', 'default'],
-    ['consent', 'update'],
+  const commands = (await readCommands(page)).map(({ values }) => values);
+  expect(commands.slice(2)).toEqual([
+    ['consent', 'update', { analytics_storage: 'granted' }],
     ['js', expect.any(Date)],
-    ['config', 'G-TEST']
+    ['config', 'G-TEST', expect.anything()]
   ]);
 });
 
-test('GoogleTagManager starts with the consent defaults and an earlier choice', async ({ page }) => {
+test('GoogleTagManager puts the consent defaults and an earlier choice before queued events', async ({ page }) => {
   await page.goto('/gtmConsent');
+  await page.getByRole('button', { name: 'Send event' }).click();
   await page.getByRole('button', { name: 'Accept analytics' }).click();
   const toggle = page.getByRole('button', { name: 'Toggle' });
   const script = page.locator('script[src*="gtm.js"]');
@@ -45,6 +44,7 @@ test('GoogleTagManager starts with the consent defaults and an earlier choice', 
     ['consent', 'update', { analytics_storage: 'granted' }],
     '[object Object]',
     '[object Object]',
+    '[object Object]',
     ['consent', 'update', { ad_storage: 'granted' }]
   ]);
 
@@ -52,4 +52,23 @@ test('GoogleTagManager starts with the consent defaults and an earlier choice', 
   await toggle.click();
   expect(await readCommands(page, 'customLayer')).toHaveLength(started.length);
   expect(await readCommands(page)).toEqual([]);
+});
+
+test('the consent defaults do not repeat events that a loaded tag has handled', async ({ page }) => {
+  await page.addInitScript(() => {
+    const handled: unknown[] = [];
+    // a loaded tag replaces `push` in the same way
+    const customLayer = Object.assign([{ event: 'handled before' }], {
+      push(...entries: unknown[]) {
+        return handled.push(...entries.map((entry) => (entry as { event?: string }).event ?? 'command'));
+      }
+    });
+    Object.assign(window, { customLayer, handled });
+  });
+  await page.goto('/gtmConsent');
+  await page.getByRole('button', { name: 'Toggle' }).click();
+  await expect(page.locator('script[src*="gtm.js"]')).toHaveCount(1);
+
+  const handled = await page.evaluate(() => (window as unknown as { handled: string[] }).handled);
+  expect(handled).toEqual(['command', 'command', 'gtm.js']);
 });

@@ -114,7 +114,7 @@ If another snippet, such as a consent banner, already defines `window.gtag`, use
 
 ## Consent mode
 
-[Consent mode](https://developers.google.com/tag-platform/security/guides/consent) tells the Google tags what a visitor agreed to. Pass the state to assume before the visitor chooses as `defaultConsent`. It is sent before any other command. Call `updateConsent` with the choice:
+[Consent mode](https://developers.google.com/tag-platform/security/guides/consent) tells the Google tags what a visitor agreed to. Pass the state to assume before the visitor chooses as `defaultConsent`. It is sent before any other command, and before events that you queued earlier. Call `updateConsent` with the choice:
 
 ```svelte
 <script>
@@ -144,7 +144,7 @@ If another snippet, such as a consent banner, already defines `window.gtag`, use
 <button onclick={accept}>Accept analytics</button>
 ```
 
-`GoogleTagManager` takes the same prop. When you render both components, pass it to the one that comes first, because the defaults have to precede the commands of both.
+`GoogleTagManager` takes the same prop. When you render both components, pass it to the one that comes first, because the defaults have to precede the commands of both. If they have different `dataLayerName` values, pass it to both.
 
 - Google does not store the choice, so save it yourself, as in the example.
 - To limit a default to some regions, pass an array, such as `[{ analytics_storage: 'denied', region: ['NO', 'DE'] }, { analytics_storage: 'granted' }]`.

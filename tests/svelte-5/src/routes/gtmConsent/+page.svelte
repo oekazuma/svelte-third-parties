@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GoogleTagManager, updateConsent } from 'svelte-third-parties/google';
+  import { GoogleTagManager, sendGTMEvent, updateConsent } from 'svelte-third-parties/google';
 
   let shown = $state(false);
 </script>
@@ -13,6 +13,7 @@
   />
 {/if}
 
+<button onclick={() => sendGTMEvent({ event: 'early' }, 'customLayer')}>Send event</button>
 <button onclick={() => (shown = !shown)}>Toggle</button>
 <button onclick={() => updateConsent({ analytics_storage: 'granted' })}>Accept analytics</button>
 <button onclick={() => updateConsent({ ad_storage: 'granted' })}>Accept ads</button>
