@@ -3,7 +3,7 @@
   import { untrack } from 'svelte';
   import type { Action } from 'svelte/action';
   import type { HTMLAttributes } from 'svelte/elements';
-  import { withSizes } from './css-size.js';
+  import { withSizes } from '../css-size.js';
   import { loadLiteYouTube, type YouTubePlayerEvents } from './lite-youtube.js';
 
   interface Props extends HTMLAttributes<HTMLElement> {

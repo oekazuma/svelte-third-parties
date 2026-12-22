@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { HTMLIframeAttributes } from 'svelte/elements';
-  import { withSizes } from './css-size.js';
+  import { withSizes } from '../css-size.js';
   import { mapsEmbedUrl, type MapsEmbedParams } from './maps-url.js';
 
   interface Props extends MapsEmbedParams, Omit<HTMLIframeAttributes, keyof MapsEmbedParams | 'src' | 'srcdoc'> {

@@ -2,7 +2,7 @@
 
 [English](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.md) | **日本語**
 
-Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Google マップを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
+Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
 
 ## AI エージェントでセットアップする
 
@@ -13,7 +13,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Google マップのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
 手書きのスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。
@@ -348,6 +348,71 @@ player.seekTo(15);
 - `event.target` に型を付けるには、`@types/youtube` をインストールし、`(event: YT.OnStateChangeEvent) => …` のように引数の型を書きます。
 - コンテンツブロッカーがプレーヤー API のスクリプトを止めた場合も、動画は再生されます。ただし、イベントと `getYTPlayer()` は使えません。
 
+## Vimeo の埋め込み
+
+`VimeoEmbed` は動画のサムネイルを表示し、クリックされるとプレーヤーを読み込みます。サーバーは動画へのリンクを描画します。サムネイルとタイトルは、そのあとブラウザが `vimeo.com` から取得します。
+
+```svelte
+<script>
+  import { VimeoEmbed } from 'svelte-third-parties/vimeo';
+</script>
+
+<VimeoEmbed videoid="22439234" params="loop=1" />
+```
+
+| Prop        | 型                  | 説明                                                                                                                                    |
+| ----------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `videoid`   | `string \| number`  | 必須。Vimeo の動画 ID。                                                                                                                 |
+| `params`    | `string`            | [プレーヤーのパラメーター](https://help.vimeo.com/hc/en-us/articles/12426260232977-About-Player-Parameters)。クエリ文字列で指定します。 |
+| `poster`    | `string`            | サムネイルの代わりに表示する画像の URL。指定すると、プレーヤーを読み込むまでブラウザは `vimeo.com` に接続しません。                     |
+| `playlabel` | `string`            | 再生ボタンの読み上げ用の名前。デフォルトは `Play`。                                                                                     |
+| `title`     | `string`            | iframe のタイトル。デフォルトは動画のタイトル。                                                                                         |
+| `width`     | `number \| string`  | 数値はピクセル、`100%` などの文字列はそのまま使われます。指定しない場合は、親要素の幅いっぱいに広がります。                             |
+| `height`    | `number \| string`  | 数値はピクセル、文字列はそのまま使われます。指定しない場合は、16:9 の比率になります。                                                   |
+| `style`     | `string`            | 動画の要素のスタイル。縦長の動画では `aspect-ratio: 9 / 16` を指定します。                                                              |
+| `events`    | `VimeoPlayerEvents` | プレーヤーのイベントのハンドラー。使い方は下で説明します。                                                                              |
+
+そのほかの HTML 属性は、動画を囲む要素に渡されます。
+
+- プレーヤーは [`dnt=1`](https://help.vimeo.com/hc/en-us/articles/26080940921361-Vimeo-Player-Cookies) を付けて読み込むので、設定されるのは Vimeo が必須とする Cookie だけです。その代わり、再生は Vimeo のアナリティクスに記録されません。記録するには `params="dnt=0"` を指定します。
+- 限定公開の動画には、リンクに含まれるハッシュが必要です。`https://vimeo.com/123456789/abcdef1234` なら、`videoid="123456789"` と `params="h=abcdef1234"` を指定します。
+- iPhone と iPad では、ページから再生を始めた動画は消音になることがよくあります。そのため、動画が画面に近づいたときにプレーヤーを読み込み、サムネイルと置き換えます。訪問者はプレーヤーを直接タップします。置き換わる前にタップした場合や、Mac の Safari でクリックした場合は、音が出ない状態で始まることがあります。そのときは、プレーヤーに消音を解除するボタンが表示されます。
+
+サムネイルもサーバーで描画するには、`load` 関数で取得して `poster` に渡します。
+
+```js
+// src/routes/+page.server.js
+export async function load({ fetch }) {
+  const response = await fetch('https://vimeo.com/api/oembed.json?url=https://vimeo.com/22439234&width=1280');
+  const { thumbnail_url } = await response.json();
+  return { poster: thumbnail_url };
+}
+```
+
+プレーヤーの動きに応じて処理するには `events` を渡します。イベントの名前と値は [Vimeo Player SDK](https://github.com/vimeo/player.js#events) と同じで、2 つ目の引数がプレーヤーです。`getPlayer()` でもプレーヤーを取得でき、自分で用意したボタンなどから使えます。訪問者がまだ再生していない場合、`getPlayer()` は動画の再生を始めます。
+
+```svelte
+<script>
+  import { VimeoEmbed } from 'svelte-third-parties/vimeo';
+
+  let embed;
+  let finished = $state(false);
+
+  async function skipIntro() {
+    const player = await embed.getPlayer();
+    await player.setCurrentTime(15);
+  }
+</script>
+
+<VimeoEmbed bind:this={embed} videoid="22439234" events={{ ended: () => (finished = true) }} />
+
+<button onclick={skipIntro}>イントロを飛ばす</button>
+{#if finished}<a href="/next">次のレッスンへ</a>{/if}
+```
+
+- SDK は `player.vimeo.com` から読み込まれます。読み込むのは `events` か `getPlayer()` を使ったときだけです。プレーヤーに型を付けるには `@vimeo/player` をインストールします。
+- コンテンツブロッカーが SDK を止めた場合も、動画は再生されます。ただし、イベントは届かず、`getPlayer()` は失敗します。
+
 ## Google マップの埋め込み
 
 `GoogleMapsEmbed` は [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map) の iframe を描画します。既定では遅延読み込みになります。
@@ -393,18 +458,22 @@ player.seekTo(15);
 
 インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 4 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
-| コンポーネント                        | ディレクティブ           | ソース                                                           |
-| ------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
-| `GoogleTagManager`、`GoogleAnalytics` | `script-src`             | `https://www.googletagmanager.com`                               |
-| `MetaPixel`                           | `script-src`             | `https://connect.facebook.net`                                   |
-| `MetaPixel`                           | `img-src`、`connect-src` | `https://www.facebook.com`                                       |
-| `TikTokPixel`                         | `script-src`             | `https://analytics.tiktok.com`                                   |
-| `TikTokPixel`                         | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
-| `YouTubeEmbed`                        | `script-src`             | `https://www.youtube.com`                                        |
-| `YouTubeEmbed`                        | `frame-src`              | `https://www.youtube-nocookie.com`                               |
-| `YouTubeEmbed`                        | `img-src`                | `https://i.ytimg.com data:`                                      |
-| `GoogleMapsEmbed`                     | `frame-src`              | `https://www.google.com`                                         |
-| `YouTubeEmbed`、`GoogleMapsEmbed`     | `style-src-attr`         | `'unsafe-inline'`                                                |
+| コンポーネント                                  | ディレクティブ           | ソース                                                           |
+| ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
+| `GoogleTagManager`、`GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                               |
+| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                   |
+| `MetaPixel`                                     | `img-src`、`connect-src` | `https://www.facebook.com`                                       |
+| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                   |
+| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
+| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                        |
+| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                               |
+| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                      |
+| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                       |
+| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                         |
+| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                              |
+| `events` か `getPlayer()` を使う `VimeoEmbed`   | `script-src`             | `https://player.vimeo.com`                                       |
+| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                         |
+| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                |
 
 `gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
