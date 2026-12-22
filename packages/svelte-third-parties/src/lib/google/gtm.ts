@@ -42,7 +42,8 @@ export function initGTM({
 }: GoogleTagManagerProps): void {
   const url = new URL(gtmScriptUrl, document.baseURI);
   if (gtmId) url.searchParams.set('id', gtmId);
-  if (dataLayerName !== 'dataLayer') url.searchParams.set('l', dataLayerName);
+  if (dataLayerName === 'dataLayer') url.searchParams.delete('l');
+  else url.searchParams.set('l', dataLayerName);
   if (auth) url.searchParams.set('gtm_auth', auth);
   if (preview) {
     url.searchParams.set('gtm_preview', preview);

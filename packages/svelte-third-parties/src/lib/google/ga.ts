@@ -29,7 +29,7 @@ export function initGA({ gaId, dataLayerName = 'dataLayer', debugMode, nonce }: 
   if (dataLayerName !== 'dataLayer') url.searchParams.set('l', dataLayerName);
 
   const send = createGtag(dataLayerName);
-  gtag ??= send;
+  gtag = send;
 
   loadScript(url, nonce, () => {
     // third-party snippets, such as consent banners, expect the global that Google's own snippet defines

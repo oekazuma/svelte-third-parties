@@ -10,6 +10,7 @@ It requires the [Vite+](https://viteplus.dev/) `vp` CLI. It reads the Node.js an
 
 ```
 git clone git@github.com:oekazuma/svelte-third-parties.git
+cd svelte-third-parties
 vp install
 ```
 

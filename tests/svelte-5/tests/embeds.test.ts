@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 
 test('every route renders on the server without third-party scripts', async ({ request }) => {
-  for (const path of ['/ga', '/gaOptions', '/gtm', '/youtube', '/maps']) {
+  for (const path of ['/ga', '/gaOptions', '/gtm', '/gtmUrl', '/youtube', '/maps', '/embedOptions']) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     const html = await response.text();
@@ -51,4 +51,31 @@ test('GoogleMapsEmbed renders the iframe', async ({ page }) => {
   await expect(iframe).toHaveAttribute('style', /width: 100%/);
   await expect(iframe).toHaveCSS('height', '200px');
   await expect(iframe).toHaveCSS('border-top-width', '0px');
+});
+
+test('the size props only override the sizes in style when they are set', async ({ page }) => {
+  await page.goto('/embedOptions');
+  const embed = page.locator('lite-youtube');
+  await expect(embed).toHaveCSS('width', '320px');
+  await expect(embed).toHaveCSS('max-width', 'none');
+
+  const map = page.getByTitle('Google Maps');
+  await expect(map).toHaveCSS('width', '300px');
+  await expect(map).toHaveCSS('height', '120px');
+});
+
+test('YouTubeEmbed keeps the element when its size or title changes', async ({ page }) => {
+  await page.goto('/embedOptions');
+  const embed = page.locator('lite-youtube');
+  await expect(embed).toHaveCSS('background-image', /ogfYd705cRs/);
+  await embed.evaluate((element) => element.setAttribute('data-original', ''));
+
+  await page.getByRole('button', { name: 'Resize' }).click();
+  await expect(embed).toHaveCSS('height', '100px');
+  await page.getByRole('button', { name: 'Rename' }).click();
+  await expect(embed).toHaveAttribute('data-title', 'Second title');
+
+  await expect(embed).toHaveAttribute('data-original', '');
+  await expect(embed).toHaveCSS('width', '320px');
+  await expect(embed).toHaveCSS('background-image', /ogfYd705cRs/);
 });

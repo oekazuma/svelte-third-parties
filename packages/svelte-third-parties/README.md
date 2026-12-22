@@ -87,9 +87,11 @@ Google Analytics tracks client-side navigations by itself when [Enhanced Measure
 | `debugMode`     | `boolean` | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                   |
 | `nonce`         | `string`  | CSP nonce for the script element.                                                                                |
 
+If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function.
+
 ## YouTube Embed
 
-`YouTubeEmbed` shows the poster image and loads the player when it is clicked. It uses [`lite-youtube-embed`](https://github.com/paulirish/lite-youtube-embed), which is bundled with your app and imported only where the component is used.
+`YouTubeEmbed` shows the poster image and loads the player when it is clicked. Safari on iPhone and iPad needs the player before the tap, so it is loaded together with the component there. It uses [`lite-youtube-embed`](https://github.com/paulirish/lite-youtube-embed), which is bundled with your app and imported only where the component is used.
 
 ```svelte
 <script>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { HTMLIframeAttributes } from 'svelte/elements';
-  import { cssSize } from './css-size.js';
+  import { withSizes } from './css-size.js';
   import { mapsEmbedUrl, type MapsEmbedParams } from './maps-url.js';
 
   interface Props extends MapsEmbedParams {
@@ -84,7 +84,5 @@
   {allowfullscreen}
   referrerpolicy="strict-origin-when-cross-origin"
   {src}
-  style="border: 0; {style}"
-  style:width={cssSize(width)}
-  style:height={cssSize(height)}
+  style={withSizes(`border: 0; ${style}`, { width, height })}
 ></iframe>

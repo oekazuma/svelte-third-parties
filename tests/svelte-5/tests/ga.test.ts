@@ -52,13 +52,22 @@ test('applies dataLayerName, debugMode and nonce', async ({ page }) => {
   await expect(script).toHaveAttribute('src', 'https://www.googletagmanager.com/gtag/js?id=G-TEST&l=customLayer');
   expect(await script.evaluate((element: HTMLScriptElement) => element.nonce)).toBe('abc');
 
-  await page.getByRole('button').click();
+  await page.getByRole('button', { name: 'Send GA event' }).click();
   const commands = await readCommands(page, 'customLayer');
   expect(commands.slice(1).map(({ values }) => values)).toEqual([
     ['config', 'G-TEST', { debug_mode: true }],
     ['event', 'clicked']
   ]);
   expect(await readCommands(page)).toEqual([]);
+});
+
+test('sends events to the new layer when dataLayerName changes', async ({ page }) => {
+  await page.goto('/gaOptions');
+  await page.getByRole('button', { name: 'Change layer' }).click();
+  await page.getByRole('button', { name: 'Send GA event' }).click();
+
+  const commands = await readCommands(page, 'otherLayer');
+  expect(commands.map(({ values }) => values[0])).toEqual(['js', 'config', 'event']);
 });
 
 test('sendGAEvent only warns before GA is initialized', async ({ page }) => {

@@ -20,3 +20,9 @@ test('queues the dataLayer prop before gtm.js and applies every option', async (
     { event: 'clicked' }
   ]);
 });
+
+test('uses the default layer even when gtmScriptUrl names another one', async ({ page, baseURL }) => {
+  await page.route('**/metrics/**', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await page.goto('/gtmUrl');
+  await expect(page.locator('script[src*="/metrics/"]')).toHaveAttribute('src', `${baseURL}/metrics/?id=GTM-TEST`);
+});
