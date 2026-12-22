@@ -38,6 +38,7 @@
     "prepublishOnly": "vp run package"
   },
   "dependencies": {
+    "@types/google.maps": "^3.65.0",
     "lite-youtube-embed": "0.4.0"
   },
   "devDependencies": {
@@ -59,6 +60,10 @@
     "./google": {
       "types": "./dist/google/index.d.ts",
       "svelte": "./dist/google/index.js"
+    },
+    "./google-maps": {
+      "types": "./dist/google-maps/index.d.ts",
+      "svelte": "./dist/google-maps/index.js"
     },
     "./meta": {
       "types": "./dist/meta/index.d.ts",

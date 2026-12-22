@@ -450,6 +450,141 @@ The remaining props are the parameters of each map mode:
 
 Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `travelMode` is sent as the API's `mode` parameter.
 
+## Interactive Google Maps
+
+`svelte-third-parties/google-maps` draws maps with your own markers and info windows, using the [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript). The components have the same names and props as those of [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/). To show one place without content of your own, [`GoogleMapsEmbed`](#google-maps-embed) is lighter.
+
+```svelte
+<script>
+  import { APIProvider, AdvancedMarker, InfoWindow, Map } from 'svelte-third-parties/google-maps';
+
+  const station = { lat: 35.681, lng: 139.767 };
+  let marker = $state.raw();
+  let open = $state(false);
+</script>
+
+<APIProvider apiKey="XYZ">
+  <Map defaultCenter={station} defaultZoom={14} mapId="MAP_ID" style="height: 400px">
+    <AdvancedMarker position={station} title="Tokyo Station" onClick={() => (open = true)} bind:marker />
+    {#if open}
+      <InfoWindow anchor={marker} onClose={() => (open = false)}>Tokyo Station</InfoWindow>
+    {/if}
+  </Map>
+</APIProvider>
+```
+
+The map fills its parent, so give it or its parent a height. Markers need a [map ID](https://developers.google.com/maps/documentation/javascript/map-ids/get-map-id). While you try things out, `DEMO_MAP_ID` works too.
+
+The API loads and the map is created when it comes near the viewport. Google charges for each map that is created, so a map that nobody scrolls to costs nothing. Use `loading="eager"` for a map above the fold.
+
+### `APIProvider`
+
+| Prop                 | Type                       | Description                                                                                                                  |
+| -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`             | `string`                   | Required. Your API key. It is visible to visitors, so restrict it to your site.                                              |
+| `language`           | `string`                   | Language of the labels and controls. By default Google uses the language of the browser.                                     |
+| `region`             | `string`                   | Region, as a two-letter code.                                                                                                |
+| `version`            | `string`                   | [Version](https://developers.google.com/maps/documentation/javascript/versions) of the API, such as `weekly` or `quarterly`. |
+| `libraries`          | `string[]`                 | Libraries to load together with the API. The components load what they need by themselves.                                   |
+| `authReferrerPolicy` | `'origin'`                 | Sends only the origin of the page to Google when it checks the key.                                                          |
+| `channel`            | `number`                   | Number from 0 to 999 that separates the usage in the reports of Google.                                                      |
+| `nonce`              | `string`                   | Nonce for the script element.                                                                                                |
+| `onLoad`             | `() => void`               | Runs when the API has loaded.                                                                                                |
+| `onError`            | `(error: unknown) => void` | Runs when the API fails to load, for example because of a content blocker, and when Google does not accept the key.          |
+
+A page loads the API only once. The options of the `APIProvider` whose map loads first apply to all maps until the next full page load.
+
+### `Map`
+
+| Prop                                                            | Type                           | Description                                                                                                    |
+| --------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `defaultCenter`, `defaultZoom`, `defaultHeading`, `defaultTilt` | `{ lat, lng }`, `number`       | Where the map starts.                                                                                          |
+| `defaultBounds`                                                 | `{ north, south, east, west }` | Area to show at the start instead. It also takes a `padding` in pixels.                                        |
+| `center`, `zoom`, `heading`, `tilt`                             | `{ lat, lng }`, `number`       | The map moves there each time the value changes. The visitor can still move it.                                |
+| `mapId`                                                         | `string`                       | Map ID, which markers need.                                                                                    |
+| `colorScheme`                                                   | `string`                       | `LIGHT`, `DARK` or `FOLLOW_SYSTEM`. A change creates the map again, which Google charges for, as with `mapId`. |
+| `loading`                                                       | `'lazy' \| 'eager'`            | Default: `lazy`. Use `eager` when the map is above the fold.                                                   |
+| `placeholder`                                                   | `Snippet`                      | Shown until the map exists, also when it fails to load.                                                        |
+| `id`                                                            | `string`                       | The `id` of the element, and the name of the map in `useMap(id)`.                                              |
+| `class`, `style`                                                | `string`                       | For the element around the map. The class must be in global CSS.                                               |
+
+The other [options of the API](https://developers.google.com/maps/documentation/javascript/reference/map#MapOptions), such as `gestureHandling` and `disableDefaultUI`, are props too.
+
+The handlers are `onClick`, `onDblclick`, `onContextmenu`, `onMousemove`, `onMouseover`, `onMouseout`, `onDragstart`, `onDrag`, `onDragend`, `onCameraChanged`, `onBoundsChanged`, `onCenterChanged`, `onZoomChanged`, `onHeadingChanged`, `onTiltChanged`, `onIdle`, `onTilesLoaded`, `onProjectionChanged`, `onMapTypeIdChanged`, `onRenderingTypeChanged`, `onMapCapabilitiesChanged` and `onIsFractionalZoomEnabledChanged`. They get an event with `map` and `detail`. For the mouse, `detail` has `latLng` and `placeId`, and for the camera `center`, `zoom`, `bounds`, `heading` and `tilt`. To keep your state in step with the map, write the camera back:
+
+```svelte
+<Map {center} {zoom} onCameraChanged={({ detail }) => ({ center, zoom } = detail)} />
+```
+
+### `AdvancedMarker` and `Pin`
+
+| Prop                                                     | Type                    | Description                                                                                                                                |
+| -------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `position`                                               | `{ lat, lng }`          | Position of the marker.                                                                                                                    |
+| `title`                                                  | `string`                | Accessible name, also shown as a tooltip.                                                                                                  |
+| `children`                                               | `Snippet`               | Your own content in place of the pin. `class` and `style` apply to its element.                                                            |
+| `onClick`                                                | `(event) => void`       | Runs on a click and on the Enter key. It makes the marker a button.                                                                        |
+| `onDragStart`, `onDrag`, `onDragEnd`                     | `(event) => void`       | They make the marker draggable. `event.latLng` is the new position.                                                                        |
+| `onMouseEnter`, `onMouseLeave`, `onKeyDown`, `onKeyUp`   | `(event) => void`       | Events of the element.                                                                                                                     |
+| `draggable`, `clickable`                                 | `boolean`               | Set them to override what the handlers imply.                                                                                              |
+| `zIndex`, `anchorLeft`, `anchorTop`, `collisionBehavior` | `number`, `string`      | [Options of the API](https://developers.google.com/maps/documentation/javascript/reference/advanced-markers#AdvancedMarkerElementOptions). |
+| `marker`                                                 | `AdvancedMarkerElement` | The marker itself, for `bind:marker`.                                                                                                      |
+
+`Pin` changes the look of the default pin. It takes `background`, `borderColor`, `glyphColor`, `glyphText`, `glyphSrc` and `scale`:
+
+```svelte
+<AdvancedMarker position={station}><Pin background="#0f9d58" borderColor="#006425" glyphText="A" /></AdvancedMarker>
+```
+
+### `InfoWindow`
+
+| Prop            | Type                    | Description                                                                        |
+| --------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `anchor`        | `AdvancedMarkerElement` | The marker that the window points to, from its `bind:marker`.                      |
+| `position`      | `{ lat, lng }`          | Position of a window without a marker.                                             |
+| `children`      | `Snippet`               | Content. `class` and `style` apply to its element.                                 |
+| `headerContent` | `string \| Snippet`     | Header of the window.                                                              |
+| `onClose`       | `() => void`            | Runs when the window closes. Remove the component here, so that it can open again. |
+| `onCloseClick`  | `() => void`            | Runs when the visitor uses the close button.                                       |
+| `shouldFocus`   | `boolean`               | Moves the focus into the window when it opens.                                     |
+| `pixelOffset`   | `[number, number]`      | Distance from the anchor in pixels, to the right and down.                         |
+
+The other [options of the API](https://developers.google.com/maps/documentation/javascript/reference/info-window#InfoWindowOptions), such as `maxWidth` and `disableAutoPan`, are props too. Put the window next to the marker, not inside of it.
+
+### `useMap`
+
+`useMap()` gives a component inside of `Map` access to the [map itself](https://developers.google.com/maps/documentation/javascript/reference/map#Map), for everything that has no component here. `current` is `undefined` until the map exists. Outside of the map, but inside of `APIProvider`, `useMap(id)` finds a map by its `id`, and `useMap()` the map that has none.
+
+```svelte
+<!-- Circle.svelte, for use inside of Map -->
+<script>
+  import { useMap } from 'svelte-third-parties/google-maps';
+
+  let { center, radius } = $props();
+  const map = useMap();
+
+  $effect(() => {
+    if (!map.current) return;
+    const circle = new google.maps.Circle({ map: map.current, center, radius });
+    return () => circle.setMap(null);
+  });
+</script>
+```
+
+The package brings the types of `google.maps`.
+
+### Migrating from `@vis.gl/react-google-maps`
+
+| React                                      | Svelte                                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| `className`                                | `class`                                                                          |
+| `useAdvancedMarkerRef()`                   | `let marker = $state.raw()` and `bind:marker`                                    |
+| `const map = useMap()`                     | `const map = useMap()`, then `map.current`                                       |
+| `useMapsLibrary('places')`                 | `google.maps.importLibrary('places')` in an `$effect`, once `map.current` exists |
+| `style={{ height: 400 }}`                  | `style="height: 400px"`                                                          |
+| `controlled`, `reuseMaps`                  | Not available. `center` and `zoom` do not hold the map in place                  |
+| `Marker`, `MapControl`, shapes and 3D maps | Not available. Use `AdvancedMarker`, or the API through `useMap()`               |
+
 ## Other scripts
 
 `Script` loads the script of a service that has no component here, such as a chat widget, another analytics tool or an embedded post. It works like [`next/script`](https://nextjs.org/docs/app/api-reference/components/script).
@@ -486,29 +621,38 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel` and `Script` add their scripts from the client, so they do nothing on pages with `csr = false`.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script` and `Map` add their scripts from the client, so they do nothing on pages with `csr = false`.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
-They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these five components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these six components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
-| Component                                       | Directive                | Source                                                           |
-| ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
-| `GoogleTagManager`, `GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                               |
-| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                   |
-| `MetaPixel`                                     | `img-src`, `connect-src` | `https://www.facebook.com`                                       |
-| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                   |
-| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
-| `Script`                                        | `script-src`             | The host of `src`                                                |
-| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                        |
-| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                               |
-| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                      |
-| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                       |
-| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                         |
-| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                              |
-| `VimeoEmbed` with `events` or `getPlayer()`     | `script-src`             | `https://player.vimeo.com`                                       |
-| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                         |
-| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                |
+| Component                                       | Directive                | Source                                                                                                      |
+| ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                     | `img-src`, `connect-src` | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                        | `script-src`             | The host of `src`                                                                                           |
+| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                                                                         |
+| `VimeoEmbed` with `events` or `getPlayer()`     | `script-src`             | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                                                                    |
+| `Map`                                           | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                           | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                           | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                           | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                           | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
+| `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
+| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
+
+The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) also lists `'unsafe-eval'` for `Map`, which a map with the default settings does not use. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
 
 If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
