@@ -1,5 +1,5 @@
-import { startConsent, type DefaultConsent } from './consent.js';
-import { getDataLayer, loadScript } from './load-script.js';
+import { startDataLayer, type DefaultConsent } from './consent.js';
+import { getDataLayer, loadScript, type Gtag, type LoadTrigger } from './load-script.js';
 
 interface GoogleTagManagerBaseProps {
   /** Object to push to the data layer before the container loads. */
@@ -12,6 +12,10 @@ interface GoogleTagManagerBaseProps {
   preview?: string;
   /** Consent to assume until `updateConsent` is called. Pass an array to set defaults per region. */
   defaultConsent?: DefaultConsent | DefaultConsent[];
+  /** Runs after the consent commands and before all others, for example to call `gtag('set', 'url_passthrough', true)`. */
+  onBeforeStart?: (gtag: Gtag) => void;
+  /** Delays the script. The commands and events until then are queued. By default it loads during hydration. */
+  trigger?: LoadTrigger;
   /** CSP nonce for the script element. */
   nonce?: string;
 }
@@ -42,8 +46,10 @@ export function initGTM({
   preview,
   dataLayer,
   defaultConsent,
+  onBeforeStart,
+  trigger,
   nonce
-}: GoogleTagManagerProps): void {
+}: GoogleTagManagerProps): (() => void) | undefined {
   const url = new URL(gtmScriptUrl, document.baseURI);
   if (gtmId) url.searchParams.set('id', gtmId);
   if (dataLayerName === 'dataLayer') url.searchParams.delete('l');
@@ -56,8 +62,8 @@ export function initGTM({
 
   currentDataLayerName = dataLayerName;
 
-  loadScript(url, nonce, () => {
-    startConsent(dataLayerName, defaultConsent);
+  return loadScript(url, { nonce, trigger }, () => {
+    startDataLayer(dataLayerName, defaultConsent, onBeforeStart);
     const layer = getDataLayer(dataLayerName);
     // copied because GTM writes `gtm.uniqueEventId` to the objects it processes
     if (dataLayer) layer.push({ ...dataLayer });
