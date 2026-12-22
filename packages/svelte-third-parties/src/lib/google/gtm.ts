@@ -1,3 +1,4 @@
+import { startConsent, type DefaultConsent } from './consent.js';
 import { getDataLayer, loadScript } from './load-script.js';
 
 interface GoogleTagManagerBaseProps {
@@ -9,6 +10,8 @@ interface GoogleTagManagerBaseProps {
   auth?: string;
   /** Value of the `gtm_preview` parameter for environment snippets. */
   preview?: string;
+  /** Consent to assume until `updateConsent` is called. Pass an array to set defaults per region. */
+  defaultConsent?: DefaultConsent | DefaultConsent[];
   /** CSP nonce for the script element. */
   nonce?: string;
 }
@@ -38,6 +41,7 @@ export function initGTM({
   auth,
   preview,
   dataLayer,
+  defaultConsent,
   nonce
 }: GoogleTagManagerProps): void {
   const url = new URL(gtmScriptUrl, document.baseURI);
@@ -53,6 +57,7 @@ export function initGTM({
   currentDataLayerName = dataLayerName;
 
   loadScript(url, nonce, () => {
+    startConsent(dataLayerName, defaultConsent);
     const layer = getDataLayer(dataLayerName);
     // copied because GTM writes `gtm.uniqueEventId` to the objects it processes
     if (dataLayer) layer.push({ ...dataLayer });

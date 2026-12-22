@@ -59,15 +59,16 @@ Use `sendGTMEvent` to push an object to the data layer:
 
 The object goes to the data layer of the `GoogleTagManager` that was rendered last. When you use more than one data layer, pass the name as the second argument, such as `sendGTMEvent(data, 'dataLayer')`.
 
-| Prop            | Type                      | Description                                                                                                                 |
-| --------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `gtmId`         | `string`                  | Your GTM container ID. Usually starts with `GTM-`. Required unless `gtmScriptUrl` is set.                                   |
-| `gtmScriptUrl`  | `string`                  | URL of the GTM script, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtm.js`. |
-| `dataLayer`     | `Record<string, unknown>` | Object to push to the data layer before the container loads.                                                                |
-| `dataLayerName` | `string`                  | Name of the data layer. Default: `dataLayer`. Replaces an `l` parameter in `gtmScriptUrl`.                                  |
-| `auth`          | `string`                  | Value of the `gtm_auth` parameter for environment snippets.                                                                 |
-| `preview`       | `string`                  | Value of the `gtm_preview` parameter for environment snippets.                                                              |
-| `nonce`         | `string`                  | CSP nonce for the script element.                                                                                           |
+| Prop             | Type                                 | Description                                                                                                                 |
+| ---------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `gtmId`          | `string`                             | Your GTM container ID. Usually starts with `GTM-`. Required unless `gtmScriptUrl` is set.                                   |
+| `gtmScriptUrl`   | `string`                             | URL of the GTM script, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtm.js`. |
+| `dataLayer`      | `Record<string, unknown>`            | Object to push to the data layer before the container loads.                                                                |
+| `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`. Replaces an `l` parameter in `gtmScriptUrl`.                                  |
+| `auth`           | `string`                             | Value of the `gtm_auth` parameter for environment snippets.                                                                 |
+| `preview`        | `string`                             | Value of the `gtm_preview` parameter for environment snippets.                                                              |
+| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                             |
+| `nonce`          | `string`                             | CSP nonce for the script element.                                                                                           |
 
 ## Google Analytics
 
@@ -98,20 +99,63 @@ Use `sendGAEvent` to send an event. It takes the same arguments as `gtag()`:
 
 Google Analytics tracks client-side navigations by itself when [Enhanced Measurement](https://support.google.com/analytics/answer/9216061) is on and "Page changes based on browser history events" is selected.
 
-If you send `page_view` events [yourself](https://developers.google.com/analytics/devguides/collection/ga4/views?client_type=gtag#manual_pageviews), clear that option so that navigations are not counted twice. `GoogleAnalytics` always sends the page view of the initial load, so send only the later ones.
+If you send `page_view` events [yourself](https://developers.google.com/analytics/devguides/collection/ga4/views?client_type=gtag#manual_pageviews), clear that option so that navigations are not counted twice, and pass `config={{ send_page_view: false }}` so that `GoogleAnalytics` does not send the page view of the initial load.
 
-| Prop            | Type      | Description                                                                                                      |
-| --------------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
-| `gaId`          | `string`  | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`. |
-| `dataLayerName` | `string`  | Name of the data layer. Default: `dataLayer`.                                                                    |
-| `debugMode`     | `boolean` | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                   |
-| `nonce`         | `string`  | CSP nonce for the script element.                                                                                |
+| Prop             | Type                                 | Description                                                                                                                                                                                   |
+| ---------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gaId`           | `string`                             | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`.                                                                              |
+| `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`.                                                                                                                                                 |
+| `debugMode`      | `boolean`                            | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                                                                                                |
+| `config`         | `Record<string, unknown>`            | [Fields of the `config` command](https://developers.google.com/analytics/devguides/collection/ga4/reference/config), such as `send_page_view` or `user_id`. Read once, when the script loads. |
+| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                                                                                               |
+| `nonce`          | `string`                             | CSP nonce for the script element.                                                                                                                                                             |
 
-If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function. If you change `dataLayerName` while the page is open, send your consent commands again, because the new data layer starts empty.
+If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function. If you change `dataLayerName` while the page is open, send the consent commands of that snippet again, because the new data layer starts empty.
+
+## Consent mode
+
+[Consent mode](https://developers.google.com/tag-platform/security/guides/consent) tells the Google tags what a visitor agreed to. Pass the state to assume before the visitor chooses as `defaultConsent`. It is sent before any other command, and before events that you queued earlier. Call `updateConsent` with the choice:
+
+```svelte
+<script>
+  import { GoogleAnalytics, updateConsent } from 'svelte-third-parties/google';
+
+  // Runs before the tag starts, so the first page view already follows a saved choice
+  $effect.pre(() => {
+    if (localStorage.getItem('analytics') === 'granted') updateConsent({ analytics_storage: 'granted' });
+  });
+
+  function accept() {
+    localStorage.setItem('analytics', 'granted');
+    updateConsent({ analytics_storage: 'granted' });
+  }
+</script>
+
+<GoogleAnalytics
+  gaId="G-XYZ"
+  defaultConsent={{
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+    analytics_storage: 'denied'
+  }}
+/>
+
+<button onclick={accept}>Accept analytics</button>
+```
+
+`GoogleTagManager` takes the same prop. When you render both components, pass it to the one that comes first, because the defaults have to precede the commands of both. If they have different `dataLayerName` values, pass it to both.
+
+- Google does not store the choice, so save it yourself, as in the example.
+- To limit a default to some regions, pass an array, such as `[{ analytics_storage: 'denied', region: ['NO', 'DE'] }, { analytics_storage: 'granted' }]`.
+- Set `wait_for_update` to the milliseconds the tags should wait for a consent banner that loads later.
+- With denied consent the tags still load and send pings without cookies. To load nothing before the visitor agrees, render the component inside `{#if}`.
 
 ## YouTube Embed
 
-`YouTubeEmbed` shows the poster image and loads the player when it is clicked. Safari on iPhone and iPad needs the player before the tap, so it is loaded together with the component there. It uses [`lite-youtube-embed`](https://github.com/paulirish/lite-youtube-embed), which is bundled with your app and imported only where the component is used.
+`YouTubeEmbed` shows the poster image and loads the player when it is clicked. The server renders the poster and a link to the video, so both are there before any JavaScript runs. Safari on iPhone and iPad needs the player before the tap, so it is loaded together with the component there.
+
+The video plays from `www.youtube-nocookie.com`, the [privacy-enhanced mode](https://support.google.com/youtube/answer/171780) of YouTube. In Safari, on mobile and with `js-api`, the script of the player API comes from `www.youtube.com`. The component uses [`lite-youtube-embed`](https://github.com/paulirish/lite-youtube-embed), which is bundled with your app and imported only where the component is used.
 
 ```svelte
 <script>
@@ -129,9 +173,17 @@ If another snippet, such as a consent banner, already defines `window.gtag`, use
 | `playlabel` | `string`           | Visually hidden label of the play button.                                                                        |
 | `title`     | `string`           | Text shown over the poster.                                                                                      |
 | `params`    | `string`           | [Player parameters](https://developers.google.com/youtube/player_parameters#Parameters) as a query string.       |
-| `style`     | `string`           | Styles for the video container.                                                                                  |
+| `style`     | `string`           | Styles for the video container. Set `background-image` to use your own poster.                                   |
+| `js-api`    | `boolean`          | Makes `getYTPlayer()` of the element return the player, see below.                                               |
 
 Other HTML attributes are passed to the `<lite-youtube>` element.
+
+With `js-api`, you can control the video through the [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference). `getYTPlayer()` starts the video if the visitor has not done so yet:
+
+```js
+const player = await document.querySelector('lite-youtube').getYTPlayer();
+player.seekTo(15);
+```
 
 ## Google Maps Embed
 
@@ -176,14 +228,14 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 
 They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, `GoogleTagManager` and `GoogleAnalytics` do not need theirs, because the scripts of your app, which the policy has to trust already, add them:
 
-| Component                             | Directive        | Source                                                     |
-| ------------------------------------- | ---------------- | ---------------------------------------------------------- |
-| `GoogleTagManager`, `GoogleAnalytics` | `script-src`     | `https://www.googletagmanager.com`                         |
-| `YouTubeEmbed`                        | `script-src`     | `https://www.youtube.com`                                  |
-| `YouTubeEmbed`                        | `frame-src`      | `https://www.youtube-nocookie.com https://www.youtube.com` |
-| `YouTubeEmbed`                        | `img-src`        | `https://i.ytimg.com data:`                                |
-| `GoogleMapsEmbed`                     | `frame-src`      | `https://www.google.com`                                   |
-| `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                                          |
+| Component                             | Directive        | Source                             |
+| ------------------------------------- | ---------------- | ---------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics` | `script-src`     | `https://www.googletagmanager.com` |
+| `YouTubeEmbed`                        | `script-src`     | `https://www.youtube.com`          |
+| `YouTubeEmbed`                        | `frame-src`      | `https://www.youtube-nocookie.com` |
+| `YouTubeEmbed`                        | `img-src`        | `https://i.ytimg.com data:`        |
+| `GoogleMapsEmbed`                     | `frame-src`      | `https://www.google.com`           |
+| `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                  |
 
 The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 

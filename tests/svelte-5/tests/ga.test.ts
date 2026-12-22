@@ -1,14 +1,4 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-
-const readCommands = (page: Page, name = 'dataLayer') =>
-  page.evaluate((name) => {
-    const layer = (window as unknown as Record<string, object[] | undefined>)[name] ?? [];
-    return layer.map((entry) => ({
-      type: Object.prototype.toString.call(entry),
-      values: Array.from(entry as ArrayLike<unknown>)
-    }));
-  }, name);
+import { expect, readCommands, test } from './fixtures';
 
 const gtagScripts = 'script[src^="https://www.googletagmanager.com/gtag/js"]';
 
