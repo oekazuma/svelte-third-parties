@@ -1,0 +1,108 @@
+import { requestScript } from '../load-script.js';
+
+export interface ApiOptions {
+  /** [API key](https://developers.google.com/maps/documentation/javascript/get-api-key). Visitors can see it, so restrict it to your site. */
+  apiKey: string;
+  /** Version or release channel of the API, such as `weekly` or `quarterly`. */
+  version?: string;
+  /** Language of the labels and controls. By default Google uses the language of the browser. */
+  language?: string;
+  region?: string;
+  /** Libraries to load together with the API, such as `marker`. The components load what they need by themselves. */
+  libraries?: string[];
+  authReferrerPolicy?: 'origin';
+  /** Number from 0 to 999 that separates the usage in the reports of Google. */
+  channel?: number;
+}
+
+interface PageGlobals {
+  google?: { maps?: { importLibrary?: unknown; __ib__?: () => void } };
+  gm_authFailure?: () => void;
+}
+
+/** A page can load the API only once, whatever the options are. */
+let current: { url: string; library: Promise<google.maps.MapsLibrary> } | undefined;
+
+export function loadMapsApi(options: ApiOptions, nonce?: string): Promise<google.maps.MapsLibrary> {
+  const url = new URL('https://maps.googleapis.com/maps/api/js');
+  const params = {
+    key: options.apiKey,
+    v: options.version,
+    language: options.language,
+    region: options.region,
+    libraries: options.libraries?.join(),
+    auth_referrer_policy: options.authReferrerPolicy,
+    channel: options.channel,
+    loading: 'async',
+    callback: 'google.maps.__ib__'
+  };
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined) url.searchParams.set(name, String(value));
+  }
+
+  if (current && current.url !== url.href) {
+    console.warn(
+      'svelte-third-parties: this page has already loaded Google Maps with other options. They stay in use until the page is loaded again.'
+    );
+  }
+  if (!current) {
+    const library = importMaps(url, nonce);
+    current = { url: url.href, library };
+    // So that the next map tries again
+    library.catch(() => (current = undefined));
+  }
+  return current.library;
+}
+
+async function importMaps(url: URL, nonce?: string) {
+  const page = window as unknown as PageGlobals;
+  const maps = ((page.google ??= {}).maps ??= {});
+  // The page may load the API in its own way too.
+  if (!maps.importLibrary) {
+    await new Promise<void>((resolve, reject) => {
+      // The script only prepares the API. `importLibrary` does not exist before this call.
+      maps.__ib__ = resolve;
+      requestScript(url, { nonce }).catch((cause) =>
+        reject(new Error('svelte-third-parties: Google Maps did not load', { cause }))
+      );
+    });
+  }
+  return google.maps.importLibrary('maps') as Promise<google.maps.MapsLibrary>;
+}
+
+export const importMarker = () => google.maps.importLibrary('marker') as Promise<google.maps.MarkerLibrary>;
+
+let rejectionListeners: Set<(error: Error) => void> | undefined;
+
+/** Google reports a key that it does not accept only through a global function. */
+export function onKeyRejected(listener: (error: Error) => void): () => void {
+  if (!rejectionListeners) {
+    const listeners = (rejectionListeners = new Set());
+    const page = window as unknown as PageGlobals;
+    const previous = page.gm_authFailure;
+    page.gm_authFailure = () => {
+      const error = new Error('svelte-third-parties: Google Maps did not accept the API key');
+      // Each on its own, so that a handler that throws does not stop the others
+      for (const listener of listeners) queueMicrotask(() => listener(error));
+      previous?.();
+    };
+  }
+  const listeners = rejectionListeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export const createInfoWindow = (options: google.maps.InfoWindowOptions) => new google.maps.InfoWindow(options);
+
+export const createSize = ([width, height]: [number, number]) => new google.maps.Size(width, height);
+
+/** The events that Google has for dragging a marker do not contain the position. */
+export const createDragEvent = (
+  marker: google.maps.marker.AdvancedMarkerElement,
+  domEvent: Event
+): google.maps.MapMouseEvent => ({
+  domEvent,
+  latLng: marker.position && new google.maps.LatLng(marker.position),
+  stop: () => domEvent.stopPropagation()
+});
+
+export const removeListeners = (target: object) => google.maps.event.clearInstanceListeners(target);

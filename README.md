@@ -18,6 +18,7 @@ Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikT
 - YouTube Embed
 - Vimeo Embed
 - Google Maps Embed
+- Interactive Google Maps with markers and info windows
 - Any other script, with a component like `next/script`
 
 ## Set up with an AI agent

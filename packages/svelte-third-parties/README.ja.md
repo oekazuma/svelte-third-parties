@@ -450,6 +450,143 @@ export async function load({ fetch }) {
 
 どのモードでも `center`、`zoom`、`maptype`、`language`、`region` を指定できます。`travelMode` は、API の `mode` パラメーターとして送られます。
 
+## 操作できる Google マップ
+
+`svelte-third-parties/google-maps` は、独自のマーカーや情報ウィンドウを置ける地図を [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript) で描画します。コンポーネントの名前と prop は [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/) と同じです。1 つの場所を示すだけなら、[`GoogleMapsEmbed`](#google-マップの埋め込み) のほうが軽く済みます。
+
+```svelte
+<script>
+  import { APIProvider, AdvancedMarker, InfoWindow, Map } from 'svelte-third-parties/google-maps';
+
+  const station = { lat: 35.681, lng: 139.767 };
+  let marker = $state.raw();
+  let open = $state(false);
+</script>
+
+<APIProvider apiKey="XYZ">
+  <Map defaultCenter={station} defaultZoom={14} mapId="MAP_ID" style="height: 400px">
+    <AdvancedMarker position={station} title="東京駅" onClick={() => (open = true)} bind:marker />
+    {#if open}
+      <InfoWindow anchor={marker} onClose={() => (open = false)}>東京駅</InfoWindow>
+    {/if}
+  </Map>
+</APIProvider>
+```
+
+地図は親要素の大きさに合わせて広がるので、地図か親要素に高さを指定してください。マーカーには[マップ ID](https://developers.google.com/maps/documentation/javascript/map-ids/get-map-id) が必要です。試すだけなら `DEMO_MAP_ID` も使えます。
+
+地図が画面に近づくと、API が読み込まれて地図が作られます。Google の料金は作られた地図の数で決まるので、訪問者がスクロールしなかった地図には料金がかかりません。最初から画面に見える地図では `loading="eager"` を使います。
+
+### `APIProvider`
+
+| Prop                 | 型                         | 説明                                                                                                                         |
+| -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`             | `string`                   | 必須。API キー。訪問者からも見えるので、利用できるサイトを制限してください。                                                 |
+| `language`           | `string`                   | 地名や操作ボタンの言語。指定しなければ、Google がブラウザの言語を使います。                                                  |
+| `region`             | `string`                   | 地域。2 文字のコードで指定します。                                                                                           |
+| `version`            | `string`                   | API の[バージョン](https://developers.google.com/maps/documentation/javascript/versions)。`weekly` や `quarterly` などです。 |
+| `libraries`          | `string[]`                 | API と一緒に読み込むライブラリ。コンポーネントに必要なものは、指定しなくても読み込まれます。                                 |
+| `authReferrerPolicy` | `'origin'`                 | キーの確認のときに、ページのオリジンだけを Google に送ります。                                                               |
+| `channel`            | `number`                   | Google のレポートで使用量を分けるための、0 から 999 までの数値。                                                             |
+| `nonce`              | `string`                   | script 要素の nonce。                                                                                                        |
+| `onLoad`             | `() => void`               | API を読み込んだときに呼ばれます。                                                                                           |
+| `onError`            | `(error: unknown) => void` | コンテンツブロッカーなどで読み込みに失敗したときと、Google がキーを受け付けなかったときに呼ばれます。                        |
+
+API は 1 つのページで 1 回だけ読み込まれます。最初に地図を読み込んだ `APIProvider` の設定が、次にページ全体が読み込まれるまで、すべての地図に使われます。
+
+### `Map`
+
+| Prop                                                            | 型                             | 説明                                                                                                              |
+| --------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `defaultCenter`、`defaultZoom`、`defaultHeading`、`defaultTilt` | `{ lat, lng }`、`number`       | 地図の最初の位置。                                                                                                |
+| `defaultBounds`                                                 | `{ north, south, east, west }` | 最初の位置を範囲で指定します。`padding`（ピクセル）も指定できます。                                               |
+| `center`、`zoom`、`heading`、`tilt`                             | `{ lat, lng }`、`number`       | 値が変わるたびに、地図がそこへ動きます。訪問者も地図を動かせます。                                                |
+| `mapId`                                                         | `string`                       | マップ ID。マーカーに必要です。                                                                                   |
+| `colorScheme`                                                   | `string`                       | `LIGHT`、`DARK`、`FOLLOW_SYSTEM` のどれか。`mapId` と同じく、変えると地図が作り直され、その分の料金もかかります。 |
+| `loading`                                                       | `'lazy' \| 'eager'`            | 既定値は `lazy` です。最初から画面に見える地図では `eager` を使います。                                           |
+| `placeholder`                                                   | `Snippet`                      | 地図ができるまでの表示。読み込みに失敗した場合も表示されます。                                                    |
+| `id`                                                            | `string`                       | 要素の `id`。`useMap(id)` で地図を探す名前にもなります。                                                          |
+| `class`、`style`                                                | `string`                       | 地図の外側の要素に使われます。クラスはグローバル CSS に書いてください。                                           |
+
+`gestureHandling` や `disableDefaultUI` など、そのほかの [API のオプション](https://developers.google.com/maps/documentation/javascript/reference/map#MapOptions)も prop として指定できます。
+
+ハンドラーは `onClick`、`onDblclick`、`onContextmenu`、`onMousemove`、`onMouseover`、`onMouseout`、`onDragstart`、`onDrag`、`onDragend`、`onCameraChanged`、`onBoundsChanged`、`onCenterChanged`、`onZoomChanged`、`onHeadingChanged`、`onTiltChanged`、`onIdle`、`onTilesLoaded`、`onProjectionChanged`、`onMapTypeIdChanged`、`onRenderingTypeChanged`、`onMapCapabilitiesChanged`、`onIsFractionalZoomEnabledChanged` です。渡されるイベントには `map` と `detail` があります。`detail` の中身は、マウスのイベントでは `latLng` と `placeId`、地図の位置のイベントでは `center`、`zoom`、`bounds`、`heading`、`tilt` です。状態を地図に合わせるには、位置を書き戻します。
+
+```svelte
+<Map {center} {zoom} onCameraChanged={({ detail }) => ({ center, zoom } = detail)} />
+```
+
+### `AdvancedMarker` と `Pin`
+
+| Prop                                                     | 型                      | 説明                                                                                                                                      |
+| -------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `position`                                               | `{ lat, lng }`          | マーカーの位置。                                                                                                                          |
+| `title`                                                  | `string`                | 読み上げに使われる名前。ツールチップにも表示されます。                                                                                    |
+| `children`                                               | `Snippet`               | ピンの代わりに表示する内容。`class` と `style` は、この内容の要素に使われます。                                                           |
+| `onClick`                                                | `(event) => void`       | クリックと Enter キーで呼ばれます。指定すると、マーカーがボタンになります。                                                               |
+| `onDragStart`、`onDrag`、`onDragEnd`                     | `(event) => void`       | 指定すると、マーカーをドラッグできるようになります。新しい位置は `event.latLng` です。                                                    |
+| `onMouseEnter`、`onMouseLeave`、`onKeyDown`、`onKeyUp`   | `(event) => void`       | 要素のイベント。                                                                                                                          |
+| `draggable`、`clickable`                                 | `boolean`               | ハンドラーの有無で決まる動作を変えるときに指定します。                                                                                    |
+| `zIndex`、`anchorLeft`、`anchorTop`、`collisionBehavior` | `number`、`string`      | [API のオプション](https://developers.google.com/maps/documentation/javascript/reference/advanced-markers#AdvancedMarkerElementOptions)。 |
+| `marker`                                                 | `AdvancedMarkerElement` | マーカーそのもの。`bind:marker` で受け取ります。                                                                                          |
+
+`onClick` のあるマーカーの中に、ボタン、リンク、入力欄を置くことは、Google がサポートしていません。フォーカスと Enter キーがマーカーに渡ります。キーボードでも使えるように、`InfoWindow` の中に置いてください。
+
+`Pin` は、既定のピンの見た目を変えます。`background`、`borderColor`、`glyphColor`、`glyphText`、`glyphSrc`、`scale` を指定できます。
+
+```svelte
+<AdvancedMarker position={station}><Pin background="#0f9d58" borderColor="#006425" glyphText="A" /></AdvancedMarker>
+```
+
+### `InfoWindow`
+
+| Prop            | 型                      | 説明                                                                                                 |
+| --------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `anchor`        | `AdvancedMarkerElement` | ウィンドウが指すマーカー。`bind:marker` で受け取ったものを渡します。                                 |
+| `position`      | `{ lat, lng }`          | マーカーを使わないときの位置。                                                                       |
+| `children`      | `Snippet`               | 内容。`class` と `style` は、この内容の要素に使われます。                                            |
+| `headerContent` | `string \| Snippet`     | ウィンドウの見出し。                                                                                 |
+| `onClose`       | `() => void`            | ウィンドウが閉じたときに呼ばれます。もう一度開けるように、ここでコンポーネントを取り除いてください。 |
+| `onCloseClick`  | `() => void`            | 訪問者が閉じるボタンを押したときに呼ばれます。                                                       |
+| `shouldFocus`   | `boolean`               | 開いたときに、フォーカスをウィンドウの中へ移します。                                                 |
+| `pixelOffset`   | `[number, number]`      | マーカーからの距離。右方向と下方向のピクセル数です。                                                 |
+
+`maxWidth` や `disableAutoPan` など、そのほかの [API のオプション](https://developers.google.com/maps/documentation/javascript/reference/info-window#InfoWindowOptions)も prop として指定できます。ウィンドウは、マーカーの中ではなく隣に置いてください。
+
+### `useMap`
+
+`useMap()` を `Map` の中のコンポーネントで呼ぶと、[地図そのもの](https://developers.google.com/maps/documentation/javascript/reference/map#Map)を使えます。専用のコンポーネントがない機能は、ここから呼び出してください。地図ができるまで `current` は `undefined` です。`Map` の外でも `APIProvider` の中なら、`useMap(id)` で `id` の一致する地図を、`useMap()` で `id` のない地図を使えます。
+
+```svelte
+<!-- Circle.svelte（Map の中で使う） -->
+<script>
+  import { useMap } from 'svelte-third-parties/google-maps';
+
+  let { center, radius } = $props();
+  const map = useMap();
+
+  $effect(() => {
+    if (!map.current) return;
+    const circle = new google.maps.Circle({ map: map.current, center, radius });
+    return () => circle.setMap(null);
+  });
+</script>
+```
+
+`google.maps` の型は、このパッケージに含まれています。
+
+### `@vis.gl/react-google-maps` からの移行
+
+| React                                 | Svelte                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------ |
+| `className`                           | `class`                                                                              |
+| `useAdvancedMarkerRef()`              | `let marker = $state.raw()` と `bind:marker`                                         |
+| `const map = useMap()`                | `const map = useMap()` のあとに `map.current`                                        |
+| `useMapsLibrary('places')`            | `map.current` ができたあとに、`$effect` の中で `google.maps.importLibrary('places')` |
+| `style={{ height: 400 }}`             | `style="height: 400px"`                                                              |
+| `controlled`、`reuseMaps`             | ありません。`center` と `zoom` は、地図をその位置に固定しません                      |
+| `Marker`、`MapControl`、図形、3D 地図 | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください                |
+
 ## そのほかのスクリプト
 
 `Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャット、ほかのアクセス解析、投稿の埋め込みなどに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
@@ -486,29 +623,38 @@ export async function load({ fetch }) {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
-インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 5 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
+インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 6 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
-| コンポーネント                                  | ディレクティブ           | ソース                                                           |
-| ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
-| `GoogleTagManager`、`GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                               |
-| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                   |
-| `MetaPixel`                                     | `img-src`、`connect-src` | `https://www.facebook.com`                                       |
-| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                   |
-| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
-| `Script`                                        | `script-src`             | `src` のホスト                                                   |
-| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                        |
-| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                               |
-| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                      |
-| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                       |
-| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                         |
-| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                              |
-| `events` か `getPlayer()` を使う `VimeoEmbed`   | `script-src`             | `https://player.vimeo.com`                                       |
-| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                         |
-| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                |
+| コンポーネント                                  | ディレクティブ           | ソース                                                                                                      |
+| ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`、`GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                     | `img-src`、`connect-src` | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                        | `script-src`             | `src` のホスト                                                                                              |
+| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                                                                         |
+| `events` か `getPlayer()` を使う `VimeoEmbed`   | `script-src`             | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                                                                    |
+| `Map`                                           | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                           | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                           | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                           | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                           | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
+| `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
+| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
+
+[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では、`Map` に `'unsafe-eval'` も挙げられています。既定の設定の地図では使われません。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
 `gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
