@@ -1,7 +1,17 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 
-/** Answers every request to another host with an empty script, so the tests never reach Google. */
 export const test = base.extend<{ stubThirdParties: void }>({
+  // A click before hydration does nothing, so `goto` waits for it.
+  page: async ({ page }, use) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (...args) => {
+      const response = await goto(...args);
+      await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+      return response;
+    };
+    await use(page);
+  },
+  /** Answers every request to another host with an empty script, so the tests never reach Google. */
   stubThirdParties: [
     async ({ page }, use) => {
       await page.route(
@@ -13,5 +23,15 @@ export const test = base.extend<{ stubThirdParties: void }>({
     { auto: true }
   ]
 });
+
+/** Reads a data layer. Plain objects, which GTM uses, have no `values`. */
+export const readCommands = (page: Page, name = 'dataLayer') =>
+  page.evaluate((name) => {
+    const layer = (window as unknown as Record<string, object[] | undefined>)[name] ?? [];
+    return layer.map((entry) => ({
+      type: Object.prototype.toString.call(entry),
+      values: Array.from(entry as ArrayLike<unknown>)
+    }));
+  }, name);
 
 export { expect };

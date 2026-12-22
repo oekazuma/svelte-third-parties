@@ -1,4 +1,5 @@
-import { getDataLayer, loadScript } from './load-script.js';
+import { startConsent, type DefaultConsent } from './consent.js';
+import { createGtag, loadScript, type Gtag } from './load-script.js';
 
 export interface GoogleAnalyticsProps {
   /** Your measurement ID. Usually starts with `G-`. */
@@ -7,23 +8,27 @@ export interface GoogleAnalyticsProps {
   dataLayerName?: string;
   /** Enables the Google Analytics debug mode. */
   debugMode?: boolean;
+  /**
+   * [Fields](https://developers.google.com/analytics/devguides/collection/ga4/reference/config) of the `config`
+   * command, such as `send_page_view` or `user_id`. Read once, when the script loads.
+   */
+  config?: Record<string, unknown>;
+  /** Consent to assume until `updateConsent` is called. Pass an array to set defaults per region. */
+  defaultConsent?: DefaultConsent | DefaultConsent[];
   /** CSP nonce for the script element. */
   nonce?: string;
 }
 
-type Gtag = (...command: unknown[]) => void;
-
 let gtag: Gtag | undefined;
 
-function createGtag(dataLayerName: string): Gtag {
-  return function (..._command) {
-    // gtag.js only processes `arguments` objects and ignores plain arrays
-    // oxlint-disable-next-line prefer-rest-params
-    getDataLayer(dataLayerName).push(arguments);
-  };
-}
-
-export function initGA({ gaId, dataLayerName = 'dataLayer', debugMode, nonce }: GoogleAnalyticsProps): void {
+export function initGA({
+  gaId,
+  dataLayerName = 'dataLayer',
+  debugMode,
+  config,
+  defaultConsent,
+  nonce
+}: GoogleAnalyticsProps): void {
   const url = new URL('https://www.googletagmanager.com/gtag/js');
   url.searchParams.set('id', gaId);
   if (dataLayerName !== 'dataLayer') url.searchParams.set('l', dataLayerName);
@@ -36,8 +41,10 @@ export function initGA({ gaId, dataLayerName = 'dataLayer', debugMode, nonce }: 
   gtag = send;
 
   loadScript(url, nonce, () => {
+    startConsent(dataLayerName, defaultConsent);
     send('js', new Date());
-    if (debugMode) send('config', gaId, { debug_mode: true });
+    const fields = debugMode ? { ...config, debug_mode: true } : config;
+    if (fields) send('config', gaId, fields);
     else send('config', gaId);
   });
 }

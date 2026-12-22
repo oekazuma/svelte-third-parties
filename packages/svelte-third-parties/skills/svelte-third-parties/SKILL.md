@@ -5,7 +5,7 @@ description: Set up svelte-third-parties, the Svelte components for Google Analy
 
 # svelte-third-parties
 
-Everything is imported from `svelte-third-parties/google`: `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent` and `sendGTMEvent`. The README of the package (`node_modules/svelte-third-parties/README.md`) lists every prop. Read the section of each component you use.
+Everything is imported from `svelte-third-parties/google`: `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent` and `updateConsent`. The README of the package (`node_modules/svelte-third-parties/README.md`) lists every prop. Read the section of each component you use.
 
 ## 1. Look at the project
 
@@ -42,13 +42,13 @@ Render the component once, in the root layout: `src/routes/+layout.svelte` in Sv
 
 `<GoogleTagManager gtmId="GTM-XYZ" />` goes in the same place.
 
-- Remove the hand-written snippet that the component replaces, its `<noscript>` iframe included, or every page view is counted twice. When something else depends on it, such as a consent default that runs first, keep that part.
+- Remove the hand-written snippet that the component replaces, its `<noscript>` iframe included, or every page view is counted twice. Carry over what it configures: the third argument of `gtag('config', …)` becomes the `config` prop, `gtag('consent', 'default', …)` the `defaultConsent` prop, and `gtag('consent', 'update', …)` a call of `updateConsent(…)`. When a consent banner from another service sends these commands itself, leave them to it.
 - When the snippet you replace runs on some pages only, render the component in those pages, or in their nested layout, instead of the root layout. Ask before you track pages that were not tracked before.
 - If the container in Google Tag Manager already loads Google Analytics, use only `GoogleTagManager`. You cannot see inside the container: when the project already uses both, keep both and ask the user to check that the container does not load Google Analytics too.
-- Do not send a `page_view` on navigation. Google Analytics counts client-side navigations by itself through Enhanced Measurement. Remove an `afterNavigate` that does this, and tell the user to check that "Page changes based on browser history events" is selected in Google Analytics.
+- Do not send a `page_view` on navigation, unless the app has to control page views itself. Google Analytics counts client-side navigations by itself through Enhanced Measurement. Remove an `afterNavigate` that does this, and tell the user to check that "Page changes based on browser history events" is selected in Google Analytics.
 - The scripts load during hydration, later than a snippet in `<head>`, so visitors who leave before that are not counted. Tell the user when you replace such a snippet.
 - The scripts are added on the client. On pages with `export const csr = false` nothing is loaded: tell the user instead of changing `csr`.
-- To wait for consent, render the component inside `{#if}` with the app's own consent state.
+- When the app asks for consent, follow the "Consent mode" section of the README: `defaultConsent` for the state before the visitor chooses, `updateConsent` for the choice, and a saved choice sent in `$effect.pre`, before the tag starts. When nothing may load before the visitor agrees, render the component inside `{#if}` with the app's own consent state instead. Do not pick the defaults yourself: ask the user, because they depend on the law that applies to the site.
 
 Send events from code that runs in the browser, such as event handlers, never from `load` or the top level of a component, which also run on the server:
 
@@ -74,7 +74,7 @@ Send events from code that runs in the browser, such as event handlers, never fr
 - Decode the values of a URL before you pass them as props: `q=Eiffel+Tower` becomes `q="Eiffel Tower"`.
 - In `directions` mode the travel mode, `mode` in the URL, is the `travelMode` prop.
 - Carry over `width`, `height`, `title`, `class` and `style`. A `YouTubeEmbed` without sizes fills its container up to 720px in 16:9. For `YouTubeEmbed`, pass the title as `title`, which is shown over the poster, and as `playlabel`, which names the play button.
-- Some defaults differ from a plain iframe. `GoogleMapsEmbed` has no border and allows fullscreen: pass `style` or `allowfullscreen={false}` to change that. `YouTubeEmbed` allows fullscreen and plays from `youtube-nocookie.com`, or from `youtube.com` with the `js-api` attribute.
+- Some defaults differ from a plain iframe. `GoogleMapsEmbed` has no border and allows fullscreen: pass `style` or `allowfullscreen={false}` to change that. `YouTubeEmbed` allows fullscreen and plays from `youtube-nocookie.com`. Code that controls the iframe through `YT.Player` needs the `js-api` prop and `getYTPlayer()`, see the README.
 - A playlist or a channel (`embed/videoseries`, `embed/live_stream`) has no video ID, so leave its iframe.
 
 ## 4. Content Security Policy

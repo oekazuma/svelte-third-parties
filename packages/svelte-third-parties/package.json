@@ -33,7 +33,7 @@
     "prepublishOnly": "vp run package"
   },
   "dependencies": {
-    "lite-youtube-embed": "^0.4.0"
+    "lite-youtube-embed": "0.4.0"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "catalog:",

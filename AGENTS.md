@@ -43,6 +43,8 @@ The public surface is `svelte-third-parties/google` (`src/lib/google/index.ts`).
 - `loadScript` skips both the initialization and the script when the document already contains the same URL. Remounts and duplicate components rely on it.
 - Scripts are created with `document.createElement`. A nested `<script>` in a Svelte template is raw text (`{expressions}` are not interpolated) and would need a CSP nonce.
 - In Safari, `lite-youtube` elements cloned from a template before `customElements.define` get no registry and are never upgraded. `customElements.initialize` fixes it, and only the WebKit e2e run after a client-side navigation catches a regression.
+- `lite-youtube.ts` overrides two methods of `lite-youtube-embed` so that videos always play from `youtube-nocookie.com`. The dependency is pinned to an exact version for that reason. When you update it, check that both methods still use the host the same way, and that one tap still plays the video in Safari on an iPhone.
+- `defaultConsent` has to be queued before every other command, and `updateConsent` replays the choice to components that load later.
 - `GoogleMapsEmbed` renders its iframe with `<svelte:element>`. For an `<iframe>` with spread attributes Svelte renders inline `onload` handlers, which a strict CSP blocks.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 
