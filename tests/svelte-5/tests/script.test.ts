@@ -62,6 +62,24 @@ test('a script that fails is loaded again by the next component', async ({ page 
   await expect(scripts(page, 'widget')).toHaveCount(1);
 });
 
+test('a script that removes its own element runs only once', async ({ page }) => {
+  await page.route('https://example.com/widget.js', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      headers: { 'access-control-allow-origin': '*' },
+      body: 'document.currentScript.remove(); window.runs = (window.runs ?? 0) + 1;'
+    })
+  );
+  await page.goto('/script');
+  await expect.poll(() => calls(page, 'widget')).toEqual(['widget load', 'widget ready DIV']);
+  await expect(scripts(page, 'widget')).toHaveCount(0);
+
+  await click(page, 'Toggle');
+  await click(page, 'Toggle');
+  await expect.poll(() => calls(page, 'widget')).toEqual(['widget load', 'widget ready DIV', 'widget ready DIV']);
+  expect(await page.evaluate(() => (window as unknown as { runs: number }).runs)).toBe(1);
+});
+
 test('a component that is gone when the script loads is not ready', async ({ page }) => {
   const release = await hold(page, 'https://example.com/widget.js');
   await page.goto('/script', { waitUntil: 'commit' });

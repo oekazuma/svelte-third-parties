@@ -109,7 +109,7 @@ Render `<MetaPixel pixelId="…" />` or `<TikTokPixel pixelId="…" />` in the s
 
 ## 5. Other services
 
-For a service without a component of its own, use `Script`. Place it in the root layout when every page needs it, else in the page that does.
+For a service without a component of its own, use `Script`. Never use it for the script of a service that has one: that component then skips its setup, the consent defaults included. Place it in the root layout when every page needs it, else in the page that does.
 
 ```svelte
 <script>

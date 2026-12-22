@@ -478,7 +478,8 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 
 Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script element.
 
-- A page loads each URL once, also when several components use it. The script stays when the component is removed.
+- A page loads each URL once, also when several components use it. The attributes of the first one apply, `integrity` included. The script stays when the component is removed.
+- For a service that has a component here, use that component. When `Script` loads the same URL first, the component skips its setup, the consent defaults included.
 - When other code has already added a script with this URL, `Script` does not add it again. `onLoad` and `onReady` then run once the page has loaded, even if that script is still loading or has failed.
 - When the snippet of a service also contains inline code, for example a function that queues calls, put that code in `$effect.pre`. It runs before the script.
 - To wait for something else, such as the consent of the visitor, render `Script` inside `{#if}`.

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { HTMLScriptAttributes } from 'svelte/elements';
-  import { addScript, findScript, reported, waitFor, whenLoaded, type LoadTrigger } from '../load-script.js';
+  import { isOnPage, reported, requestScript, waitFor, type LoadTrigger } from '../load-script.js';
 
   interface Props extends Omit<HTMLScriptAttributes, 'src' | 'children' | 'onload' | 'onerror'> {
     /** URL of the script. A page loads it once, also when several components use it. */
@@ -34,22 +34,18 @@
       let removed = false;
 
       const load = () => {
-        const script = findScript(url) ?? addScript(url, attributes);
-        const wasReported = reported.has(script);
-        whenLoaded(script).then(
+        const wasReported = reported.has(url.href);
+        requestScript(url, attributes).then(
           (event) => {
-            reported.add(script);
+            reported.add(url.href);
             if (!wasReported) onLoad?.(event);
             if (!removed) onReady?.();
           },
-          (event: Event) => {
-            script.remove();
-            onError?.(event);
-          }
+          (event: Event) => onError?.(event)
         );
       };
 
-      const cancel = trigger && !findScript(url) ? waitFor(trigger, load) : load();
+      const cancel = trigger && !isOnPage(url) ? waitFor(trigger, load) : load();
       return () => {
         removed = true;
         cancel?.();

@@ -24,11 +24,16 @@ export function waitFor(trigger: LoadTrigger, callback: () => void): () => void 
   return () => controller.abort();
 }
 
-const loads = new WeakMap<HTMLScriptElement, Promise<Event>>();
+/** The scripts by URL, not by element, because a script can remove its own element. */
+const loads = new Map<string, Promise<Event>>();
 
-export const findScript = (url: URL) => Array.from(document.scripts).find((script) => script.src === url.href);
+/** The URLs for which a `Script` component has run `onLoad`. Another component may have loaded them. */
+export const reported = new Set<string>();
 
-export function addScript(url: URL, attributes: Record<string, unknown>): HTMLScriptElement {
+export const isOnPage = (url: URL) =>
+  loads.has(url.href) || Array.from(document.scripts).some((script) => script.src === url.href);
+
+function addScript(url: URL, attributes: Record<string, unknown>): Promise<Event> {
   const script = document.createElement('script');
   script.src = url.href;
   for (const [name, value] of Object.entries(attributes)) {
@@ -44,27 +49,36 @@ export function addScript(url: URL, attributes: Record<string, unknown>): HTMLSc
   });
   // The browser reports a script that fails. Not every caller needs to hear of it.
   load.catch(() => {});
-  loads.set(script, load);
+  loads.set(url.href, load);
 
   document.head.append(script);
-  return script;
-}
-
-/** Resolves when the script has run and rejects when it fails to load. */
-export function whenLoaded(script: HTMLScriptElement): Promise<Event> {
-  // A script in the HTML of the page may have loaded before anyone could listen, but not later than the page.
-  const load =
-    loads.get(script) ??
-    new Promise<Event>((resolve) => {
-      if (document.readyState === 'complete') resolve(new Event('load'));
-      else window.addEventListener('load', resolve, { once: true });
-    });
-  loads.set(script, load);
   return load;
 }
 
-/** The scripts for which a `Script` component has run `onLoad`. Another component may have loaded them. */
-export const reported = new WeakSet<HTMLScriptElement>();
+/**
+ * Adds the script unless the page has it. Resolves when it has run and rejects when it fails to load.
+ * After a failure the next call tries again.
+ */
+export function requestScript(url: URL, attributes: Record<string, unknown>): Promise<Event> {
+  let load = loads.get(url.href);
+  if (load) return load;
+
+  if (isOnPage(url)) {
+    // It may have loaded before anyone could listen, but not later than the page that contains it.
+    load = new Promise((resolve) => {
+      if (document.readyState === 'complete') resolve(new Event('load'));
+      else window.addEventListener('load', resolve, { once: true });
+    });
+    loads.set(url.href, load);
+  } else {
+    load = addScript(url, attributes);
+    load.catch((event: Event) => {
+      (event.target as HTMLScriptElement).remove();
+      loads.delete(url.href);
+    });
+  }
+  return load;
+}
 
 const initialized = new Set<string>();
 
@@ -77,7 +91,7 @@ export function loadScript(
   { nonce, trigger }: { nonce?: string; trigger?: LoadTrigger },
   init: () => void = () => {}
 ): (() => void) | undefined {
-  if (findScript(url)) return;
+  if (isOnPage(url)) return;
 
   // A component that is mounted again before its trigger must not queue its commands twice.
   if (!initialized.has(url.href)) {
@@ -86,7 +100,7 @@ export function loadScript(
   }
 
   const load = () => {
-    if (!findScript(url)) addScript(url, { nonce });
+    if (!isOnPage(url)) addScript(url, { nonce });
   };
 
   if (trigger) return waitFor(trigger, load);
