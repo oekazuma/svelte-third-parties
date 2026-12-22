@@ -1,5 +1,7 @@
 # svelte-third-parties
 
+**English** | [日本語](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.ja.md)
+
 Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
 
 ## Set up with an AI agent

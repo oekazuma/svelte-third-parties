@@ -7,6 +7,8 @@
 [![npm](https://img.shields.io/npm/v/svelte-third-parties)](https://www.npmjs.com/package/svelte-third-parties)
 [![MIT](https://img.shields.io/npm/l/svelte-third-parties)](https://opensource.org/licenses/MIT)
 
+**English** | [日本語](README.ja.md)
+
 Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
 
 - Google Tag Manager
