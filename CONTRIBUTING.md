@@ -23,6 +23,7 @@ vp install
 vp run lint      # Oxfmt + Oxlint (via Vite+) + ESLint for Svelte templates
 vp run package   # svelte-package && publint (the example and the end-to-end tests use the built package)
 vp run check     # svelte-kit sync && svelte-check
+vp run --filter example build
 vp run test      # Vitest + Playwright
 ```
 

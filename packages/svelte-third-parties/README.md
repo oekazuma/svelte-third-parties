@@ -46,7 +46,7 @@ Use `sendGTMEvent` to push an object to the data layer:
 | `gtmId`         | `string`                  | Your GTM container ID. Usually starts with `GTM-`. Required unless `gtmScriptUrl` is set.                                   |
 | `gtmScriptUrl`  | `string`                  | URL of the GTM script, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtm.js`. |
 | `dataLayer`     | `Record<string, unknown>` | Object to push to the data layer before the container loads.                                                                |
-| `dataLayerName` | `string`                  | Name of the data layer. Default: `dataLayer`.                                                                               |
+| `dataLayerName` | `string`                  | Name of the data layer. Default: `dataLayer`. Replaces an `l` parameter in `gtmScriptUrl`.                                  |
 | `auth`          | `string`                  | Value of the `gtm_auth` parameter for environment snippets.                                                                 |
 | `preview`       | `string`                  | Value of the `gtm_preview` parameter for environment snippets.                                                              |
 | `nonce`         | `string`                  | CSP nonce for the script element.                                                                                           |
@@ -87,7 +87,7 @@ Google Analytics tracks client-side navigations by itself when [Enhanced Measure
 | `debugMode`     | `boolean` | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                   |
 | `nonce`         | `string`  | CSP nonce for the script element.                                                                                |
 
-If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function.
+If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function. If you change `dataLayerName` while the page is open, send your consent commands again, because the new data layer starts empty.
 
 ## YouTube Embed
 

@@ -29,12 +29,13 @@ export function initGA({ gaId, dataLayerName = 'dataLayer', debugMode, nonce }: 
   if (dataLayerName !== 'dataLayer') url.searchParams.set('l', dataLayerName);
 
   const send = createGtag(dataLayerName);
+  // Third-party snippets, such as consent banners, expect the global that Google's own snippet defines.
+  // It follows the data layer, but a function that another snippet defined stays.
+  const globals = window as { gtag?: Gtag };
+  if (!globals.gtag || globals.gtag === gtag) globals.gtag = send;
   gtag = send;
 
   loadScript(url, nonce, () => {
-    // third-party snippets, such as consent banners, expect the global that Google's own snippet defines
-    (window as { gtag?: Gtag }).gtag ??= send;
-
     send('js', new Date());
     if (debugMode) send('config', gaId, { debug_mode: true });
     else send('config', gaId);

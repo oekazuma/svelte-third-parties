@@ -65,9 +65,21 @@ test('sends events to the new layer when dataLayerName changes', async ({ page }
   await page.goto('/gaOptions');
   await page.getByRole('button', { name: 'Change layer' }).click();
   await page.getByRole('button', { name: 'Send GA event' }).click();
+  await page.evaluate(() => (window as unknown as { gtag: (...command: unknown[]) => void }).gtag('consent', 'update'));
 
   const commands = await readCommands(page, 'otherLayer');
-  expect(commands.map(({ values }) => values[0])).toEqual(['js', 'config', 'event']);
+  expect(commands.map(({ values }) => values[0])).toEqual(['js', 'config', 'event', 'consent']);
+});
+
+test('keeps a gtag function that another snippet defined', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { gtag: () => 'other snippet' });
+  });
+  await page.goto('/gaOptions');
+  await page.getByRole('button', { name: 'Change layer' }).click();
+  await expect(page.locator(gtagScripts)).toHaveCount(2);
+
+  expect(await page.evaluate(() => (window as unknown as { gtag: () => unknown }).gtag())).toBe('other snippet');
 });
 
 test('sendGAEvent only warns before GA is initialized', async ({ page }) => {
