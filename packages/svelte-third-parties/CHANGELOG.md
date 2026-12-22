@@ -1,5 +1,24 @@
 # svelte-third-parties
 
+## 0.4.0
+
+### Minor Changes
+
+- 13b0f6e: Add the Meta Pixel and the TikTok Pixel
+  
+  - `MetaPixel`, `sendMetaEvent` and `updateMetaConsent` from `svelte-third-parties/meta`
+  - `TikTokPixel`, `sendTikTokEvent` and `updateTikTokConsent` from `svelte-third-parties/tiktok`
+  
+  Both components queue events until their script has loaded, hold them until the visitor agrees with `defaultConsent="denied"`, and take the same `trigger` as the Google components.
+- fe65fd7: Add `Script` from `svelte-third-parties/script`
+  
+  It loads the script of any service that has no component of its own, and works like `next/script`: `onLoad`, `onReady`, `onError` and `strategy` have the same names. It also takes the `trigger` of the other components, loads each URL once, and tries again after a failed load.
+  
+  The Google, Meta and TikTok components also load a script again that failed, when they are rendered the next time.
+- 2ff0577: Add `VimeoEmbed` from `svelte-third-parties/vimeo`
+  
+  It shows the thumbnail and loads the Vimeo player on click. On iPhone and iPad the player loads when it comes near the viewport and replaces the thumbnail, so that the first tap plays the video with sound. `events` and `getPlayer()` give access to the Vimeo Player SDK, which is loaded only when you use them.
+
 ## 0.3.0
 
 ### Minor Changes
