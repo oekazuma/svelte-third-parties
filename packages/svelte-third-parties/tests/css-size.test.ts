@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { cssSize, withSizes } from '#lib/google/css-size.ts';
+import { cssSize, withSizes } from '#lib/css-size.ts';
 
 test.each([
   [200, '200px'],

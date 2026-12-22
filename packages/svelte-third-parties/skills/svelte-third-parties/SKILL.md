@@ -1,6 +1,6 @@
 ---
 name: svelte-third-parties
-description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube and Google Maps, and send events with it. Use when asked to add analytics, a tag manager, a Meta (Facebook) or TikTok pixel, a YouTube video or a map to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code that uses `@next/third-parties` from Next.js.
+description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo and Google Maps, and send events with it. Use when asked to add analytics, a tag manager, a Meta (Facebook) or TikTok pixel, a YouTube or Vimeo video or a map to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code that uses `@next/third-parties` from Next.js.
 ---
 
 # svelte-third-parties
@@ -10,13 +10,14 @@ description: Set up svelte-third-parties, the Svelte components for Google Analy
 | `svelte-third-parties/google` | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent` |
 | `svelte-third-parties/meta`   | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                        |
 | `svelte-third-parties/tiktok` | `TikTokPixel`, `sendTikTokEvent`, `updateTikTokConsent`                                                                  |
+| `svelte-third-parties/vimeo`  | `VimeoEmbed`                                                                                                             |
 
 The README of the package (`node_modules/svelte-third-parties/README.md`) lists every prop. Read the section of each component you use.
 
 ## 1. Look at the project
 
 - `package.json`: the package needs Svelte 5 and Vite. On Svelte 4, stop and tell the user. SvelteKit (`@sveltejs/kit`) is optional.
-- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `google.com/maps/embed` and `@next/third-parties`. Reuse the IDs and keys you find.
+- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `player.vimeo.com`, `google.com/maps/embed` and `@next/third-parties`. Reuse the IDs and keys you find.
 
 Set up only what the user asked for. If they did not say, ask which of the services they need. Never make up an ID or a key: ask for one you cannot find. Measurement IDs, container IDs, pixel IDs and Maps API keys are all visible to visitors, so they are not secrets. Write them inline, unless the project, or the app you port, keeps them in environment variables:
 
@@ -89,11 +90,12 @@ Render `<MetaPixel pixelId="…" />` or `<TikTokPixel pixelId="…" />` in the s
 - If the container in Google Tag Manager already loads the pixel, do not add the component.
 - When the app asks for consent, follow the "Consent for the pixels" section of the README, and ask the user for the default as in step 2. With denied consent the scripts still load and can set cookies, so use `{#if}` when nothing may be stored before the visitor agrees.
 
-## 4. YouTube and Google Maps
+## 4. YouTube, Vimeo and Google Maps
 
 | Existing iframe                                         | Component                                                     |
 | ------------------------------------------------------- | ------------------------------------------------------------- |
 | `https://www.youtube.com/embed/ID?start=10&rel=0`       | `<YouTubeEmbed videoid="ID" params="start=10&rel=0" />`       |
+| `https://player.vimeo.com/video/ID?h=HASH&loop=1`       | `<VimeoEmbed videoid="ID" params="h=HASH&loop=1" />`          |
 | `https://www.google.com/maps/embed/v1/MODE?key=KEY&q=…` | `<GoogleMapsEmbed apiKey="KEY" mode="MODE" q="…" />`          |
 | `https://www.google.com/maps/embed?pb=…`                | Leave it. It works without an API key and has no counterpart. |
 
@@ -101,6 +103,7 @@ Render `<MetaPixel pixelId="…" />` or `<TikTokPixel pixelId="…" />` in the s
 - In `directions` mode the travel mode, `mode` in the URL, is the `travelMode` prop.
 - Carry over `width`, `height`, `title`, `class` and `style`. A `YouTubeEmbed` without sizes fills its container up to 720px in 16:9. For `YouTubeEmbed`, pass the title as `title`, which is shown over the poster, and as `playlabel`, which names the play button.
 - Some defaults differ from a plain iframe. `GoogleMapsEmbed` has no border and allows fullscreen: pass `style` or `allowfullscreen={false}` to change that. `YouTubeEmbed` allows fullscreen and plays from `youtube-nocookie.com`. Code that uses `YT.Player` needs the `events` prop for its event handlers, and the `js-api` prop with `getYTPlayer()` to control the video, see the README.
+- `VimeoEmbed` fills its container in 16:9 and adds `dnt=1`, which also stops the views from being counted in Vimeo's analytics. When the iframe you replace has no `dnt=1`, ask the user whether they need those numbers, and set `dnt=0` in `params` if they do. Pass the title as `title` and in `playlabel`, for example `playlabel="Play: Our product"`. Code that uses `Vimeo.Player` needs the `events` prop or `getPlayer()`, see the README. Leave an iframe with `background=1`: it plays by itself, without a click.
 - A playlist or a channel (`embed/videoseries`, `embed/live_stream`) has no video ID, so leave its iframe.
 
 ## 5. Content Security Policy
@@ -125,5 +128,5 @@ The components, functions and props have the same names. Change the import to `s
 ## 7. Check
 
 1. Run the project's type check and build. Report an error that has nothing to do with your change instead of fixing it.
-2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A script element and a filled data layer are not enough: both are there even when the browser blocks the script. For the pixels, look for one request to `https://connect.facebook.net/en_US/fbevents.js`, or to `events.js` for each TikTok pixel, and for the page view, a request to `https://www.facebook.com/tr/` or `https://analytics.tiktok.com/api/v2/pixel`. With denied consent there must be no page view until the visitor agrees. A `YouTubeEmbed` shows its poster and starts to play on click. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. Without a browser, look for `<lite-youtube` and the Maps `src` in the HTML that the server renders. The scripts of Google Analytics, Google Tag Manager and the pixels are never in that HTML.
+2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A script element and a filled data layer are not enough: both are there even when the browser blocks the script. For the pixels, look for one request to `https://connect.facebook.net/en_US/fbevents.js`, or to `events.js` for each TikTok pixel, and for the page view, a request to `https://www.facebook.com/tr/` or `https://analytics.tiktok.com/api/v2/pixel`. With denied consent there must be no page view until the visitor agrees. A `YouTubeEmbed` shows its poster and starts to play on click. So does a `VimeoEmbed`, whose thumbnail appears only after a request to `https://vimeo.com/api/oembed.json`. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. Without a browser, look for `<lite-youtube`, the link to `vimeo.com` and the Maps `src` in the HTML that the server renders. The scripts of Google Analytics, Google Tag Manager and the pixels are never in that HTML.
 3. Tell the user what you added and replaced, what you left as it was and why, and what only they can do: the Enhanced Measurement setting, and restricting the Maps API key to the site.

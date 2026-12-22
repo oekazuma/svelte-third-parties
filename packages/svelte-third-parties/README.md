@@ -2,7 +2,7 @@
 
 **English** | [日本語](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.ja.md)
 
-Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
+Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
 
 ## Set up with an AI agent
 
@@ -13,7 +13,7 @@ Set up svelte-third-parties in this project.
 
 1. Install `svelte-third-parties` with the project's package manager.
 2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
-3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube and Google Maps I need, and for any ID or key you cannot find in the project.
+3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo and Google Maps I need, and for any ID or key you cannot find in the project.
 ```
 
 The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
@@ -348,6 +348,71 @@ Pass `events` to react to the player. The names and values are those of the [IFr
 - To type `event.target`, install `@types/youtube` and annotate the parameter, for example `(event: YT.OnStateChangeEvent) => …`.
 - When a content blocker stops the script of the player API, the video still plays, but without events and `getYTPlayer()`.
 
+## Vimeo Embed
+
+`VimeoEmbed` shows the thumbnail of the video and loads the player when it is clicked. The server renders a link to the video. The browser then asks `vimeo.com` for the thumbnail and the title.
+
+```svelte
+<script>
+  import { VimeoEmbed } from 'svelte-third-parties/vimeo';
+</script>
+
+<VimeoEmbed videoid="22439234" params="loop=1" />
+```
+
+| Prop        | Type                | Description                                                                                                              |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `videoid`   | `string \| number`  | Required. Vimeo video ID.                                                                                                |
+| `params`    | `string`            | [Player parameters](https://help.vimeo.com/hc/en-us/articles/12426260232977-About-Player-Parameters) as a query string.  |
+| `poster`    | `string`            | URL of an image to show instead of the thumbnail. The browser then does not contact `vimeo.com` before the player loads. |
+| `playlabel` | `string`            | Accessible name of the play button. Default: `Play`.                                                                     |
+| `title`     | `string`            | Title of the iframe. Default: the title of the video.                                                                    |
+| `width`     | `number \| string`  | Numbers are pixels, strings such as `100%` are used as is. By default the video fills its container.                     |
+| `height`    | `number \| string`  | Numbers are pixels, strings are used as is. By default it follows the 16:9 aspect ratio.                                 |
+| `style`     | `string`            | Styles for the video container, such as `aspect-ratio: 9 / 16` for a vertical video.                                     |
+| `events`    | `VimeoPlayerEvents` | Handlers for the events of the player, see below.                                                                        |
+
+Other HTML attributes are passed to the container element.
+
+- The player loads with [`dnt=1`](https://help.vimeo.com/hc/en-us/articles/26080940921361-Vimeo-Player-Cookies), so it sets only the cookies that Vimeo considers essential. Vimeo then does not count the views in its analytics either. To count them, set `params="dnt=0"`.
+- An unlisted video needs the hash from its link. For `https://vimeo.com/123456789/abcdef1234`, set `videoid="123456789"` and `params="h=abcdef1234"`.
+- On iPhone and iPad, a video that a page starts is often muted. For that reason the player loads there when it comes near the viewport and takes the place of the thumbnail, so that the visitor taps the player itself. A tap before that, or a click in Safari on a Mac, can start the video without sound. The player then shows a button that turns the sound on.
+
+To have the server render the thumbnail too, look it up in a `load` function and pass it as `poster`:
+
+```js
+// src/routes/+page.server.js
+export async function load({ fetch }) {
+  const response = await fetch('https://vimeo.com/api/oembed.json?url=https://vimeo.com/22439234&width=1280');
+  const { thumbnail_url } = await response.json();
+  return { poster: thumbnail_url };
+}
+```
+
+Pass `events` to react to the player. The names and values are those of the [Vimeo Player SDK](https://github.com/vimeo/player.js#events), and the second argument is the player. `getPlayer()` returns the player too, for example for a button of your own. It starts the video if the visitor has not done so yet:
+
+```svelte
+<script>
+  import { VimeoEmbed } from 'svelte-third-parties/vimeo';
+
+  let embed;
+  let finished = $state(false);
+
+  async function skipIntro() {
+    const player = await embed.getPlayer();
+    await player.setCurrentTime(15);
+  }
+</script>
+
+<VimeoEmbed bind:this={embed} videoid="22439234" events={{ ended: () => (finished = true) }} />
+
+<button onclick={skipIntro}>Skip the intro</button>
+{#if finished}<a href="/next">Next lesson</a>{/if}
+```
+
+- The SDK is loaded from `player.vimeo.com`, only when you use `events` or `getPlayer()`. To type the player, install `@vimeo/player`.
+- When a content blocker stops the SDK, the video still plays, but without events, and `getPlayer()` rejects.
+
 ## Google Maps Embed
 
 `GoogleMapsEmbed` renders a [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map) iframe, which loads lazily by default.
@@ -393,18 +458,22 @@ A loaded script stays active until the next full page load, also on routes that 
 
 They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these four components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
-| Component                             | Directive                | Source                                                           |
-| ------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
-| `GoogleTagManager`, `GoogleAnalytics` | `script-src`             | `https://www.googletagmanager.com`                               |
-| `MetaPixel`                           | `script-src`             | `https://connect.facebook.net`                                   |
-| `MetaPixel`                           | `img-src`, `connect-src` | `https://www.facebook.com`                                       |
-| `TikTokPixel`                         | `script-src`             | `https://analytics.tiktok.com`                                   |
-| `TikTokPixel`                         | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
-| `YouTubeEmbed`                        | `script-src`             | `https://www.youtube.com`                                        |
-| `YouTubeEmbed`                        | `frame-src`              | `https://www.youtube-nocookie.com`                               |
-| `YouTubeEmbed`                        | `img-src`                | `https://i.ytimg.com data:`                                      |
-| `GoogleMapsEmbed`                     | `frame-src`              | `https://www.google.com`                                         |
-| `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr`         | `'unsafe-inline'`                                                |
+| Component                                       | Directive                | Source                                                           |
+| ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                               |
+| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                   |
+| `MetaPixel`                                     | `img-src`, `connect-src` | `https://www.facebook.com`                                       |
+| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                   |
+| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
+| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                        |
+| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                               |
+| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                      |
+| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                       |
+| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                         |
+| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                              |
+| `VimeoEmbed` with `events` or `getPlayer()`     | `script-src`             | `https://player.vimeo.com`                                       |
+| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                         |
+| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                |
 
 If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 

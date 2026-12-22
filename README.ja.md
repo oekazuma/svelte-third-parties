@@ -9,13 +9,14 @@
 
 [English](README.md) | **日本語**
 
-Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Google マップを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
+Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
 
 - Google タグマネージャー
 - Google アナリティクス
 - Meta ピクセル
 - TikTok ピクセル
 - YouTube の埋め込み
+- Vimeo の埋め込み
 - Google マップの埋め込み
 
 ## AI エージェントでセットアップする
@@ -27,7 +28,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Google マップのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
 手書きのスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。
