@@ -25,7 +25,15 @@ type VimeoPlayerEventName =
   | 'camerachange'
   | 'resize'
   | 'enterpictureinpicture'
-  | 'leavepictureinpicture';
+  | 'leavepictureinpicture'
+  | 'remoteplaybackavailabilitychange'
+  | 'remoteplaybackconnecting'
+  | 'remoteplaybackconnect'
+  | 'remoteplaybackdisconnect'
+  | 'interactivehotspotclicked'
+  | 'interactiveoverlaypanelclicked'
+  | 'likebuttonpressed'
+  | 'watchlaterbuttonpressed';
 
 /**
  * Handlers for the [events](https://github.com/vimeo/player.js#events) of the Vimeo Player SDK.
@@ -50,6 +58,8 @@ const SDK_URL = `${PLAYER_ORIGIN}/api/player.js`;
 export async function createPlayer(iframe: HTMLIFrameElement): Promise<VimeoPlayer> {
   // Not a module, but unlike a script element an import needs no nonce.
   await import(/* @vite-ignore */ SDK_URL);
+  // Nobody would destroy a player of an iframe that is gone, and it listens to the window.
+  if (!iframe.isConnected) throw new Error('svelte-third-parties: the Vimeo video is not on the page anymore');
   const { Vimeo } = window as unknown as { Vimeo: { Player: new (iframe: HTMLIFrameElement) => VimeoPlayer } };
   return new Vimeo.Player(iframe);
 }

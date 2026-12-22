@@ -26,6 +26,7 @@ async function stubVimeo(page: Page, readyDelay = 50) {
           isReady = true;
           send(JSON.stringify({ event: 'ready' }));
           addEventListener('click', () => emit('play'));
+          document.documentElement.dataset.ready = '';
         }, ${readyDelay});
       </script>`
     })
@@ -39,22 +40,26 @@ async function stubVimeo(page: Page, readyDelay = 50) {
         Player: class {
           constructor(iframe) {
             if (players.has(iframe)) return players.get(iframe);
+            globalThis.created = true;
             players.set(iframe, this);
             this.iframe = iframe;
-            this.listeners = new Map();
+            this.listeners = [];
             this.isReady = new Promise((resolve) => {
               addEventListener('message', ({ source, data }) => {
                 if (source !== iframe.contentWindow) return;
                 if (typeof data === 'string' || data.method === 'ping') resolve();
-                else this.listeners.get(data.event)?.(data.data);
+                else for (const [name, listener] of this.listeners) if (name === data.event) listener(data.data);
               });
             });
             this.post('ping');
           }
           ready() { return this.isReady; }
-          post(method, value) { this.iframe.contentWindow.postMessage({ method, value }, '*'); }
-          on(name, listener) { this.listeners.set(name, listener); this.post('addEventListener', name); }
-          off(name) { this.listeners.delete(name); this.post('removeEventListener', name); }
+          post(method, value) { this.iframe.contentWindow?.postMessage({ method, value }, '*'); }
+          on(name, listener) { this.listeners.push([name, listener]); this.post('addEventListener', name); }
+          off(name, listener) {
+            this.listeners = this.listeners.filter((entry) => entry[0] !== name || entry[1] !== listener);
+            if (!this.listeners.some((entry) => entry[0] === name)) this.post('removeEventListener', name);
+          }
           pause() { this.post('pause'); }
           destroy() { globalThis.destroyed = true; }
         }
@@ -67,6 +72,17 @@ async function stubVimeo(page: Page, readyDelay = 50) {
       json: { title: 'The Mountain', thumbnail_url: THUMBNAIL }
     })
   );
+}
+
+/** Keeps the SDK from loading until the returned function is called. */
+async function holdSdk(page: Page): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route('https://player.vimeo.com/api/player.js', async (route) => {
+    await released;
+    await route.fallback();
+  });
+  return () => release();
 }
 
 const player = (page: Page) => page.frameLocator('iframe').locator('html');
@@ -119,6 +135,10 @@ test('shows the thumbnail and loads the player on click', async ({ page }) => {
   await page.getByRole('button', { name: 'Change video' }).click();
   await expect(button).toBeVisible();
   await expect(iframe).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Change video' }).click();
+  await expect(page.locator('a, iframe, button.play')).toHaveCount(1);
+  await expect(button).toBeVisible();
 });
 
 test('iPhone shows the player itself as soon as it is ready', async ({ page }) => {
@@ -133,7 +153,7 @@ test('iPhone shows the player itself as soon as it is ready', async ({ page }) =
 
   await player(page).click();
   await expect(page.locator('output')).toHaveText('first play 0 function');
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.locator('output')).toHaveText('first play 0 function, first pause');
   await expect(player(page)).toHaveAttribute('data-plays', '0');
 });
@@ -183,7 +203,7 @@ test('calls the current event handlers and gives access to the player', async ({
   await expect(log).toHaveText('first play 0 function');
 
   await page.getByRole('button', { name: 'Change handlers' }).click();
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(log).toHaveText('first play 0 function, second pause');
   await expect(player(page)).toHaveAttribute('data-plays', '1');
 
@@ -195,9 +215,45 @@ test('calls the current event handlers and gives access to the player', async ({
 test('getPlayer starts the video', async ({ page }) => {
   await stubVimeo(page);
   await page.goto('/vimeoEvents');
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(player(page)).toHaveAttribute('data-plays', '1');
   await expect(page.locator('output')).toContainText('first play 0 function');
+});
+
+test('creates no player when the SDK arrives after the component is gone', async ({ page }) => {
+  await stubVimeo(page);
+  const release = await holdSdk(page);
+  await page.goto('/vimeoEvents');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  release();
+  await page.waitForFunction(() => 'Vimeo' in window);
+  expect(await page.evaluate(() => 'created' in window)).toBe(false);
+});
+
+test('waits for handlers that change while the SDK loads', async ({ page }) => {
+  await stubVimeo(page);
+  const release = await holdSdk(page);
+  await page.goto('/vimeoEvents');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Change handlers' }).click();
+  await expect(player(page)).toHaveAttribute('data-ready');
+  await expect(player(page)).not.toHaveAttribute('data-plays');
+  release();
+  await expect(page.locator('output')).toHaveText('second play 0 function');
+});
+
+test('getPlayer does not return the player of another video', async ({ page }) => {
+  await pretendIPhone(page);
+  await stubVimeo(page);
+  await page.goto('/vimeoEvents');
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Pause and change video' }).click();
+  await expect(page.locator('output')).toHaveText('no player');
+  await expect(page.locator('iframe')).toHaveAttribute('src', /59777392/);
 });
 
 test('still plays when a content blocker stops the player SDK', async ({ page }) => {
@@ -208,7 +264,7 @@ test('still plays when a content blocker stops the player SDK', async ({ page })
   await page.goto('/vimeoEvents');
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(player(page)).toHaveAttribute('data-plays', '1');
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.locator('output')).toHaveText('no player');
   expect(errors).toEqual([]);
 });

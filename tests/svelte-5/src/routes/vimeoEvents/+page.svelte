@@ -2,6 +2,7 @@
   import { VimeoEmbed, type VimeoPlayerEvents } from 'svelte-third-parties/vimeo';
 
   let log = $state<string[]>([]);
+  let videoid = $state(22439234);
   let shown = $state(true);
   let embed = $state<VimeoEmbed>();
 
@@ -18,9 +19,15 @@
     );
 </script>
 
-{#if shown}<VimeoEmbed bind:this={embed} videoid="22439234" {events} />{/if}
+{#if shown}<VimeoEmbed bind:this={embed} {videoid} {events} />{/if}
 
 <output>{log.join(', ')}</output>
 <button onclick={() => (events = createEvents('second'))}>Change handlers</button>
 <button onclick={pause}>Pause</button>
+<button
+  onclick={() => {
+    pause();
+    videoid = 59777392;
+  }}>Pause and change video</button
+>
 <button onclick={() => (shown = false)}>Remove</button>

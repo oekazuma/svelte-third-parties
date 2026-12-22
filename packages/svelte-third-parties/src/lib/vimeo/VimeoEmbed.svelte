@@ -50,6 +50,9 @@
   }: Props = $props();
 
   const urls = $derived(getVimeoUrls(videoid, params));
+  const src = $derived(urls.player);
+  // A new object for each change of the URL, so a click does not count again when the same video comes back later.
+  const current = $derived({ src });
 
   let root: HTMLElement;
   let iframe = $state.raw<HTMLIFrameElement>();
@@ -58,14 +61,14 @@
   let mounted = $state(false);
   let approached = $state(false);
 
-  // They hold the URL or the iframe they are about, so another video starts from the beginning.
-  let activatedUrl = $state<string>();
+  // They hold what they are about, so another video starts from the beginning.
+  let activatedVideo = $state.raw<object>();
   let readyIframe = $state.raw<HTMLIFrameElement>();
   let listeningIframe = $state.raw<HTMLIFrameElement>();
   let startedIframe: HTMLIFrameElement | undefined;
 
   const image = $derived(poster ?? video?.thumbnail_url);
-  const activated = $derived(activatedUrl === urls.player);
+  const activated = $derived(activatedVideo === current);
   const ready = $derived(!!iframe && readyIframe === iframe && (!events || listeningIframe === iframe));
   // On iPhone and iPad a video that the page starts is often muted, also when a tap on the page made it do so.
   // The visitor has to tap the player itself, so it loads ahead of the tap and then takes the place of the button.
@@ -105,9 +108,11 @@
       })
       .catch((error: unknown) => {
         // A content blocker may stop the SDK. The video can still play, only without events.
-        console.warn('svelte-third-parties: the Vimeo player API is not available', error);
+        if (!removed) console.warn('svelte-third-parties: the Vimeo player API is not available', error);
       })
-      .finally(() => (listeningIframe = element));
+      .finally(() => {
+        if (!removed) listeningIframe = element;
+      });
 
     return () => {
       removed = true;
@@ -135,7 +140,7 @@
   }
 
   async function onclick() {
-    activatedUrl = urls.player;
+    activatedVideo = current;
     await tick();
     iframe?.focus();
   }
@@ -153,9 +158,11 @@
   /** Starts the video, if the visitor has not done so yet, and returns the [player](https://github.com/vimeo/player.js#methods). */
   // oxlint-disable-next-line typescript/no-explicit-any
   export async function getPlayer(): Promise<any> {
-    activatedUrl = urls.player;
+    const requested = current;
+    activatedVideo = requested;
     await tick();
-    return connect(iframe!);
+    if (!iframe || requested !== current) throw new Error('svelte-third-parties: the Vimeo video has changed');
+    return connect(iframe);
   }
 </script>
 
@@ -170,10 +177,10 @@
 
 <div {...rest} bind:this={root} class="embed {className}" style={withSizes(style, { width, height })}>
   {#if activated || prepared}
-    {#key urls.player}
+    {#key src}
       <iframe
         bind:this={iframe}
-        src={urls.player}
+        {src}
         title={title ?? video?.title ?? playlabel}
         inert={!shown}
         loading={activated ? 'eager' : 'lazy'}

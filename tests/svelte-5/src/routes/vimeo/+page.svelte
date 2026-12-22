@@ -7,4 +7,4 @@
 
 <VimeoEmbed {videoid} {playlabel} params="h=8272103f6e&loop=1" width="100%" height={300} class="custom" />
 
-<button onclick={() => (videoid = 59777392)}>Change video</button>
+<button onclick={() => (videoid = videoid === 22439234 ? 59777392 : 22439234)}>Change video</button>
