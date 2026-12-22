@@ -1,6 +1,6 @@
 # svelte-third-parties
 
-Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast. It is the Svelte counterpart of [`@next/third-parties`](https://nextjs.org/docs/app/guides/third-party-libraries).
+Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
 
 ## Install
 
