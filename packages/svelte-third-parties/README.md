@@ -214,6 +214,8 @@ To use more than one pixel, render a component for each. Events go to all of the
 
 The commands are queued when the component is first rendered, with the props it has then. Events that you send after that wait for the script. Visitors who leave earlier are not counted, which with `interaction` includes everyone who only looks at the page.
 
+All Meta pixels on a page share one script. When their triggers differ, the first one that fires starts them all.
+
 ## Consent mode
 
 [Consent mode](https://developers.google.com/tag-platform/security/guides/consent) tells the Google tags what a visitor agreed to. Pass the state to assume before the visitor chooses as `defaultConsent`. It is sent before any other command, and before events that you queued earlier. Call `updateConsent` with the choice:
@@ -386,6 +388,8 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 ## Rendering and Content Security Policy
 
 `GoogleTagManager`, `GoogleAnalytics`, `MetaPixel` and `TikTokPixel` add their scripts from the client, so they do nothing on pages with `csr = false`.
+
+A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
 They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these four components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 

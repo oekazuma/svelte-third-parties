@@ -23,7 +23,10 @@ export interface MetaPixelProps {
   defaultConsent?: 'granted' | 'denied';
   /** Runs before the `init` command, for example to call `fbq('dataProcessingOptions', ['LDU'], 0, 0)`. */
   onBeforeStart?: (fbq: Fbq) => void;
-  /** Delays the script. The events until then are queued. By default it loads during hydration. */
+  /**
+   * Delays the script. The events until then are queued. By default it loads during hydration.
+   * All pixels share the script, so the first trigger that fires starts them all.
+   */
   trigger?: LoadTrigger;
   /** CSP nonce for the script element. */
   nonce?: string;

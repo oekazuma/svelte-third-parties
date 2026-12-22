@@ -214,6 +214,8 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 コマンドは、コンポーネントが最初に表示されるときに、その時点の prop で送られます。そのあとに送ったイベントは、スクリプトの読み込みを待ちます。読み込みの前に離れた訪問者は計測されません。`interaction` では、ページを見ただけの訪問者もこれに含まれます。
 
+ページにある Meta ピクセルは、すべて 1 つのスクリプトを共有します。`trigger` が異なる場合は、最初に条件を満たしたものに合わせて、すべてのピクセルが動き出します。
+
 ## 同意モード
 
 [同意モード](https://developers.google.com/tag-platform/security/guides/consent)は、訪問者が何に同意したかを Google のタグに伝える仕組みです。訪問者が選ぶ前の状態を `defaultConsent` に渡すと、ほかのコマンドや、先に送っておいたイベントよりも前に送られます。訪問者が選んだら `updateConsent` を呼びます。
@@ -386,6 +388,8 @@ player.seekTo(15);
 ## 描画と Content Security Policy
 
 `GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
+
+読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
 インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 4 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
