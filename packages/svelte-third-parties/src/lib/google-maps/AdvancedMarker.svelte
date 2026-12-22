@@ -62,7 +62,11 @@
   let element = $state.raw<Marker>();
   let content = $state.raw<HTMLElement>();
 
+  // A map means that the API has loaded. Not the map itself, because the marker outlives a map that is created again.
+  const ready = $derived(!!map.current);
+
   $effect(() => {
+    if (!ready) return;
     let removed = false;
     let created: Marker | undefined;
     importMarker().then(({ AdvancedMarkerElement }) => {
@@ -94,8 +98,8 @@
     element.collisionBehavior = collisionBehavior as google.maps.CollisionBehavior | undefined;
     element.gmpDraggable = draggable ?? !!(onDrag || onDragStart || onDragEnd);
     element.gmpClickable = clickable ?? !!onClick;
-    if (anchorLeft !== undefined) element.anchorLeft = anchorLeft;
-    if (anchorTop !== undefined) element.anchorTop = anchorTop;
+    element.anchorLeft = anchorLeft;
+    element.anchorTop = anchorTop;
   });
 
   $effect(() => {

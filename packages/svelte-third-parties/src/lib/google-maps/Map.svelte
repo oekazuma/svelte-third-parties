@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack, type Snippet } from 'svelte';
   import { removeListeners } from './api.js';
-  import { DEFAULT_ID, getProvider, setMap } from './context.js';
+  import { getProvider, setMap } from './context.js';
   import { eventTypes, listen, type MapEventProps } from './map-events.js';
 
   type Position = google.maps.LatLng | google.maps.LatLngLiteral;
@@ -140,9 +140,7 @@
         created.fitBounds(bounds, padding);
       }
 
-      const name = id ?? DEFAULT_ID;
       map = created;
-      provider.maps.set(name, created);
 
       return () => {
         lastCamera = {
@@ -152,11 +150,19 @@
           tilt: created.getTilt()
         };
         map = undefined;
-        if (provider.maps.get(name) === created) provider.maps.delete(name);
         removeListeners(created);
         container.remove();
       };
     });
+  });
+
+  $effect(() => {
+    if (!map) return;
+    const [name, current] = [id, map];
+    provider.maps.set(name, current);
+    return () => {
+      if (provider.maps.get(name) === current) provider.maps.delete(name);
+    };
   });
 
   $effect(() => map && listen(map, rest));

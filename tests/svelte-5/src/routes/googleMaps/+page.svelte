@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { APIProvider, AdvancedMarker, InfoWindow, Map, Pin } from 'svelte-third-parties/google-maps';
-  import MapName from './MapName.svelte';
+  import MapName from '../../lib/MapName.svelte';
 
   const tokyo = { lat: 35.68, lng: 139.76 };
   const osaka = { lat: 34.69, lng: 135.5 };

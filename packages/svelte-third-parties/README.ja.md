@@ -530,6 +530,8 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 | `zIndex`、`anchorLeft`、`anchorTop`、`collisionBehavior` | `number`、`string`      | [API のオプション](https://developers.google.com/maps/documentation/javascript/reference/advanced-markers#AdvancedMarkerElementOptions)。 |
 | `marker`                                                 | `AdvancedMarkerElement` | マーカーそのもの。`bind:marker` で受け取ります。                                                                                          |
 
+`onClick` のあるマーカーの中に、ボタン、リンク、入力欄を置くことは、Google がサポートしていません。フォーカスと Enter キーがマーカーに渡ります。キーボードでも使えるように、`InfoWindow` の中に置いてください。
+
 `Pin` は、既定のピンの見た目を変えます。`background`、`borderColor`、`glyphColor`、`glyphText`、`glyphSrc`、`scale` を指定できます。
 
 ```svelte

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { importMarker } from './api.js';
-  import { getProvider } from './context.js';
+  import { getProvider, useMap } from './context.js';
 
   type Props = Pick<
     google.maps.marker.PinElementOptions,
@@ -10,10 +10,13 @@
   let { ...options }: Props = $props();
 
   const provider = getProvider('Pin');
+  const map = useMap();
+  const ready = $derived(!!map.current);
 
   let element: HTMLElement;
 
   $effect(() => {
+    if (!ready) return;
     const current = { ...options };
     let pin: HTMLElement | undefined;
     let removed = false;

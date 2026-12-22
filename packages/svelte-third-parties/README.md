@@ -530,6 +530,8 @@ The handlers are `onClick`, `onDblclick`, `onContextmenu`, `onMousemove`, `onMou
 | `zIndex`, `anchorLeft`, `anchorTop`, `collisionBehavior` | `number`, `string`      | [Options of the API](https://developers.google.com/maps/documentation/javascript/reference/advanced-markers#AdvancedMarkerElementOptions). |
 | `marker`                                                 | `AdvancedMarkerElement` | The marker itself, for `bind:marker`.                                                                                                      |
 
+Google does not support buttons, links and fields inside of a marker with an `onClick`: the marker takes the focus and the Enter key. Put them in an `InfoWindow`, where the keyboard works.
+
 `Pin` changes the look of the default pin. It takes `background`, `borderColor`, `glyphColor`, `glyphText`, `glyphSrc` and `scale`:
 
 ```svelte

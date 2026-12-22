@@ -81,9 +81,10 @@ export function onKeyRejected(listener: (error: Error) => void): () => void {
     const page = window as unknown as PageGlobals;
     const previous = page.gm_authFailure;
     page.gm_authFailure = () => {
-      previous?.();
       const error = new Error('svelte-third-parties: Google Maps did not accept the API key');
-      for (const listener of listeners) listener(error);
+      // Each on its own, so that a handler that throws does not stop the others
+      for (const listener of listeners) queueMicrotask(() => listener(error));
+      previous?.();
     };
   }
   const listeners = rejectionListeners.add(listener);

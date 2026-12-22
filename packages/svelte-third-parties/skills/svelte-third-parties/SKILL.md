@@ -134,6 +134,7 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 - Remove the script tag or the loader that the project used for the API. A page can load it only once, with one key and one language.
 - The map needs a height. It loads when it comes near the viewport: set `loading="eager"` when it is above the fold.
 - `InfoWindow` goes next to the marker, not inside of it. Change the state of the page in `onClose`, or the window cannot open again.
+- Put buttons, links and fields in an `InfoWindow`. In a marker with an `onClick` they do not work with the keyboard.
 - `google.maps.Marker` becomes `AdvancedMarker`. Shapes, marker clusters and other parts of the API have no component: use them in `$effect` with `useMap().current`, and undo them in its cleanup.
 
 ## 5. Other services

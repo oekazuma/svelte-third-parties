@@ -4,8 +4,8 @@ import type { SvelteMap } from 'svelte/reactivity';
 interface Provider {
   load: () => Promise<google.maps.MapsLibrary>;
   fail: (error: unknown) => void;
-  /** The maps by the `id` of their component. */
-  maps: SvelteMap<string, google.maps.Map>;
+  /** The maps by the `id` of their component, which a single map does not need. */
+  maps: SvelteMap<string | undefined, google.maps.Map>;
 }
 
 interface CurrentMap {
@@ -14,8 +14,6 @@ interface CurrentMap {
 
 const PROVIDER = Symbol('google-maps-provider');
 const MAP = Symbol('google-maps-map');
-
-export const DEFAULT_ID = 'default';
 
 export const setProvider = (provider: Provider) => setContext(PROVIDER, provider);
 
@@ -37,7 +35,7 @@ export function useMap(id?: string): CurrentMap {
   const { maps } = getProvider('useMap');
   return {
     get current() {
-      return maps.get(id ?? DEFAULT_ID);
+      return maps.get(id);
     }
   };
 }

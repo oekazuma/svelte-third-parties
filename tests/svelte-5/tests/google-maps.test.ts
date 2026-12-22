@@ -46,7 +46,7 @@ const fakeApi = `(() => {
     getHeading() { return this.camera.heading; }
     getTilt() { return this.camera.tilt; }
     getBounds() { return { toJSON: () => ({ north: 1, south: 0, east: 1, west: 0 }) }; }
-    getMapTypeId() { return 'roadmap'; }
+    getMapTypeId() { return this.options.mapTypeId ?? 'roadmap'; }
     fitBounds(bounds, padding) { this.bounds = { ...bounds, padding }; }
     setOptions(options) { if (Object.keys(options).length) this.optionCalls.push(options); }
     moveCamera({ center, ...camera }) {
@@ -302,6 +302,48 @@ test('reports a script that fails and a key that Google does not accept', async 
 
   await page.evaluate(() => (window as unknown as FakeWindow).gm_authFailure());
   await expect(log(page)).toHaveText(/, load, error svelte-third-parties: Google Maps did not accept the API key$/);
+});
+
+test('finds each map by its current name', async ({ page }) => {
+  await page.goto('/googleMapsNames');
+  const names = page.getByTestId('map-type');
+  await expect(names).toHaveText(['hybrid', 'satellite', 'no map']);
+  await click(page, 'Rename map');
+  await expect(names).toHaveText(['hybrid', 'no map', 'satellite']);
+  expect(await page.evaluate(() => (window as unknown as FakeWindow).maps.length)).toBe(2);
+  await click(page, 'Remove map');
+  await expect(names).toHaveText(['hybrid', 'no map', 'no map']);
+});
+
+test('a marker outside of the map waits for it, and forgets an option that is taken back', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('/googleMapsNames');
+  const marker = page.locator('[data-map] gmp-advanced-marker[title="Outside"]');
+  await expect(marker.locator('gmp-pin')).toHaveCount(1);
+  const anchor = () => marker.evaluate((element) => (element as unknown as { anchorLeft?: string }).anchorLeft ?? null);
+  expect(await anchor()).toBe('0px');
+  await click(page, 'Remove map');
+  await expect.poll(anchor).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('reports a rejected key also after another handler that throws', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as FakeWindow).gm_authFailure = () => {
+      throw new Error('from the page');
+    };
+  });
+  await page.goto('/googleMapsNames');
+  await expect(page.locator('[data-map]')).toHaveCount(2);
+  await page.evaluate(() => {
+    try {
+      (window as unknown as FakeWindow).gm_authFailure();
+    } catch {
+      // Google ignores it too
+    }
+  });
+  await expect(log(page)).toHaveText('svelte-third-parties: Google Maps did not accept the API key');
 });
 
 test('uses the API that the page has loaded in another way', async ({ page }) => {
