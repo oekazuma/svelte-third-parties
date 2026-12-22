@@ -34,7 +34,7 @@ cd tests/svelte-5 && vp exec playwright test --project=chromium        # one bro
 
 ## Library architecture
 
-Each vendor has its own entry point: `svelte-third-parties/google`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
+Each vendor has its own entry point: `svelte-third-parties/google`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`. `/script` has `Script` for every other service, which mirrors `next/script`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
 
 ### Behaviors that are easy to break
 
@@ -49,6 +49,8 @@ Each vendor has its own entry point: `svelte-third-parties/google`, `/meta`, `/t
 - `lite-youtube.ts` overrides methods of `lite-youtube-embed` so that videos always play from `youtube-nocookie.com`, and reads the player that it prepares on iPhone and iPad to attach `events`. The dependency is pinned to an exact version for that reason. When you update it, check that these methods and `preparedPlayer` still work the same way, and that one tap still plays the video in Safari on an iPhone.
 - On iPhone and iPad, Vimeo videos that the page starts are often muted, also when the `play` command is sent to a loaded player during the tap. `VimeoEmbed` therefore shows the loaded player and lets the visitor tap that. The WebKit of Playwright does not reproduce it reliably, so check a change here with a real video in the iOS Simulator, at the width of the screen.
 - The Vimeo SDK is the one script that is loaded with `import()`, which needs no nonce and reports failures. It is a UMD file, so this relies on its fallback to `globalThis`.
+- `Script` calls `onLoad` also when its component is already gone, as `next/script` does, because the setup in it runs only once. `onReady` is skipped then, because it may need elements of the component.
+- `whenLoaded` cannot tell whether a script that this library did not add has loaded, so it only waits for the page to load.
 - `defaultConsent` has to be queued before every other command, and `updateConsent` replays the choice to components that load later.
 - `GoogleMapsEmbed` renders its iframe with `<svelte:element>`. For an `<iframe>` with spread attributes Svelte renders inline `onload` handlers, which a strict CSP blocks.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
