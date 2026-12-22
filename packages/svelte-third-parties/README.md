@@ -80,6 +80,8 @@ Use `sendGAEvent` to send an event. It takes the same arguments as `gtag()`:
 
 Google Analytics tracks client-side navigations by itself when [Enhanced Measurement](https://support.google.com/analytics/answer/9216061) is on and "Page changes based on browser history events" is selected.
 
+If you send `page_view` events [yourself](https://developers.google.com/analytics/devguides/collection/ga4/views?client_type=gtag#manual_pageviews), clear that option so that navigations are not counted twice. `GoogleAnalytics` always sends the page view of the initial load, so send only the later ones.
+
 | Prop            | Type      | Description                                                                                                      |
 | --------------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
 | `gaId`          | `string`  | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`. |
