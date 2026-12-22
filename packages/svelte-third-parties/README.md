@@ -13,7 +13,7 @@ Set up svelte-third-parties in this project.
 
 1. Install `svelte-third-parties` with the project's package manager.
 2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
-3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo and Google Maps I need, and for any ID or key you cannot find in the project.
+3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps and other services I need, and for any ID or key you cannot find in the project.
 ```
 
 The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
@@ -201,7 +201,7 @@ To use more than one pixel, render a component for each. Events go to all of the
 
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel` and `TikTokPixel` load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel` and [`Script`](#other-scripts) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -450,13 +450,47 @@ The remaining props are the parameters of each map mode:
 
 Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `travelMode` is sent as the API's `mode` parameter.
 
+## Other scripts
+
+`Script` loads the script of a service that has no component here, such as a chat widget, another analytics tool or an embedded post. It works like [`next/script`](https://nextjs.org/docs/app/api-reference/components/script).
+
+```svelte
+<script>
+  import Script from 'svelte-third-parties/script';
+
+  let post;
+</script>
+
+<div bind:this={post}>
+  <blockquote class="twitter-tweet"><a href="https://twitter.com/jack/status/20">A post on X</a></blockquote>
+</div>
+<Script src="https://platform.twitter.com/widgets.js" trigger="idle" onReady={() => window.twttr.widgets.load(post)} />
+```
+
+| Prop       | Type                                 | Description                                                                                                                |
+| ---------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `src`      | `string`                             | Required. URL of the script.                                                                                               |
+| `trigger`  | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                             |
+| `strategy` | `'afterInteractive' \| 'lazyOnload'` | The names of `next/script`. `lazyOnload` is the same as `trigger="idle"`.                                                  |
+| `onLoad`   | `(event: Event) => void`             | Runs once, when the script has loaded.                                                                                     |
+| `onReady`  | `() => void`                         | Runs when the script has loaded, and again each time the component is rendered after a navigation.                         |
+| `onError`  | `(event: Event) => void`             | Runs when the script fails to load, for example because of a content blocker. The next `Script` with this URL tries again. |
+
+Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script element.
+
+- A page loads each URL once, also when several components use it. The attributes of the first one apply, `integrity` included. The script stays when the component is removed.
+- For a service that has a component here, use that component. When `Script` loads the same URL first, the component skips its setup, the consent defaults included.
+- When other code has already added a script with this URL, `Script` does not add it again. `onLoad` and `onReady` then run once the page has loaded, even if that script is still loading or has failed.
+- When the snippet of a service also contains inline code, for example a function that queues calls, put that code in `$effect.pre`. It runs before the script.
+- To wait for something else, such as the consent of the visitor, render `Script` inside `{#if}`.
+
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel` and `TikTokPixel` add their scripts from the client, so they do nothing on pages with `csr = false`.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel` and `Script` add their scripts from the client, so they do nothing on pages with `csr = false`.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
-They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these four components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these five components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
 | Component                                       | Directive                | Source                                                           |
 | ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
@@ -465,6 +499,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `MetaPixel`                                     | `img-src`, `connect-src` | `https://www.facebook.com`                                       |
 | `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                   |
 | `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
+| `Script`                                        | `script-src`             | The host of `src`                                                |
 | `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                        |
 | `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                               |
 | `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                      |
@@ -475,7 +510,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                         |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                |
 
-If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 
@@ -495,12 +530,14 @@ The components, functions and props have the same names, so change the import fi
 | `nonce`                            | Not needed, see [Content Security Policy](#rendering-and-content-security-policy)                                                                                                                                        |
 | `process.env.NEXT_PUBLIC_…`        | [`$app/env/public`](https://svelte.dev/docs/kit/environment-variables) in SvelteKit 3, after you declare the variable in `src/env.ts` with `public: true`; `$env/static/public` with the `PUBLIC_` prefix in SvelteKit 2 |
 | `window.dataLayer.push(…)`         | `sendGTMEvent(…)`, because the package does not add types to `window`                                                                                                                                                    |
+| `import Script from 'next/script'` | `import Script from 'svelte-third-parties/script'`, see [Other scripts](#other-scripts)                                                                                                                                  |
 
 These parts work differently:
 
 - The scripts start to download during hydration. The App Router of Next.js preloads them.
 - `GoogleTagManager` pushes its `dataLayer` object before the `gtm.js` event, so tags that fire on that event can read it.
 - The embeds have no wrapper element with `data-ntpc`. Style them with `style`, or with `class` and global CSS.
+- `Script` has no `beforeInteractive`, no `worker`, no `stylesheets` and no inline code. Put a script that has to run before the app in `src/app.html`, a stylesheet in `<svelte:head>`, and inline code in `$effect.pre`.
 
 ## Repository
 

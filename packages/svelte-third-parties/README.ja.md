@@ -13,7 +13,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
 手書きのスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。
@@ -201,7 +201,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel` は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -450,13 +450,47 @@ export async function load({ fetch }) {
 
 どのモードでも `center`、`zoom`、`maptype`、`language`、`region` を指定できます。`travelMode` は、API の `mode` パラメーターとして送られます。
 
+## そのほかのスクリプト
+
+`Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャット、ほかのアクセス解析、投稿の埋め込みなどに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
+
+```svelte
+<script>
+  import Script from 'svelte-third-parties/script';
+
+  let post;
+</script>
+
+<div bind:this={post}>
+  <blockquote class="twitter-tweet"><a href="https://twitter.com/jack/status/20">X の投稿</a></blockquote>
+</div>
+<Script src="https://platform.twitter.com/widgets.js" trigger="idle" onReady={() => window.twttr.widgets.load(post)} />
+```
+
+| Prop       | 型                                   | 説明                                                                                                                          |
+| ---------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src`      | `string`                             | 必須。スクリプトの URL。                                                                                                      |
+| `trigger`  | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。           |
+| `strategy` | `'afterInteractive' \| 'lazyOnload'` | `next/script` での名前。`lazyOnload` は `trigger="idle"` と同じです。                                                         |
+| `onLoad`   | `(event: Event) => void`             | スクリプトを読み込んだときに、1 回だけ呼ばれます。                                                                            |
+| `onReady`  | `() => void`                         | スクリプトを読み込んだときと、そのあとの遷移でコンポーネントが表示されるたびに呼ばれます。                                    |
+| `onError`  | `(event: Event) => void`             | コンテンツブロッカーなどで読み込みに失敗したときに呼ばれます。同じ URL の `Script` が次に表示されると、もう一度読み込みます。 |
+
+`id`、`nonce`、`data-*` など、そのほかの属性は script 要素に渡されます。
+
+- 複数のコンポーネントで使っても、同じ URL のスクリプトは 1 つのページで 1 回だけ読み込まれます。`integrity` を含む属性は、最初のコンポーネントのものが使われます。コンポーネントがなくなっても、スクリプトは残ります。
+- 専用のコンポーネントがあるサービスでは、そのコンポーネントを使ってください。`Script` が先に同じ URL を読み込むと、専用のコンポーネントは、同意の既定値を含む初期設定を行いません。
+- 同じ URL のスクリプトをほかのコードがすでに追加している場合、`Script` は追加しません。このとき `onLoad` と `onReady` は、ページの読み込みが終わった時点で呼ばれます。そのスクリプトが読み込み中でも、失敗していても同じです。
+- サービスのスニペットに、呼び出しをためておく関数などのインラインのコードもある場合は、そのコードを `$effect.pre` に書きます。スクリプトより先に実行されます。
+- 訪問者の同意など、ほかの条件を待つには、`Script` を `{#if}` の中に置きます。
+
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
-インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 4 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
+インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 5 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
 | コンポーネント                                  | ディレクティブ           | ソース                                                           |
 | ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
@@ -465,6 +499,7 @@ export async function load({ fetch }) {
 | `MetaPixel`                                     | `img-src`、`connect-src` | `https://www.facebook.com`                                       |
 | `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                   |
 | `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
+| `Script`                                        | `script-src`             | `src` のホスト                                                   |
 | `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                        |
 | `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                               |
 | `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                      |
@@ -475,7 +510,7 @@ export async function load({ fetch }) {
 | `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                         |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                |
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 
@@ -495,12 +530,14 @@ export async function load({ fetch }) {
 | `nonce`                            | 不要。[Content Security Policy](#描画と-content-security-policy) を見てください                                                                                                                                                 |
 | `process.env.NEXT_PUBLIC_…`        | SvelteKit 3 では、`src/env.ts` で `public: true` を付けて宣言し、[`$app/env/public`](https://svelte.dev/docs/kit/environment-variables) から読み込む。SvelteKit 2 では `PUBLIC_` で始まる名前にして `$env/static/public` を使う |
 | `window.dataLayer.push(…)`         | `sendGTMEvent(…)`。このパッケージは `window` に型を追加しません                                                                                                                                                                 |
+| `import Script from 'next/script'` | `import Script from 'svelte-third-parties/script'`。[そのほかのスクリプト](#そのほかのスクリプト)を見てください                                                                                                                 |
 
 次の点は動作が異なります。
 
 - スクリプトのダウンロードは、ハイドレーション中に始まります。Next.js の App Router は、それより前にプリロードします。
 - `GoogleTagManager` は、`dataLayer` のオブジェクトを `gtm.js` イベントより前に送ります。そのため、このイベントで動くタグから値を読めます。
 - 埋め込みには、`data-ntpc` の付いた外側の要素がありません。`style` か、`class` とグローバル CSS で見た目を整えてください。
+- `Script` には `beforeInteractive`、`worker`、`stylesheets` がなく、インラインのコードも書けません。アプリより先に実行するスクリプトは `src/app.html` に、スタイルシートは `<svelte:head>` に、インラインのコードは `$effect.pre` に書いてください。
 
 ## リポジトリ
 

@@ -15,7 +15,8 @@
     "vimeo-embed",
     "meta-pixel",
     "facebook-pixel",
-    "tiktok-pixel"
+    "tiktok-pixel",
+    "script-loader"
   ],
   "repository": {
     "type": "git",
@@ -62,6 +63,10 @@
     "./meta": {
       "types": "./dist/meta/index.d.ts",
       "svelte": "./dist/meta/index.js"
+    },
+    "./script": {
+      "types": "./dist/script/index.d.ts",
+      "svelte": "./dist/script/index.js"
     },
     "./tiktok": {
       "types": "./dist/tiktok/index.d.ts",
