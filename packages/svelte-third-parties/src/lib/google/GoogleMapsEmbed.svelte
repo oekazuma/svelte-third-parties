@@ -73,6 +73,7 @@
 
 <!-- svelte:element: for an <iframe> with spread attributes Svelte renders inline `onload` handlers, which a strict CSP blocks. -->
 <!-- referrerpolicy: API key restrictions need the referrer even when the page itself sends none. -->
+<!-- srcdoc: a spread object can carry it past the types, and the browser would show it instead of `src`. -->
 <svelte:element
   this={"iframe"}
   referrerpolicy="strict-origin-when-cross-origin"
@@ -81,5 +82,6 @@
   {loading}
   {allowfullscreen}
   {src}
+  srcdoc={undefined}
   style={withSizes(`border: 0; ${style}`, { width, height })}
 ></svelte:element>

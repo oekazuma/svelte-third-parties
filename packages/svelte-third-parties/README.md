@@ -57,6 +57,8 @@ Use `sendGTMEvent` to push an object to the data layer:
 <button onclick={() => sendGTMEvent({ event: 'buttonClicked', value: 'xyz' })}>Send event</button>
 ```
 
+The object goes to the data layer of the `GoogleTagManager` that was rendered last. When you use more than one data layer, pass the name as the second argument, such as `sendGTMEvent(data, 'dataLayer')`.
+
 | Prop            | Type                      | Description                                                                                                                 |
 | --------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `gtmId`         | `string`                  | Your GTM container ID. Usually starts with `GTM-`. Required unless `gtmScriptUrl` is set.                                   |
@@ -170,7 +172,7 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 
 `GoogleTagManager` and `GoogleAnalytics` add their scripts from the client, so they do nothing on pages with `csr = false`.
 
-They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, `GoogleTagManager` and `GoogleAnalytics` do not need theirs:
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, `GoogleTagManager` and `GoogleAnalytics` do not need theirs, because the scripts of your app, which the policy has to trust already, add them:
 
 | Component                             | Directive        | Source                                                     |
 | ------------------------------------- | ---------------- | ---------------------------------------------------------- |
@@ -192,15 +194,15 @@ The components, functions and props have the same names, so change the import fi
 +import { GoogleAnalytics, sendGAEvent } from 'svelte-third-parties/google';
 ```
 
-| Next.js                            | SvelteKit                                                                         |
-| ---------------------------------- | --------------------------------------------------------------------------------- |
-| `app/layout.tsx`, `pages/_app.tsx` | `src/routes/+layout.svelte`                                                       |
-| `app/page.tsx`, `pages/index.tsx`  | `src/routes/+page.svelte`                                                         |
-| `onClick={…}`                      | `onclick={…}`                                                                     |
-| `'use client'`                     | Not needed                                                                        |
-| `nonce`                            | Not needed, see [Content Security Policy](#rendering-and-content-security-policy) |
-| `process.env.NEXT_PUBLIC_…`        | [`$app/env/public`](https://svelte.dev/docs/kit/environment-variables)            |
-| `window.dataLayer.push(…)`         | `sendGTMEvent(…)`, because the package does not add types to `window`             |
+| Next.js                            | SvelteKit                                                                                                                                            |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/layout.tsx`, `pages/_app.tsx` | `src/routes/+layout.svelte`                                                                                                                          |
+| `app/page.tsx`, `pages/index.tsx`  | `src/routes/+page.svelte`                                                                                                                            |
+| `onClick={…}`                      | `onclick={…}`                                                                                                                                        |
+| `'use client'`                     | Not needed                                                                                                                                           |
+| `nonce`                            | Not needed, see [Content Security Policy](#rendering-and-content-security-policy)                                                                    |
+| `process.env.NEXT_PUBLIC_…`        | [`$app/env/public`](https://svelte.dev/docs/kit/environment-variables) in SvelteKit 3, `$env/static/public` with the `PUBLIC_` prefix in SvelteKit 2 |
+| `window.dataLayer.push(…)`         | `sendGTMEvent(…)`, because the package does not add types to `window`                                                                                |
 
 These parts work differently:
 

@@ -2,6 +2,7 @@
   import { GoogleMapsEmbed } from 'svelte-third-parties/google';
 
   const maptype: string = 'satellite';
+  const attributes = { 'data-testid': 'map', srcdoc: 'not a map' };
 </script>
 
 <GoogleMapsEmbed apiKey="KEY" mode="place" q="Brooklyn Bridge, New York, NY" width="100%" height={200} />
@@ -12,6 +13,6 @@
   {maptype}
   title="Attributes"
   aria-describedby="note"
-  data-testid="map"
   referrerpolicy="origin"
+  {...attributes}
 />

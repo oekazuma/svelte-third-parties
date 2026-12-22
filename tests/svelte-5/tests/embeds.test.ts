@@ -58,6 +58,8 @@ test('GoogleMapsEmbed passes other attributes to the iframe', async ({ page, req
   const html = await (await request.get('/maps')).text();
   expect(html).toContain('data-testid="map"');
   expect(html).not.toMatch(/ on(load|error)=/);
+  // the browser would show it instead of `src`
+  expect(html).not.toContain('srcdoc');
 
   let requests = 0;
   page.on('request', (sent) => {
@@ -68,6 +70,7 @@ test('GoogleMapsEmbed passes other attributes to the iframe', async ({ page, req
   await expect(iframe).toHaveAttribute('aria-describedby', 'note');
   await expect(iframe).toHaveAttribute('referrerpolicy', 'origin');
   await expect(iframe).toHaveAttribute('src', /maptype=satellite/);
+  await expect(iframe).not.toHaveAttribute('srcdoc');
   await page.waitForLoadState('networkidle');
   expect(requests).toBe(1);
 });
