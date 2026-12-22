@@ -53,6 +53,25 @@ test('GoogleMapsEmbed renders the iframe', async ({ page }) => {
   await expect(iframe).toHaveCSS('border-top-width', '0px');
 });
 
+test('GoogleMapsEmbed passes other attributes to the iframe', async ({ page, request }) => {
+  // Svelte adds inline handlers to an iframe with spread attributes, which a strict CSP blocks
+  const html = await (await request.get('/maps')).text();
+  expect(html).toContain('data-testid="map"');
+  expect(html).not.toMatch(/ on(load|error)=/);
+
+  let requests = 0;
+  page.on('request', (sent) => {
+    if (sent.url().includes('/maps/embed/v1/view')) requests++;
+  });
+  await page.goto('/maps');
+  const iframe = page.getByTestId('map');
+  await expect(iframe).toHaveAttribute('aria-describedby', 'note');
+  await expect(iframe).toHaveAttribute('referrerpolicy', 'origin');
+  await expect(iframe).toHaveAttribute('src', /maptype=satellite/);
+  await page.waitForLoadState('networkidle');
+  expect(requests).toBe(1);
+});
+
 test('the size props only override the sizes in style when they are set', async ({ page }) => {
   await page.goto('/embedOptions');
   const embed = page.locator('lite-youtube');

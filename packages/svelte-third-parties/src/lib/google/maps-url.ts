@@ -8,7 +8,8 @@ export interface MapsEmbedParams {
   /** Center of the map as `lat,lng`. Required for `view`. */
   center?: string;
   zoom?: number | string;
-  maptype?: 'roadmap' | 'satellite';
+  // `string & {}` keeps the completion of the known values
+  maptype?: 'roadmap' | 'satellite' | (string & {});
   language?: string;
   region?: string;
   /** Starting point. Required for `directions`. */

@@ -43,7 +43,12 @@ The public surface is `svelte-third-parties/google` (`src/lib/google/index.ts`).
 - `loadScript` skips both the initialization and the script when the document already contains the same URL. Remounts and duplicate components rely on it.
 - Scripts are created with `document.createElement`. A nested `<script>` in a Svelte template is raw text (`{expressions}` are not interpolated) and would need a CSP nonce.
 - In Safari, `lite-youtube` elements cloned from a template before `customElements.define` get no registry and are never upgraded. `customElements.initialize` fixes it, and only the WebKit e2e run after a client-side navigation catches a regression.
-- `GoogleMapsEmbed` takes no rest props. Svelte renders inline `onload` handlers for an iframe with spread attributes, which a strict CSP blocks.
+- `GoogleMapsEmbed` renders its iframe with `<svelte:element>`. For an `<iframe>` with spread attributes Svelte renders inline `onload` handlers, which a strict CSP blocks.
+- Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
+
+## Agent skill
+
+`packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md` ships in the package (`files`). The setup prompt in both READMEs points to it, and `npx skills add oekazuma/svelte-third-parties` finds it by searching the repository. Update it together with the README when a prop, a CSP source or a difference from `@next/third-parties` changes.
 
 ## Releases
 
