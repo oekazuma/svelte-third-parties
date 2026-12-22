@@ -1,0 +1,61 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":disablePeerDependencies"],
+  "minimumReleaseAge": "3 days",
+  "labels": ["renovate"],
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "rangeStrategy": "bump",
+  "platformAutomerge": true,
+  "packageRules": [
+    {
+      "description": "Auto-merge everything except major updates (those need review) — CI still has to pass first.",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "automerge": true
+    },
+    {
+      "groupName": "dependencies",
+      "matchDepTypes": ["dependencies"]
+    },
+    {
+      "groupName": "devDependencies",
+      "matchDepTypes": ["devDependencies"]
+    },
+    {
+      "groupName": "linters",
+      "matchPackageNames": ["eslint{/,}**", "typescript-eslint{/,}**", "publint{/,}**"]
+    },
+    {
+      "description": "vite is aliased to @voidzero-dev/vite-plus-core, which must move together with vite-plus. The core's version encodes the bundled Vite (8.3.8000 for Vite 8.3.8), so a Vite major looks like a major while vite-plus gets a minor; separateMajorMinor: false keeps both in one PR. Vite+ recommends upgrading via `vp migrate`, so these updates are reviewed manually.",
+      "groupName": "Vite+",
+      "matchPackageNames": ["vite-plus", "@voidzero-dev/{/,}**"],
+      "separateMajorMinor": false,
+      "automerge": false
+    },
+    {
+      "groupName": "typescript",
+      "matchPackageNames": ["typescript"]
+    },
+    {
+      "groupName": "Svelte",
+      "matchPackageNames": ["@sveltejs/{/,}**", "svelte{/,}**"]
+    },
+    {
+      "description": "lite-youtube-embed ships as a runtime dependency of the published package, so its updates reach every consumer — keep them manually reviewed.",
+      "groupName": "lite-youtube-embed",
+      "matchPackageNames": ["lite-youtube-embed"],
+      "automerge": false
+    },
+    {
+      "groupName": "changesets",
+      "matchPackageNames": ["@changesets/cli", "changesets/action"]
+    },
+    {
+      "description": "lockFileMaintenance has no release timestamp, so the default timestamp-required behaviour leaves renovate/stability-days pending forever. pnpm-workspace.yaml minimumReleaseAge enforces the cooldown when the lockfile is regenerated.",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": true
+    }
+  ]
+}

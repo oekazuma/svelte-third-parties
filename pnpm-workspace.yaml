@@ -1,25 +1,26 @@
 packages:
+  - example/
   - packages/*
+  - tests/*
+
+minimumReleaseAge: 4320
 
 catalog:
-  '@changesets/cli': ^2.29.7
-  '@eslint/compat': ^1.4.1
-  '@eslint/js': ^9.39.1
-  '@sveltejs/adapter-auto': ^6.0.1
-  '@sveltejs/kit': ^2.25.0
-  '@sveltejs/package': ^2.4.0
-  '@sveltejs/vite-plugin-svelte': ^6.1.0
-  '@types/eslint': ^9.6.1
-  eslint: ^9.39.1
-  eslint-config-prettier: ^10.1.8
-  eslint-plugin-svelte: ^3.13.0
-  globals: ^16.5.0
-  prettier: ^3.6.2
-  prettier-plugin-svelte: ^3.4.0
-  publint: ^0.3.12
-  svelte: ^5.36.6
-  svelte-check: ^4.2.2
-  typescript: ^5.8.3
-  typescript-eslint: ^8.46.3
-  vite: ^7.0.5
-  vitest: ^3.2.4
+  '@changesets/cli': ^3.2.0
+  '@playwright/test': ^1.66.1
+  '@sveltejs/adapter-auto': ^8.0.1
+  '@sveltejs/kit': ^3.5.3
+  '@sveltejs/package': ^3.0.3
+  '@sveltejs/vite-plugin-svelte': ^7.3.3
+  '@types/node': ^26.6.12
+  eslint: ^10.17.0
+  eslint-plugin-svelte: ^3.24.1
+  publint: ^0.3.25
+  svelte: ^5.61.1
+  svelte-check: ^4.8.1
+  typescript: ^6.0.3
+  typescript-eslint: ^8.76.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
+  vite-plus: 1.7.0
+overrides:
+  vite@*: 'catalog:'
