@@ -48,6 +48,7 @@ interface LiteYouTube extends HTMLElement {
   preparedPlayer?: Player;
   getParams(): URLSearchParams;
   createBasicIframe(): HTMLIFrameElement;
+  activate(): Promise<unknown>;
   /** Set by `loadLiteYouTube`. */
   getEvents?: () => YouTubePlayerEvents | undefined;
 }
@@ -60,6 +61,8 @@ function createListeners(element: LiteYouTube): Record<(typeof EVENT_NAMES)[numb
   });
   return Object.fromEntries(entries);
 }
+
+let originalActivate: LiteYouTube['activate'] | undefined;
 
 /**
  * lite-youtube-embed plays from `www.youtube.com` in Safari, on mobile and with `js-api`, and offers no option for it.
@@ -109,6 +112,14 @@ const overrides = {
     });
   },
 
+  // The click listener ignores this promise, so a blocked API would become an unhandled rejection.
+  // `getYTPlayer()` returns the promise of the player instead and still rejects.
+  async activate(this: LiteYouTube): Promise<void> {
+    await originalActivate?.call(this).catch((error: unknown) => {
+      console.warn('svelte-third-parties: the YouTube player API is not available', error);
+    });
+  },
+
   // lite-youtube-embed stops at a width of 640 pixels, which is blurry in wide embeds and on high-density screens
   async upgradePosterImage(this: LiteYouTube): Promise<void> {
     // Leaves the network to more important requests first
@@ -144,7 +155,9 @@ export async function loadLiteYouTube(
   // Imported on the client only, because the module extends `HTMLElement` as soon as it is evaluated.
   // @ts-expect-error the package has no type definitions
   await import('lite-youtube-embed');
-  Object.assign(customElements.get('lite-youtube')!.prototype, overrides);
+  const prototype: LiteYouTube = customElements.get('lite-youtube')!.prototype;
+  originalActivate ??= prototype.activate;
+  Object.assign(prototype, overrides);
 
   // Safari leaves elements cloned from a template before the definition without a registry and never upgrades them.
   customElements.initialize?.(element);

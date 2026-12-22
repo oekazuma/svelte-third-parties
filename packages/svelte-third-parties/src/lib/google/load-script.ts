@@ -30,7 +30,7 @@ function waitFor(trigger: LoadTrigger, callback: () => void): () => void {
       window.addEventListener(type, run, { signal, capture: true, passive: true });
     }
   } else {
-    // Safari has no `requestIdleCallback`
+    // Safari did not have `requestIdleCallback` for a long time
     const whenIdle = () => (window.requestIdleCallback ?? setTimeout)(run);
     if (document.readyState === 'complete') whenIdle();
     else window.addEventListener('load', whenIdle, { signal, once: true });
@@ -55,8 +55,8 @@ export function loadScript(
 
   // A component that is mounted again before its trigger must not queue its commands twice.
   if (!initialized.has(url.href)) {
-    initialized.add(url.href);
     init();
+    initialized.add(url.href);
   }
 
   const load = () => {

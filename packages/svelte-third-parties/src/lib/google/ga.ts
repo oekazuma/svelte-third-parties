@@ -17,7 +17,7 @@ export interface GoogleAnalyticsProps {
   config?: Record<string, unknown>;
   /** Consent to assume until `updateConsent` is called. Pass an array to set defaults per region. */
   defaultConsent?: DefaultConsent | DefaultConsent[];
-  /** Runs before the first command, for example to call `gtag('set', 'url_passthrough', true)`. */
+  /** Runs after the consent commands and before all others, for example to call `gtag('set', 'url_passthrough', true)`. */
   onBeforeStart?: (gtag: Gtag) => void;
   /** Delays the script. The commands and events until then are queued. By default it loads during hydration. */
   trigger?: LoadTrigger;

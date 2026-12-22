@@ -70,7 +70,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 | `auth`           | `string`                             | 環境用スニペットの `gtm_auth` パラメーターの値。                                                                                      |
 | `preview`        | `string`                             | 環境用スニペットの `gtm_preview` パラメーターの値。                                                                                   |
 | `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | 訪問者が選ぶまでの同意の状態。[同意モード](#同意モード)を見てください。                                                               |
-| `onBeforeStart`  | `(gtag) => void`                     | 最初のコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` のように、先に送る必要があるコマンドに使います。           |
+| `onBeforeStart`  | `(gtag) => void`                     | 同意のコマンドのあと、ほかのすべてのコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` などのコマンドに使います。   |
 | `trigger`        | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                   |
 | `nonce`          | `string`                             | script 要素の CSP nonce。                                                                                                             |
 
@@ -105,17 +105,17 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 `page_view` イベントを[自分で送る](https://developers.google.com/analytics/devguides/collection/ga4/views?client_type=gtag#manual_pageviews)場合は、ページ遷移が二重に計測されないように、この設定を外してください。最初のページビューを `GoogleAnalytics` が送らないように、`config={{ send_page_view: false }}` も渡します。
 
-| Prop             | 型                                   | 説明                                                                                                                                                                                                 |
-| ---------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gaId`           | `string`                             | 必須。[測定 ID](https://support.google.com/analytics/answer/12270356)。通常は `G-` で始まります。                                                                                                    |
-| `gaScriptUrl`    | `string`                             | `gtag.js` の URL。サーバーサイドタグや Google tag gateway で使います。既定値は `https://www.googletagmanager.com/gtag/js` です。                                                                     |
-| `dataLayerName`  | `string`                             | データレイヤーの名前。既定値は `dataLayer` です。                                                                                                                                                    |
-| `debugMode`      | `boolean`                            | [デバッグモード](https://support.google.com/analytics/answer/7201382)を有効にします。                                                                                                                |
-| `config`         | `Record<string, unknown>`            | `send_page_view` や `user_id` など、[`config` コマンドのフィールド](https://developers.google.com/analytics/devguides/collection/ga4/reference/config)。スクリプトの読み込み時に一度だけ使われます。 |
-| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | 訪問者が選ぶまでの同意の状態。[同意モード](#同意モード)を見てください。                                                                                                                              |
-| `onBeforeStart`  | `(gtag) => void`                     | 最初のコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` のように、先に送る必要があるコマンドに使います。                                                                          |
-| `trigger`        | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                                                  |
-| `nonce`          | `string`                             | script 要素の CSP nonce。                                                                                                                                                                            |
+| Prop             | 型                                   | 説明                                                                                                                                                                                                               |
+| ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gaId`           | `string`                             | 必須。[測定 ID](https://support.google.com/analytics/answer/12270356)。通常は `G-` で始まります。                                                                                                                  |
+| `gaScriptUrl`    | `string`                             | `gtag.js` の URL。サーバーサイドタグや Google tag gateway で使います。既定値は `https://www.googletagmanager.com/gtag/js` です。                                                                                   |
+| `dataLayerName`  | `string`                             | データレイヤーの名前。既定値は `dataLayer` です。                                                                                                                                                                  |
+| `debugMode`      | `boolean`                            | [デバッグモード](https://support.google.com/analytics/answer/7201382)を有効にします。                                                                                                                              |
+| `config`         | `Record<string, unknown>`            | `send_page_view` や `user_id` など、[`config` コマンドのフィールド](https://developers.google.com/analytics/devguides/collection/ga4/reference/config)。コンポーネントが最初に表示されるときに一度だけ使われます。 |
+| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | 訪問者が選ぶまでの同意の状態。[同意モード](#同意モード)を見てください。                                                                                                                                            |
+| `onBeforeStart`  | `(gtag) => void`                     | 同意のコマンドのあと、ほかのすべてのコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` などのコマンドに使います。                                                                                |
+| `trigger`        | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                                                                |
+| `nonce`          | `string`                             | script 要素の CSP nonce。                                                                                                                                                                                          |
 
 同意バナーなど、ほかのスニペットがすでに `window.gtag` を定義している場合は、そのスニペットと同じデータレイヤー名を使ってください。`GoogleAnalytics` は既存の関数を上書きしません。ページを開いたまま `dataLayerName` を変えると、新しいデータレイヤーは空の状態で始まります。そのスニペットの同意コマンドを、もう一度送ってください。
 
@@ -127,12 +127,12 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
 ```
 
-| 値            | スクリプトを読み込むとき                                                     |
-| ------------- | ---------------------------------------------------------------------------- |
-| `idle`        | ページの読み込みが終わり、ブラウザの手が空いたとき。                         |
-| `interaction` | 訪問者が初めてポインターを動かすか、タップ、スクロール、キー入力をしたとき。 |
+| 値            | スクリプトを読み込むとき                                                                                               |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `idle`        | ページの読み込みが終わり、ブラウザの手が空いたとき。`requestIdleCallback` がないブラウザでは、ページの読み込みの直後。 |
+| `interaction` | 訪問者が初めてポインターを動かすか、タップ、スクロール、キー入力をしたとき。                                           |
 
-それより前に送ったイベントは、データレイヤーで待ちます。読み込みの前に離れた訪問者は計測されません。`interaction` では、ページを見ただけの訪問者もこれに含まれます。
+コマンドは、コンポーネントが最初に表示されるときに、その時点の prop で送られます。そのあとに送ったイベントは、スクリプトの読み込みを待ちます。読み込みの前に離れた訪問者は計測されません。`interaction` では、ページを見ただけの訪問者もこれに含まれます。
 
 ## 同意モード
 
@@ -232,6 +232,7 @@ player.seekTo(15);
 ```
 
 - `onReady` は、訪問者が再生を始めたあとに実行されます。iPhone と iPad の Safari では、タップの前に実行されます。
+- ハンドラーは、再生中でも別のものに差し替えられます。`events` 自体を追加したり外したりすると、`js-api` を指定していない限り、サムネイルの表示に戻ります。
 - `event.target` に型を付けるには、`@types/youtube` をインストールし、`(event: YT.OnStateChangeEvent) => …` のように引数の型を書きます。
 - コンテンツブロッカーがプレーヤー API のスクリプトを止めた場合も、動画は再生されます。ただし、イベントと `getYTPlayer()` は使えません。
 

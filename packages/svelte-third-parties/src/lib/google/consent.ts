@@ -30,16 +30,19 @@ export function startDataLayer(
   onBeforeStart?: (gtag: Gtag) => void
 ): void {
   const layer = getDataLayer(dataLayerName);
-  // A loaded tag replaces `push` and has handled the entries already. Adding them again would repeat the events.
-  const waiting = layer.push === Array.prototype.push ? layer.splice(0) : [];
+  const waiting = layer.length;
 
   const gtag = createGtag(dataLayerName);
   for (const state of [defaults].flat()) gtag('consent', 'default', state);
   if (choice) gtag('consent', 'update', choice);
-  onBeforeStart?.(gtag);
-  layer.push(...waiting);
 
+  // Registered before the callback, so that a choice it restores with `updateConsent` reaches this layer.
   startedLayers.add(dataLayerName);
+  onBeforeStart?.(gtag);
+
+  // The entries move only now, so that an error in the callback does not lose them.
+  // A loaded tag replaces `push` and has handled them already. Adding them again would repeat the events.
+  if (layer.push === Array.prototype.push) layer.push(...layer.splice(0, waiting));
 }
 
 /**

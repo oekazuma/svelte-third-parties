@@ -70,7 +70,7 @@ The object goes to the data layer of the `GoogleTagManager` that was rendered la
 | `auth`           | `string`                             | Value of the `gtm_auth` parameter for environment snippets.                                                                 |
 | `preview`        | `string`                             | Value of the `gtm_preview` parameter for environment snippets.                                                              |
 | `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                             |
-| `onBeforeStart`  | `(gtag) => void`                     | Runs before the first command, for commands that have to come first, such as `gtag('set', 'url_passthrough', true)`.        |
+| `onBeforeStart`  | `(gtag) => void`                     | Runs after the consent commands and before all others, for commands such as `gtag('set', 'url_passthrough', true)`.         |
 | `trigger`        | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                              |
 | `nonce`          | `string`                             | CSP nonce for the script element.                                                                                           |
 
@@ -105,17 +105,17 @@ Google Analytics tracks client-side navigations by itself when [Enhanced Measure
 
 If you send `page_view` events [yourself](https://developers.google.com/analytics/devguides/collection/ga4/views?client_type=gtag#manual_pageviews), clear that option so that navigations are not counted twice, and pass `config={{ send_page_view: false }}` so that `GoogleAnalytics` does not send the page view of the initial load.
 
-| Prop             | Type                                 | Description                                                                                                                                                                                   |
-| ---------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gaId`           | `string`                             | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`.                                                                              |
-| `gaScriptUrl`    | `string`                             | URL of `gtag.js`, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtag/js`.                                                                       |
-| `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`.                                                                                                                                                 |
-| `debugMode`      | `boolean`                            | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                                                                                                |
-| `config`         | `Record<string, unknown>`            | [Fields of the `config` command](https://developers.google.com/analytics/devguides/collection/ga4/reference/config), such as `send_page_view` or `user_id`. Read once, when the script loads. |
-| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                                                                                               |
-| `onBeforeStart`  | `(gtag) => void`                     | Runs before the first command, for commands that have to come first, such as `gtag('set', 'url_passthrough', true)`.                                                                          |
-| `trigger`        | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                                                                                |
-| `nonce`          | `string`                             | CSP nonce for the script element.                                                                                                                                                             |
+| Prop             | Type                                 | Description                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gaId`           | `string`                             | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`.                                                                                             |
+| `gaScriptUrl`    | `string`                             | URL of `gtag.js`, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtag/js`.                                                                                      |
+| `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`.                                                                                                                                                                |
+| `debugMode`      | `boolean`                            | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                                                                                                               |
+| `config`         | `Record<string, unknown>`            | [Fields of the `config` command](https://developers.google.com/analytics/devguides/collection/ga4/reference/config), such as `send_page_view` or `user_id`. Read once, when the component is first rendered. |
+| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                                                                                                              |
+| `onBeforeStart`  | `(gtag) => void`                     | Runs after the consent commands and before all others, for commands such as `gtag('set', 'url_passthrough', true)`.                                                                                          |
+| `trigger`        | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                                                                                               |
+| `nonce`          | `string`                             | CSP nonce for the script element.                                                                                                                                                                            |
 
 If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function. If you change `dataLayerName` while the page is open, send the consent commands of that snippet again, because the new data layer starts empty.
 
@@ -127,12 +127,12 @@ If another snippet, such as a consent banner, already defines `window.gtag`, use
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
 ```
 
-| Value         | When the script loads                                                             |
-| ------------- | --------------------------------------------------------------------------------- |
-| `idle`        | The page has loaded and the browser is idle.                                      |
-| `interaction` | The visitor moves the pointer, taps, scrolls or presses a key for the first time. |
+| Value         | When the script loads                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `idle`        | The page has loaded and the browser is idle. Without `requestIdleCallback`, right after the page has loaded. |
+| `interaction` | The visitor moves the pointer, taps, scrolls or presses a key for the first time.                            |
 
-Events that you send before that wait in the data layer. Visitors who leave earlier are not counted, which with `interaction` includes everyone who only looks at the page.
+The commands are queued when the component is first rendered, with the props it has then. Events that you send after that wait for the script. Visitors who leave earlier are not counted, which with `interaction` includes everyone who only looks at the page.
 
 ## Consent mode
 
@@ -232,6 +232,7 @@ Pass `events` to react to the player. The names and values are those of the [IFr
 ```
 
 - `onReady` runs after the visitor starts the video. In Safari on iPhone and iPad it already runs before the tap.
+- One set of handlers can replace another while the video plays. Adding or removing `events` itself starts over with the poster, unless `js-api` is set.
 - To type `event.target`, install `@types/youtube` and annotate the parameter, for example `(event: YT.OnStateChangeEvent) => …`.
 - When a content blocker stops the script of the player API, the video still plays, but without events and `getYTPlayer()`.
 

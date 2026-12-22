@@ -51,3 +51,33 @@ test('`idle` waits until the page has loaded', async ({ page }) => {
   finishImage();
   await expect(script).toHaveAttribute('src', 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST&l=gtmLayer');
 });
+
+test('a start that fails in `onBeforeStart` keeps the queued events and can be repeated', async ({ page }) => {
+  await page.goto('/failingStart');
+  const readLayer = () =>
+    page.evaluate(() =>
+      (window as unknown as { dataLayer: { event?: string }[] }).dataLayer.map(
+        (entry) => entry.event ?? Array.from(entry as ArrayLike<unknown>)
+      )
+    );
+  const defaults = ['consent', 'default', { ad_storage: 'denied' }];
+  const script = page.locator('script[src*="gtm.js"]');
+
+  await page.getByRole('button', { name: 'Send event' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  expect(await readLayer()).toContain('early');
+  await expect(script).toHaveCount(0);
+
+  await retry.click();
+  await expect(script).toHaveCount(1);
+  // the choice that the callback restores reaches the tag before the events
+  expect(await readLayer()).toEqual([
+    defaults,
+    ['consent', 'update', { ad_storage: 'granted' }],
+    'early',
+    defaults,
+    'gtm.js'
+  ]);
+});

@@ -118,6 +118,8 @@ for (const device of ['a desktop', 'an iPhone']) {
 }
 
 test('still plays when a content blocker stops the player API', async ({ page }) => {
+  const errors: unknown[] = [];
+  page.on('pageerror', (error) => errors.push(error));
   await page.route('https://www.youtube.com/iframe_api', (route) => route.abort());
   await page.goto('/youtubeEvents');
   const embed = page.locator('lite-youtube');
@@ -126,6 +128,15 @@ test('still plays when a content blocker stops the player API', async ({ page })
     'src',
     /^https:\/\/www\.youtube-nocookie\.com\/embed\/ogfYd705cRs\?autoplay=1/
   );
+
+  const outcome = await embed.evaluate((element) =>
+    (element as unknown as { getYTPlayer(): Promise<unknown> }).getYTPlayer().then(
+      () => 'resolved',
+      () => 'rejected'
+    )
+  );
+  expect(outcome).toBe('rejected');
+  expect(errors).toEqual([]);
 });
 
 for (const via of ['a hard load', 'client-side navigation']) {
