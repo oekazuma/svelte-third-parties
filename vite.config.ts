@@ -142,6 +142,8 @@ export default defineConfig({
     ]
   },
   fmt: {
+    // Changesets writes this file, with trailing spaces when an entry has several paragraphs
+    ignorePatterns: ['**/CHANGELOG.md'],
     singleQuote: true,
     trailingComma: 'none',
     printWidth: 120,
