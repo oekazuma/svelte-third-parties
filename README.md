@@ -1,4 +1,7 @@
-# svelte-third-parties
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/logo-dark.svg" />
+  <img src=".github/logo.svg" alt="svelte-third-parties" width="512" />
+</picture>
 
 [![CI](https://github.com/oekazuma/svelte-third-parties/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oekazuma/svelte-third-parties/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/svelte-third-parties)](https://www.npmjs.com/package/svelte-third-parties)
