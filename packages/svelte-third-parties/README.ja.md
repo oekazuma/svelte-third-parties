@@ -2,7 +2,7 @@
 
 [English](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.md) | **日本語**
 
-Google アナリティクス、Google タグマネージャー、YouTube、Google マップを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
+Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Google マップを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
 
 ## AI エージェントでセットアップする
 
@@ -13,10 +13,10 @@ Google アナリティクス、Google タグマネージャー、YouTube、Googl
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、YouTube、Google マップのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Google マップのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
-手書きの Google のスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。
+手書きのスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。
 
 あとでイベントを追加するときなどのために、スキルをプロジェクトに残したい場合は `npx skills add oekazuma/svelte-third-parties` を実行してください。pnpm 12.11 以降では、代わりに [`pnpm approve`](https://pnpm.io/agent-skills) を使うと、パッケージに同梱のスキルがリンクされます。
 
@@ -119,9 +119,89 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 同意バナーなど、ほかのスニペットがすでに `window.gtag` を定義している場合は、そのスニペットと同じデータレイヤー名を使ってください。`GoogleAnalytics` は既存の関数を上書きしません。ページを開いたまま `dataLayerName` を変えると、新しいデータレイヤーは空の状態で始まります。そのスニペットの同意コマンドを、もう一度送ってください。
 
+## Meta ピクセル
+
+`MetaPixel` は、ハイドレーション中に [Meta ピクセル](https://developers.facebook.com/docs/meta-pixel)を読み込み、`PageView` を送ります。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { MetaPixel } from 'svelte-third-parties/meta';
+
+  let { children } = $props();
+</script>
+
+<MetaPixel pixelId="1234567890" />
+
+{@render children()}
+```
+
+イベントは `sendMetaEvent` で送ります。引数は `fbq()` と同じです。
+
+```svelte
+<script>
+  import { sendMetaEvent } from 'svelte-third-parties/meta';
+</script>
+
+<button onclick={() => sendMetaEvent('track', 'Purchase', { value: 10, currency: 'USD' })}>購入する</button>
+```
+
+クライアント側のページ遷移では、Meta ピクセルが自分で `PageView` を送ります。`afterNavigate` で送る必要はありません。
+
+複数のピクセルを使う場合は、ピクセルごとにコンポーネントを置きます。`track` はすべてのピクセルに、`trackSingle` は 1 つのピクセルにイベントを送ります。
+
+| Prop             | 型                        | 説明                                                                                                                                                                                            |
+| ---------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pixelId`        | `string`                  | 必須。ピクセル ID（データセット ID とも呼ばれます）。                                                                                                                                           |
+| `userData`       | `Record<string, string>`  | [詳細マッチング](https://developers.facebook.com/docs/meta-pixel/advanced/advanced-matching)に使う顧客の情報。例は `{ em: email }`。コンポーネントが最初に表示されるときに 1 回だけ読まれます。 |
+| `defaultConsent` | `'granted' \| 'denied'`   | 訪問者が選ぶまでの同意の状態。[ピクセルの同意](#ピクセルの同意)を参照してください。                                                                                                             |
+| `onBeforeStart`  | `(fbq) => void`           | `init` コマンドの前に実行されます。`fbq('dataProcessingOptions', ['LDU'], 0, 0)` などに使います。                                                                                               |
+| `trigger`        | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。                                                                         |
+| `nonce`          | `string`                  | script 要素に付ける CSP の nonce。                                                                                                                                                              |
+
+## TikTok ピクセル
+
+`TikTokPixel` は、ハイドレーション中に [TikTok ピクセル](https://ads.tiktok.com/help/article/tiktok-pixel)を読み込み、ページビューを送ります。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { TikTokPixel } from 'svelte-third-parties/tiktok';
+
+  let { children } = $props();
+</script>
+
+<TikTokPixel pixelId="ABC123" />
+
+{@render children()}
+```
+
+`ttq` のメソッドは `sendTikTokEvent` で呼びます。最初の引数がメソッドの名前です。`ttq.track('Purchase', …)` は次のように書きます。
+
+```svelte
+<script>
+  import { sendTikTokEvent } from 'svelte-third-parties/tiktok';
+</script>
+
+<button onclick={() => sendTikTokEvent('track', 'Purchase', { value: 10, currency: 'USD' })}>購入する</button>
+```
+
+クライアント側のページ遷移は、通常は TikTok ピクセルが自分で数えます。[TikTok Pixel Helper](https://ads.tiktok.com/help/article/tiktok-pixel-helper-2.0) で確かめてください。数えられていない場合は、`afterNavigate` で `sendTikTokEvent('page')` を呼びます。
+
+複数のピクセルを使う場合は、ピクセルごとにコンポーネントを置きます。イベントはすべてのピクセルに送られます。
+
+| Prop             | 型                        | 説明                                                                                                                                            |
+| ---------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pixelId`        | `string`                  | 必須。ピクセル ID。                                                                                                                             |
+| `scriptUrl`      | `string`                  | `events.js` の URL。ピクセルのベースコードの URL が既定値と違う場合に指定します。既定値は `https://analytics.tiktok.com/i18n/pixel/events.js`。 |
+| `defaultConsent` | `'granted' \| 'denied'`   | 訪問者が選ぶまでの同意の状態。[ピクセルの同意](#ピクセルの同意)を参照してください。                                                             |
+| `onBeforeStart`  | `(ttq) => void`           | ページビューを送る前に実行されます。`ttq.identify({ email })` などに使います。                                                                  |
+| `trigger`        | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。                         |
+| `nonce`          | `string`                  | script 要素に付ける CSP の nonce。                                                                                                              |
+
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics` と `GoogleTagManager` は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel` は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -172,6 +252,36 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 - 地域ごとに既定値を変えるには、`[{ analytics_storage: 'denied', region: ['NO', 'DE'] }, { analytics_storage: 'granted' }]` のような配列を渡します。
 - 同意バナーがあとから読み込まれる場合は、タグが待つ時間をミリ秒で `wait_for_update` に指定します。
 - 同意が拒否されていても、タグは読み込まれ、Cookie を使わない通信を行います。同意の前に何も読み込まないようにするには、コンポーネントを `{#if}` の中に置きます。
+
+## ピクセルの同意
+
+`MetaPixel` と `TikTokPixel` は、Google の同意モードを使いません。`defaultConsent="denied"` を指定すると、最初のページビューを含むすべてのイベントが、訪問者が同意するまで送られずに待ちます。訪問者が選んだら、`updateMetaConsent` または `updateTikTokConsent` に `granted` か `denied` を渡します。
+
+```svelte
+<script>
+  import { MetaPixel, updateMetaConsent } from 'svelte-third-parties/meta';
+
+  // ピクセルが動き出す前に実行されるので、最初のページビューから保存済みの選択に従う
+  $effect.pre(() => {
+    const saved = localStorage.getItem('ads');
+    if (saved) updateMetaConsent(saved);
+  });
+
+  function choose(state) {
+    localStorage.setItem('ads', state);
+    updateMetaConsent(state);
+  }
+</script>
+
+<MetaPixel pixelId="1234567890" defaultConsent="denied" />
+
+<button onclick={() => choose('granted')}>広告を許可する</button>
+<button onclick={() => choose('denied')}>広告を拒否する</button>
+```
+
+- 同意の状態は、ページにある同じサービスのピクセルすべてに適用されます。
+- 訪問者がいったん拒否してから同意した場合、その間のイベントを、Meta ピクセルは同意のあとに送り、TikTok ピクセルは破棄します。
+- 同意が拒否されていてもスクリプトは読み込まれ、Cookie が設定されることがあります。TikTok は `tiktok.com` の Cookie を設定します。同意の前に何も読み込まないようにするには、コンポーネントを `{#if}` の中に置きます。
 
 ## YouTube の埋め込み
 
@@ -275,20 +385,24 @@ player.seekTo(15);
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager` と `GoogleAnalytics` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
 
-インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、`GoogleTagManager` と `GoogleAnalytics` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
+インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 4 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
-| コンポーネント                        | ディレクティブ   | ソース                             |
-| ------------------------------------- | ---------------- | ---------------------------------- |
-| `GoogleTagManager`、`GoogleAnalytics` | `script-src`     | `https://www.googletagmanager.com` |
-| `YouTubeEmbed`                        | `script-src`     | `https://www.youtube.com`          |
-| `YouTubeEmbed`                        | `frame-src`      | `https://www.youtube-nocookie.com` |
-| `YouTubeEmbed`                        | `img-src`        | `https://i.ytimg.com data:`        |
-| `GoogleMapsEmbed`                     | `frame-src`      | `https://www.google.com`           |
-| `YouTubeEmbed`、`GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                  |
+| コンポーネント                        | ディレクティブ           | ソース                                                           |
+| ------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
+| `GoogleTagManager`、`GoogleAnalytics` | `script-src`             | `https://www.googletagmanager.com`                               |
+| `MetaPixel`                           | `script-src`             | `https://connect.facebook.net`                                   |
+| `MetaPixel`                           | `img-src`、`connect-src` | `https://www.facebook.com`                                       |
+| `TikTokPixel`                         | `script-src`             | `https://analytics.tiktok.com`                                   |
+| `TikTokPixel`                         | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
+| `YouTubeEmbed`                        | `script-src`             | `https://www.youtube.com`                                        |
+| `YouTubeEmbed`                        | `frame-src`              | `https://www.youtube-nocookie.com`                               |
+| `YouTubeEmbed`                        | `img-src`                | `https://i.ytimg.com data:`                                      |
+| `GoogleMapsEmbed`                     | `frame-src`              | `https://www.google.com`                                         |
+| `YouTubeEmbed`、`GoogleMapsEmbed`     | `style-src-attr`         | `'unsafe-inline'`                                                |
 
-`gtmScriptUrl` や `gaScriptUrl` を指定した場合は、その URL のホストを許可してください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 

@@ -1,5 +1,6 @@
 import { startDataLayer, type DefaultConsent } from './consent.js';
-import { createGtag, loadScript, type Gtag, type LoadTrigger } from './load-script.js';
+import { createGtag, type Gtag } from './data-layer.js';
+import { loadScript, type LoadTrigger } from '../load-script.js';
 
 export interface GoogleAnalyticsProps {
   /** Your measurement ID. Usually starts with `G-`. */

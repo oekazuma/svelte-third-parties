@@ -2,7 +2,7 @@
 
 **English** | [日本語](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.ja.md)
 
-Easy-to-add components that load Google Analytics, Tag Manager, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
+Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
 
 ## Set up with an AI agent
 
@@ -13,10 +13,10 @@ Set up svelte-third-parties in this project.
 
 1. Install `svelte-third-parties` with the project's package manager.
 2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
-3. Ask me which of Google Analytics, Google Tag Manager, YouTube and Google Maps I need, and for any ID or key you cannot find in the project.
+3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube and Google Maps I need, and for any ID or key you cannot find in the project.
 ```
 
-The agent also replaces Google snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
+The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
 
 To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
 
@@ -119,9 +119,89 @@ If you send `page_view` events [yourself](https://developers.google.com/analytic
 
 If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function. If you change `dataLayerName` while the page is open, send the consent commands of that snippet again, because the new data layer starts empty.
 
+## Meta Pixel
+
+`MetaPixel` loads the [Meta Pixel](https://developers.facebook.com/docs/meta-pixel) during hydration and sends a `PageView`:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { MetaPixel } from 'svelte-third-parties/meta';
+
+  let { children } = $props();
+</script>
+
+<MetaPixel pixelId="1234567890" />
+
+{@render children()}
+```
+
+Use `sendMetaEvent` to send an event. It takes the same arguments as `fbq()`:
+
+```svelte
+<script>
+  import { sendMetaEvent } from 'svelte-third-parties/meta';
+</script>
+
+<button onclick={() => sendMetaEvent('track', 'Purchase', { value: 10, currency: 'USD' })}>Buy</button>
+```
+
+The Meta Pixel sends a `PageView` for client-side navigations by itself, so do not send one in `afterNavigate`.
+
+To use more than one pixel, render a component for each. `track` sends an event to all of them, `trackSingle` to one.
+
+| Prop             | Type                      | Description                                                                                                                                                                                  |
+| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pixelId`        | `string`                  | Required. Your pixel ID, also called dataset ID.                                                                                                                                             |
+| `userData`       | `Record<string, string>`  | Customer data for [advanced matching](https://developers.facebook.com/docs/meta-pixel/advanced/advanced-matching), such as `{ em: email }`. Read once, when the component is first rendered. |
+| `defaultConsent` | `'granted' \| 'denied'`   | Consent to assume until the visitor chooses, see [Consent for the pixels](#consent-for-the-pixels).                                                                                          |
+| `onBeforeStart`  | `(fbq) => void`           | Runs before the `init` command, for commands such as `fbq('dataProcessingOptions', ['LDU'], 0, 0)`.                                                                                          |
+| `trigger`        | `'idle' \| 'interaction'` | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                                                                               |
+| `nonce`          | `string`                  | CSP nonce for the script element.                                                                                                                                                            |
+
+## TikTok Pixel
+
+`TikTokPixel` loads the [TikTok Pixel](https://ads.tiktok.com/help/article/tiktok-pixel) during hydration and sends a page view:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { TikTokPixel } from 'svelte-third-parties/tiktok';
+
+  let { children } = $props();
+</script>
+
+<TikTokPixel pixelId="ABC123" />
+
+{@render children()}
+```
+
+Use `sendTikTokEvent` to call a method of `ttq`. The name of the method comes first, so `ttq.track('Purchase', …)` becomes:
+
+```svelte
+<script>
+  import { sendTikTokEvent } from 'svelte-third-parties/tiktok';
+</script>
+
+<button onclick={() => sendTikTokEvent('track', 'Purchase', { value: 10, currency: 'USD' })}>Buy</button>
+```
+
+The TikTok Pixel usually counts client-side navigations by itself. Check it with the [TikTok Pixel Helper](https://ads.tiktok.com/help/article/tiktok-pixel-helper-2.0). If they are missing for your pixel, call `sendTikTokEvent('page')` in `afterNavigate`.
+
+To use more than one pixel, render a component for each. Events go to all of them.
+
+| Prop             | Type                      | Description                                                                                                                       |
+| ---------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pixelId`        | `string`                  | Required. Your pixel ID.                                                                                                          |
+| `scriptUrl`      | `string`                  | URL of `events.js`, if the base code of your pixel has another one. Default: `https://analytics.tiktok.com/i18n/pixel/events.js`. |
+| `defaultConsent` | `'granted' \| 'denied'`   | Consent to assume until the visitor chooses, see [Consent for the pixels](#consent-for-the-pixels).                               |
+| `onBeforeStart`  | `(ttq) => void`           | Runs before the page view is sent, for calls such as `ttq.identify({ email })`.                                                   |
+| `trigger`        | `'idle' \| 'interaction'` | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                    |
+| `nonce`          | `string`                  | CSP nonce for the script element.                                                                                                 |
+
 ## Load the scripts later
 
-`GoogleAnalytics` and `GoogleTagManager` load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel` and `TikTokPixel` load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -172,6 +252,36 @@ The commands are queued when the component is first rendered, with the props it 
 - To limit a default to some regions, pass an array, such as `[{ analytics_storage: 'denied', region: ['NO', 'DE'] }, { analytics_storage: 'granted' }]`.
 - Set `wait_for_update` to the milliseconds the tags should wait for a consent banner that loads later.
 - With denied consent the tags still load and send pings without cookies. To load nothing before the visitor agrees, render the component inside `{#if}`.
+
+## Consent for the pixels
+
+`MetaPixel` and `TikTokPixel` do not use the consent mode of Google. Set `defaultConsent="denied"` to keep the events, the first page view included, until the visitor agrees. Call `updateMetaConsent` or `updateTikTokConsent` with the choice, `granted` or `denied`:
+
+```svelte
+<script>
+  import { MetaPixel, updateMetaConsent } from 'svelte-third-parties/meta';
+
+  // Runs before the pixel starts, so the first page view already follows a saved choice
+  $effect.pre(() => {
+    const saved = localStorage.getItem('ads');
+    if (saved) updateMetaConsent(saved);
+  });
+
+  function choose(state) {
+    localStorage.setItem('ads', state);
+    updateMetaConsent(state);
+  }
+</script>
+
+<MetaPixel pixelId="1234567890" defaultConsent="denied" />
+
+<button onclick={() => choose('granted')}>Accept ads</button>
+<button onclick={() => choose('denied')}>Reject ads</button>
+```
+
+- The state applies to every pixel of the same service on the page.
+- When the visitor rejects first and agrees later, the Meta Pixel sends the events from the time in between, and the TikTok Pixel drops them.
+- With denied consent the scripts still load and can set cookies. TikTok sets one on `tiktok.com`. To load nothing before the visitor agrees, render the components inside `{#if}`.
 
 ## YouTube Embed
 
@@ -275,20 +385,24 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager` and `GoogleAnalytics` add their scripts from the client, so they do nothing on pages with `csr = false`.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel` and `TikTokPixel` add their scripts from the client, so they do nothing on pages with `csr = false`.
 
-They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, `GoogleTagManager` and `GoogleAnalytics` do not need theirs, because the scripts of your app, which the policy has to trust already, add them:
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these four components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
-| Component                             | Directive        | Source                             |
-| ------------------------------------- | ---------------- | ---------------------------------- |
-| `GoogleTagManager`, `GoogleAnalytics` | `script-src`     | `https://www.googletagmanager.com` |
-| `YouTubeEmbed`                        | `script-src`     | `https://www.youtube.com`          |
-| `YouTubeEmbed`                        | `frame-src`      | `https://www.youtube-nocookie.com` |
-| `YouTubeEmbed`                        | `img-src`        | `https://i.ytimg.com data:`        |
-| `GoogleMapsEmbed`                     | `frame-src`      | `https://www.google.com`           |
-| `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                  |
+| Component                             | Directive                | Source                                                           |
+| ------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics` | `script-src`             | `https://www.googletagmanager.com`                               |
+| `MetaPixel`                           | `script-src`             | `https://connect.facebook.net`                                   |
+| `MetaPixel`                           | `img-src`, `connect-src` | `https://www.facebook.com`                                       |
+| `TikTokPixel`                         | `script-src`             | `https://analytics.tiktok.com`                                   |
+| `TikTokPixel`                         | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us` |
+| `YouTubeEmbed`                        | `script-src`             | `https://www.youtube.com`                                        |
+| `YouTubeEmbed`                        | `frame-src`              | `https://www.youtube-nocookie.com`                               |
+| `YouTubeEmbed`                        | `img-src`                | `https://i.ytimg.com data:`                                      |
+| `GoogleMapsEmbed`                     | `frame-src`              | `https://www.google.com`                                         |
+| `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr`         | `'unsafe-inline'`                                                |
 
-If you set `gtmScriptUrl` or `gaScriptUrl`, allow the host of that URL. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 

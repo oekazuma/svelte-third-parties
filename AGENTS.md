@@ -34,13 +34,16 @@ cd tests/svelte-5 && vp exec playwright test --project=chromium        # one bro
 
 ## Library architecture
 
-The public surface is `svelte-third-parties/google` (`src/lib/google/index.ts`). It mirrors the props of `@next/third-parties/google`. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
+Each vendor has its own entry point: `svelte-third-parties/google`, `/meta` and `/tiktok` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`. `src/lib/load-script.ts` is shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
 
 ### Behaviors that are easy to break
 
 - `GoogleAnalytics` and `GoogleTagManager` initialize in `$effect.pre`, not `onMount`. Children run `onMount` before their parents, so events sent there would be queued before the `config` command.
 - gtag.js ignores plain arrays in the data layer, so `ga.ts` pushes `arguments` objects.
 - `loadScript` skips both the initialization and the script when the document already contains the same URL. Remounts and duplicate components rely on it. With `trigger` the commands are queued at once and only the script waits, so it also remembers the URLs it has initialized.
+- `fbevents.js` stops reading its queue at `consent revoke`, so the stub in `meta/pixel.ts` keeps one consent command, the latest, at the front.
+- `events.js` of TikTok replaces the methods of `window.ttq`, so the stub must not define them again for the next pixel. `holdConsent` keeps events and `revokeConsent` drops them, which is why `defaultConsent` uses the first.
+- All Meta pixels share one script URL, so `meta/pixel.ts` remembers the pixel IDs it has started instead of relying on `loadScript`.
 - Scripts are created with `document.createElement`. A nested `<script>` in a Svelte template is raw text (`{expressions}` are not interpolated) and would need a CSP nonce.
 - In Safari, `lite-youtube` elements cloned from a template before `customElements.define` get no registry and are never upgraded. `customElements.initialize` fixes it, and only the WebKit e2e run after a client-side navigation catches a regression.
 - `lite-youtube.ts` overrides methods of `lite-youtube-embed` so that videos always play from `youtube-nocookie.com`, and reads the player that it prepares on iPhone and iPad to attach `events`. The dependency is pinned to an exact version for that reason. When you update it, check that these methods and `preparedPlayer` still work the same way, and that one tap still plays the video in Safari on an iPhone.
