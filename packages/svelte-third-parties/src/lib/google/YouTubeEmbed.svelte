@@ -4,7 +4,7 @@
   import type { Action } from 'svelte/action';
   import type { HTMLAttributes } from 'svelte/elements';
   import { withSizes } from './css-size.js';
-  import { loadLiteYouTube } from './lite-youtube.js';
+  import { loadLiteYouTube, type YouTubePlayerEvents } from './lite-youtube.js';
 
   interface Props extends HTMLAttributes<HTMLElement> {
     /** YouTube video ID. */
@@ -20,10 +20,13 @@
     style?: string;
     /** Makes `getYTPlayer()` of the `<lite-youtube>` element return the player of the YouTube IFrame Player API. */
     'js-api'?: boolean;
+    /** Handlers for the events of the YouTube IFrame Player API, such as `onStateChange`. Turns `js-api` on. */
+    events?: YouTubePlayerEvents;
   }
 
-  let { videoid, playlabel, params, width, height, style, 'js-api': jsApi, ...rest }: Props = $props();
+  let { videoid, playlabel, params, width, height, style, 'js-api': jsApi, events, ...rest }: Props = $props();
 
+  const usesApi = $derived(jsApi || Boolean(events));
   const id = $derived(encodeURIComponent(videoid));
   const poster = $derived(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`);
   // The poster comes first, so that a `background-image` in `style` replaces it.
@@ -37,7 +40,7 @@
 
   // An action rather than `{@attach}`, which needs Svelte 5.29.
   const load: Action<HTMLElement & { upgradePosterImage?: () => void }> = (element) => {
-    loadLiteYouTube(element).then(() => {
+    loadLiteYouTube(element, () => events).then(() => {
       // lite-youtube looks for a sharper poster only when it has set the first one itself.
       if (element.style.backgroundImage.includes(poster)) element.upgradePosterImage?.();
     });
@@ -54,7 +57,7 @@
 </script>
 
 <!-- lite-youtube reads its attributes once, so changes need a new element -->
-{#key [videoid, playlabel, params, style, jsApi]}
+{#key [videoid, playlabel, params, style, usesApi]}
   {@const initialCss = untrack(() => css)}
   <lite-youtube
     use:load
@@ -63,7 +66,7 @@
     {videoid}
     {playlabel}
     {params}
-    js-api={jsApi || undefined}
+    js-api={usesApi || undefined}
     data-title={rest.title}
     style={initialCss}
   >

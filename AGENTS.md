@@ -8,7 +8,7 @@ This is a **pnpm workspace monorepo** driven through the Vite+ `vp` CLI (`vp ins
 
 Workspace members:
 
-- `packages/svelte-third-parties/` — the published library (the only public package). Source is in `src/lib/`, unit tests in `tests/`. Its `README.md` is the user documentation.
+- `packages/svelte-third-parties/` — the published library (the only public package). Source is in `src/lib/`, unit tests in `tests/`. Its `README.md` is the user documentation. `README.ja.md`, here and in the root, is the Japanese translation, so change both together.
 - `tests/svelte-5/` — a SvelteKit app dedicated to **Playwright e2e tests**. New component behavior must be verified here.
 - `example/` — a runnable SvelteKit demo. It has no tests of its own, but CI builds it as a smoke check.
 
@@ -40,17 +40,17 @@ The public surface is `svelte-third-parties/google` (`src/lib/google/index.ts`).
 
 - `GoogleAnalytics` and `GoogleTagManager` initialize in `$effect.pre`, not `onMount`. Children run `onMount` before their parents, so events sent there would be queued before the `config` command.
 - gtag.js ignores plain arrays in the data layer, so `ga.ts` pushes `arguments` objects.
-- `loadScript` skips both the initialization and the script when the document already contains the same URL. Remounts and duplicate components rely on it.
+- `loadScript` skips both the initialization and the script when the document already contains the same URL. Remounts and duplicate components rely on it. With `trigger` the commands are queued at once and only the script waits, so it also remembers the URLs it has initialized.
 - Scripts are created with `document.createElement`. A nested `<script>` in a Svelte template is raw text (`{expressions}` are not interpolated) and would need a CSP nonce.
 - In Safari, `lite-youtube` elements cloned from a template before `customElements.define` get no registry and are never upgraded. `customElements.initialize` fixes it, and only the WebKit e2e run after a client-side navigation catches a regression.
-- `lite-youtube.ts` overrides two methods of `lite-youtube-embed` so that videos always play from `youtube-nocookie.com`. The dependency is pinned to an exact version for that reason. When you update it, check that both methods still use the host the same way, and that one tap still plays the video in Safari on an iPhone.
+- `lite-youtube.ts` overrides methods of `lite-youtube-embed` so that videos always play from `youtube-nocookie.com`, and reads the player that it prepares on iPhone and iPad to attach `events`. The dependency is pinned to an exact version for that reason. When you update it, check that these methods and `preparedPlayer` still work the same way, and that one tap still plays the video in Safari on an iPhone.
 - `defaultConsent` has to be queued before every other command, and `updateConsent` replays the choice to components that load later.
 - `GoogleMapsEmbed` renders its iframe with `<svelte:element>`. For an `<iframe>` with spread attributes Svelte renders inline `onload` handlers, which a strict CSP blocks.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 
 ## Agent skill
 
-`packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md` ships in the package (`files`). The setup prompt in both READMEs points to it, and `npx skills add oekazuma/svelte-third-parties` finds it by searching the repository. Update it together with the README when a prop, a CSP source or a difference from `@next/third-parties` changes.
+`packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md` ships in the package (`files`). The setup prompt in the READMEs points to it, and `npx skills add oekazuma/svelte-third-parties` finds it by searching the repository. Update it together with the README when a prop, a CSP source or a difference from `@next/third-parties` changes.
 
 ## Releases
 

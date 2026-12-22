@@ -1,4 +1,4 @@
-import { createGtag, getDataLayer } from './load-script.js';
+import { createGtag, getDataLayer, type Gtag } from './load-script.js';
 
 type ConsentStatus = 'granted' | 'denied';
 
@@ -23,8 +23,12 @@ export interface DefaultConsent extends ConsentState {
 const startedLayers = new Set<string>();
 let choice: ConsentState | undefined;
 
-/** Queues the consent commands before everything that waits in a data layer, such as early events. */
-export function startConsent(dataLayerName: string, defaults: DefaultConsent | DefaultConsent[] = []): void {
+/** Queues the consent commands and those of `onBeforeStart` before everything that waits in a data layer. */
+export function startDataLayer(
+  dataLayerName: string,
+  defaults: DefaultConsent | DefaultConsent[] = [],
+  onBeforeStart?: (gtag: Gtag) => void
+): void {
   const layer = getDataLayer(dataLayerName);
   // A loaded tag replaces `push` and has handled the entries already. Adding them again would repeat the events.
   const waiting = layer.push === Array.prototype.push ? layer.splice(0) : [];
@@ -32,6 +36,7 @@ export function startConsent(dataLayerName: string, defaults: DefaultConsent | D
   const gtag = createGtag(dataLayerName);
   for (const state of [defaults].flat()) gtag('consent', 'default', state);
   if (choice) gtag('consent', 'update', choice);
+  onBeforeStart?.(gtag);
   layer.push(...waiting);
 
   startedLayers.add(dataLayerName);

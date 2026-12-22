@@ -1,9 +1,11 @@
-import { startConsent, type DefaultConsent } from './consent.js';
-import { createGtag, loadScript, type Gtag } from './load-script.js';
+import { startDataLayer, type DefaultConsent } from './consent.js';
+import { createGtag, loadScript, type Gtag, type LoadTrigger } from './load-script.js';
 
 export interface GoogleAnalyticsProps {
   /** Your measurement ID. Usually starts with `G-`. */
   gaId: string;
+  /** URL of `gtag.js`, such as the path of a Google tag gateway. Defaults to `https://www.googletagmanager.com/gtag/js`. */
+  gaScriptUrl?: string;
   /** Name of the data layer. Defaults to `dataLayer`. */
   dataLayerName?: string;
   /** Enables the Google Analytics debug mode. */
@@ -15,6 +17,10 @@ export interface GoogleAnalyticsProps {
   config?: Record<string, unknown>;
   /** Consent to assume until `updateConsent` is called. Pass an array to set defaults per region. */
   defaultConsent?: DefaultConsent | DefaultConsent[];
+  /** Runs before the first command, for example to call `gtag('set', 'url_passthrough', true)`. */
+  onBeforeStart?: (gtag: Gtag) => void;
+  /** Delays the script. The commands and events until then are queued. By default it loads during hydration. */
+  trigger?: LoadTrigger;
   /** CSP nonce for the script element. */
   nonce?: string;
 }
@@ -23,15 +29,19 @@ let gtag: Gtag | undefined;
 
 export function initGA({
   gaId,
+  gaScriptUrl = 'https://www.googletagmanager.com/gtag/js',
   dataLayerName = 'dataLayer',
   debugMode,
   config,
   defaultConsent,
+  onBeforeStart,
+  trigger,
   nonce
-}: GoogleAnalyticsProps): void {
-  const url = new URL('https://www.googletagmanager.com/gtag/js');
+}: GoogleAnalyticsProps): (() => void) | undefined {
+  const url = new URL(gaScriptUrl, document.baseURI);
   url.searchParams.set('id', gaId);
-  if (dataLayerName !== 'dataLayer') url.searchParams.set('l', dataLayerName);
+  if (dataLayerName === 'dataLayer') url.searchParams.delete('l');
+  else url.searchParams.set('l', dataLayerName);
 
   const send = createGtag(dataLayerName);
   // Third-party snippets, such as consent banners, expect the global that Google's own snippet defines.
@@ -40,8 +50,8 @@ export function initGA({
   if (!globals.gtag || globals.gtag === gtag) globals.gtag = send;
   gtag = send;
 
-  loadScript(url, nonce, () => {
-    startConsent(dataLayerName, defaultConsent);
+  return loadScript(url, { nonce, trigger }, () => {
+    startDataLayer(dataLayerName, defaultConsent, onBeforeStart);
     send('js', new Date());
     const fields = debugMode ? { ...config, debug_mode: true } : config;
     if (fields) send('config', gaId, fields);

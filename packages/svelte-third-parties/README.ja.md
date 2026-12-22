@@ -70,6 +70,8 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 | `auth`           | `string`                             | 環境用スニペットの `gtm_auth` パラメーターの値。                                                                                      |
 | `preview`        | `string`                             | 環境用スニペットの `gtm_preview` パラメーターの値。                                                                                   |
 | `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | 訪問者が選ぶまでの同意の状態。[同意モード](#同意モード)を見てください。                                                               |
+| `onBeforeStart`  | `(gtag) => void`                     | 最初のコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` のように、先に送る必要があるコマンドに使います。           |
+| `trigger`        | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                   |
 | `nonce`          | `string`                             | script 要素の CSP nonce。                                                                                                             |
 
 ## Google アナリティクス
@@ -106,13 +108,31 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 | Prop             | 型                                   | 説明                                                                                                                                                                                                 |
 | ---------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gaId`           | `string`                             | 必須。[測定 ID](https://support.google.com/analytics/answer/12270356)。通常は `G-` で始まります。                                                                                                    |
+| `gaScriptUrl`    | `string`                             | `gtag.js` の URL。サーバーサイドタグや Google tag gateway で使います。既定値は `https://www.googletagmanager.com/gtag/js` です。                                                                     |
 | `dataLayerName`  | `string`                             | データレイヤーの名前。既定値は `dataLayer` です。                                                                                                                                                    |
 | `debugMode`      | `boolean`                            | [デバッグモード](https://support.google.com/analytics/answer/7201382)を有効にします。                                                                                                                |
 | `config`         | `Record<string, unknown>`            | `send_page_view` や `user_id` など、[`config` コマンドのフィールド](https://developers.google.com/analytics/devguides/collection/ga4/reference/config)。スクリプトの読み込み時に一度だけ使われます。 |
 | `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | 訪問者が選ぶまでの同意の状態。[同意モード](#同意モード)を見てください。                                                                                                                              |
+| `onBeforeStart`  | `(gtag) => void`                     | 最初のコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` のように、先に送る必要があるコマンドに使います。                                                                          |
+| `trigger`        | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                                                  |
 | `nonce`          | `string`                             | script 要素の CSP nonce。                                                                                                                                                                            |
 
 同意バナーなど、ほかのスニペットがすでに `window.gtag` を定義している場合は、そのスニペットと同じデータレイヤー名を使ってください。`GoogleAnalytics` は既存の関数を上書きしません。ページを開いたまま `dataLayerName` を変えると、新しいデータレイヤーは空の状態で始まります。そのスニペットの同意コマンドを、もう一度送ってください。
+
+## スクリプトの読み込みを遅らせる
+
+`GoogleAnalytics` と `GoogleTagManager` は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+
+```svelte
+<GoogleAnalytics gaId="G-XYZ" trigger="idle" />
+```
+
+| 値            | スクリプトを読み込むとき                                                     |
+| ------------- | ---------------------------------------------------------------------------- |
+| `idle`        | ページの読み込みが終わり、ブラウザの手が空いたとき。                         |
+| `interaction` | 訪問者が初めてポインターを動かすか、タップ、スクロール、キー入力をしたとき。 |
+
+それより前に送ったイベントは、データレイヤーで待ちます。読み込みの前に離れた訪問者は計測されません。`interaction` では、ページを見ただけの訪問者もこれに含まれます。
 
 ## 同意モード
 
@@ -155,7 +175,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## YouTube の埋め込み
 
-`YouTubeEmbed` はサムネイルを表示し、クリックされるとプレーヤーを読み込みます。サムネイルと動画へのリンクはサーバーで描画されるので、JavaScript が動く前から表示されます。iPhone と iPad の Safari では、タップの前にプレーヤーが必要なため、コンポーネントと一緒に読み込みます。
+`YouTubeEmbed` はサムネイルを表示し、クリックされるとプレーヤーを読み込みます。サムネイルと動画へのリンクはサーバーで描画されるので、JavaScript が動く前から表示されます。YouTube により鮮明なサムネイルがあれば、あとから差し替わります。iPhone と iPad の Safari では、タップの前にプレーヤーが必要なため、コンポーネントと一緒に読み込みます。
 
 動画は、YouTube の[プライバシー強化モード](https://support.google.com/youtube/answer/171780)である `www.youtube-nocookie.com` から再生されます。Safari、モバイル、`js-api` を指定した場合は、プレーヤー API のスクリプトを `www.youtube.com` から読み込みます。内部で使っている [`lite-youtube-embed`](https://github.com/paulirish/lite-youtube-embed) はアプリに同梱され、このコンポーネントを使うページでだけ読み込まれます。
 
@@ -167,18 +187,21 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 <YouTubeEmbed videoid="ogfYd705cRs" height={400} params="controls=0" />
 ```
 
-| Prop        | 型                 | 説明                                                                                                                       |
-| ----------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `videoid`   | `string`           | 必須。YouTube の動画 ID。                                                                                                  |
-| `width`     | `number \| string` | 数値はピクセル、`100%` などの文字列はそのまま使われます。指定しない場合は、720px を上限に親要素の幅いっぱいに広がります。  |
-| `height`    | `number \| string` | 数値はピクセル、文字列はそのまま使われます。指定しない場合は、16:9 の比率になります。                                      |
-| `playlabel` | `string`           | 再生ボタンのラベル。画面には表示されず、読み上げに使われます。                                                             |
-| `title`     | `string`           | サムネイルの上に表示する文字。                                                                                             |
-| `params`    | `string`           | [プレーヤーのパラメーター](https://developers.google.com/youtube/player_parameters#Parameters)。クエリ文字列で指定します。 |
-| `style`     | `string`           | 動画の要素のスタイル。`background-image` を指定すると、サムネイルを差し替えられます。                                      |
-| `js-api`    | `boolean`          | 要素の `getYTPlayer()` でプレーヤーを取得できるようにします。使い方は下で説明します。                                      |
+| Prop        | 型                    | 説明                                                                                                                       |
+| ----------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `videoid`   | `string`              | 必須。YouTube の動画 ID。                                                                                                  |
+| `width`     | `number \| string`    | 数値はピクセル、`100%` などの文字列はそのまま使われます。指定しない場合は、720px を上限に親要素の幅いっぱいに広がります。  |
+| `height`    | `number \| string`    | 数値はピクセル、文字列はそのまま使われます。指定しない場合は、16:9 の比率になります。                                      |
+| `playlabel` | `string`              | 再生ボタンのラベル。画面には表示されず、読み上げに使われます。                                                             |
+| `title`     | `string`              | サムネイルの上に表示する文字。                                                                                             |
+| `params`    | `string`              | [プレーヤーのパラメーター](https://developers.google.com/youtube/player_parameters#Parameters)。クエリ文字列で指定します。 |
+| `style`     | `string`              | 動画の要素のスタイル。`background-image` を指定すると、サムネイルを差し替えられます。                                      |
+| `js-api`    | `boolean`             | 要素の `getYTPlayer()` でプレーヤーを取得できるようにします。使い方は下で説明します。                                      |
+| `events`    | `YouTubePlayerEvents` | プレーヤーのイベントのハンドラー。使い方は下で説明します。指定すると `js-api` も有効になります。                           |
 
 そのほかの HTML 属性は `<lite-youtube>` 要素に渡されます。
+
+ショート動画のような縦長の動画では、`style="aspect-ratio: 9 / 16"` を指定します。
 
 `js-api` を指定すると、[IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) で動画を操作できます。訪問者がまだ再生していない場合、`getYTPlayer()` は動画の再生を始めます。
 
@@ -186,6 +209,31 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 const player = await document.querySelector('lite-youtube').getYTPlayer();
 player.seekTo(15);
 ```
+
+プレーヤーの動きに応じて処理するには `events` を渡します。イベントの名前と値は [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference#Events) と同じで、`event.target` がプレーヤーです。
+
+```svelte
+<script>
+  import { YouTubeEmbed } from 'svelte-third-parties/google';
+
+  let finished = $state(false);
+</script>
+
+<YouTubeEmbed
+  videoid="ogfYd705cRs"
+  events={{
+    onStateChange: ({ data }) => {
+      if (data === 0) finished = true;
+    }
+  }}
+/>
+
+{#if finished}<a href="/next">次のレッスンへ</a>{/if}
+```
+
+- `onReady` は、訪問者が再生を始めたあとに実行されます。iPhone と iPad の Safari では、タップの前に実行されます。
+- `event.target` に型を付けるには、`@types/youtube` をインストールし、`(event: YT.OnStateChangeEvent) => …` のように引数の型を書きます。
+- コンテンツブロッカーがプレーヤー API のスクリプトを止めた場合も、動画は再生されます。ただし、イベントと `getYTPlayer()` は使えません。
 
 ## Google マップの埋め込み
 
@@ -239,7 +287,7 @@ player.seekTo(15);
 | `GoogleMapsEmbed`                     | `frame-src`      | `https://www.google.com`           |
 | `YouTubeEmbed`、`GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                  |
 
-Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl` や `gaScriptUrl` を指定した場合は、その URL のホストを許可してください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 

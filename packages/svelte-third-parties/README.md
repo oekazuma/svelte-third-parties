@@ -70,6 +70,8 @@ The object goes to the data layer of the `GoogleTagManager` that was rendered la
 | `auth`           | `string`                             | Value of the `gtm_auth` parameter for environment snippets.                                                                 |
 | `preview`        | `string`                             | Value of the `gtm_preview` parameter for environment snippets.                                                              |
 | `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                             |
+| `onBeforeStart`  | `(gtag) => void`                     | Runs before the first command, for commands that have to come first, such as `gtag('set', 'url_passthrough', true)`.        |
+| `trigger`        | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                              |
 | `nonce`          | `string`                             | CSP nonce for the script element.                                                                                           |
 
 ## Google Analytics
@@ -106,13 +108,31 @@ If you send `page_view` events [yourself](https://developers.google.com/analytic
 | Prop             | Type                                 | Description                                                                                                                                                                                   |
 | ---------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gaId`           | `string`                             | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`.                                                                              |
+| `gaScriptUrl`    | `string`                             | URL of `gtag.js`, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtag/js`.                                                                       |
 | `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`.                                                                                                                                                 |
 | `debugMode`      | `boolean`                            | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                                                                                                |
 | `config`         | `Record<string, unknown>`            | [Fields of the `config` command](https://developers.google.com/analytics/devguides/collection/ga4/reference/config), such as `send_page_view` or `user_id`. Read once, when the script loads. |
 | `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                                                                                               |
+| `onBeforeStart`  | `(gtag) => void`                     | Runs before the first command, for commands that have to come first, such as `gtag('set', 'url_passthrough', true)`.                                                                          |
+| `trigger`        | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                                                                                |
 | `nonce`          | `string`                             | CSP nonce for the script element.                                                                                                                                                             |
 
 If another snippet, such as a consent banner, already defines `window.gtag`, use the same data layer name as that snippet. `GoogleAnalytics` keeps the existing function. If you change `dataLayerName` while the page is open, send the consent commands of that snippet again, because the new data layer starts empty.
+
+## Load the scripts later
+
+`GoogleAnalytics` and `GoogleTagManager` load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+
+```svelte
+<GoogleAnalytics gaId="G-XYZ" trigger="idle" />
+```
+
+| Value         | When the script loads                                                             |
+| ------------- | --------------------------------------------------------------------------------- |
+| `idle`        | The page has loaded and the browser is idle.                                      |
+| `interaction` | The visitor moves the pointer, taps, scrolls or presses a key for the first time. |
+
+Events that you send before that wait in the data layer. Visitors who leave earlier are not counted, which with `interaction` includes everyone who only looks at the page.
 
 ## Consent mode
 
@@ -155,7 +175,7 @@ If another snippet, such as a consent banner, already defines `window.gtag`, use
 
 ## YouTube Embed
 
-`YouTubeEmbed` shows the poster image and loads the player when it is clicked. The server renders the poster and a link to the video, so both are there before any JavaScript runs. Safari on iPhone and iPad needs the player before the tap, so it is loaded together with the component there.
+`YouTubeEmbed` shows the poster image and loads the player when it is clicked. The server renders the poster and a link to the video, so both are there before any JavaScript runs. A sharper poster then replaces the first one, if YouTube has one. Safari on iPhone and iPad needs the player before the tap, so it is loaded together with the component there.
 
 The video plays from `www.youtube-nocookie.com`, the [privacy-enhanced mode](https://support.google.com/youtube/answer/171780) of YouTube. In Safari, on mobile and with `js-api`, the script of the player API comes from `www.youtube.com`. The component uses [`lite-youtube-embed`](https://github.com/paulirish/lite-youtube-embed), which is bundled with your app and imported only where the component is used.
 
@@ -167,18 +187,21 @@ The video plays from `www.youtube-nocookie.com`, the [privacy-enhanced mode](htt
 <YouTubeEmbed videoid="ogfYd705cRs" height={400} params="controls=0" />
 ```
 
-| Prop        | Type               | Description                                                                                                      |
-| ----------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `videoid`   | `string`           | Required. YouTube video ID.                                                                                      |
-| `width`     | `number \| string` | Numbers are pixels, strings such as `100%` are used as is. By default the video fills its container up to 720px. |
-| `height`    | `number \| string` | Numbers are pixels, strings are used as is. By default it follows the 16:9 aspect ratio.                         |
-| `playlabel` | `string`           | Visually hidden label of the play button.                                                                        |
-| `title`     | `string`           | Text shown over the poster.                                                                                      |
-| `params`    | `string`           | [Player parameters](https://developers.google.com/youtube/player_parameters#Parameters) as a query string.       |
-| `style`     | `string`           | Styles for the video container. Set `background-image` to use your own poster.                                   |
-| `js-api`    | `boolean`          | Makes `getYTPlayer()` of the element return the player, see below.                                               |
+| Prop        | Type                  | Description                                                                                                      |
+| ----------- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `videoid`   | `string`              | Required. YouTube video ID.                                                                                      |
+| `width`     | `number \| string`    | Numbers are pixels, strings such as `100%` are used as is. By default the video fills its container up to 720px. |
+| `height`    | `number \| string`    | Numbers are pixels, strings are used as is. By default it follows the 16:9 aspect ratio.                         |
+| `playlabel` | `string`              | Visually hidden label of the play button.                                                                        |
+| `title`     | `string`              | Text shown over the poster.                                                                                      |
+| `params`    | `string`              | [Player parameters](https://developers.google.com/youtube/player_parameters#Parameters) as a query string.       |
+| `style`     | `string`              | Styles for the video container. Set `background-image` to use your own poster.                                   |
+| `js-api`    | `boolean`             | Makes `getYTPlayer()` of the element return the player, see below.                                               |
+| `events`    | `YouTubePlayerEvents` | Handlers for the events of the player, see below. Turns `js-api` on.                                             |
 
 Other HTML attributes are passed to the `<lite-youtube>` element.
+
+For a vertical video, such as a Short, set `style="aspect-ratio: 9 / 16"`.
 
 With `js-api`, you can control the video through the [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference). `getYTPlayer()` starts the video if the visitor has not done so yet:
 
@@ -186,6 +209,31 @@ With `js-api`, you can control the video through the [IFrame Player API](https:/
 const player = await document.querySelector('lite-youtube').getYTPlayer();
 player.seekTo(15);
 ```
+
+Pass `events` to react to the player. The names and values are those of the [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference#Events), and `event.target` is the player:
+
+```svelte
+<script>
+  import { YouTubeEmbed } from 'svelte-third-parties/google';
+
+  let finished = $state(false);
+</script>
+
+<YouTubeEmbed
+  videoid="ogfYd705cRs"
+  events={{
+    onStateChange: ({ data }) => {
+      if (data === 0) finished = true;
+    }
+  }}
+/>
+
+{#if finished}<a href="/next">Next lesson</a>{/if}
+```
+
+- `onReady` runs after the visitor starts the video. In Safari on iPhone and iPad it already runs before the tap.
+- To type `event.target`, install `@types/youtube` and annotate the parameter, for example `(event: YT.OnStateChangeEvent) => …`.
+- When a content blocker stops the script of the player API, the video still plays, but without events and `getYTPlayer()`.
 
 ## Google Maps Embed
 
@@ -239,7 +287,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `GoogleMapsEmbed`                     | `frame-src`      | `https://www.google.com`           |
 | `YouTubeEmbed`, `GoogleMapsEmbed`     | `style-src-attr` | `'unsafe-inline'`                  |
 
-The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl` or `gaScriptUrl`, allow the host of that URL. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 
