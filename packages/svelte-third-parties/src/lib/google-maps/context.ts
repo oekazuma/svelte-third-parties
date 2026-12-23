@@ -4,6 +4,8 @@ import type { SvelteMap } from 'svelte/reactivity';
 interface Provider {
   load: () => Promise<google.maps.MapsLibrary>;
   fail: (error: unknown) => void;
+  /** Whether Google has rejected the key. From then on the methods of its objects do nothing and return nothing. */
+  readonly rejected: boolean;
   /** The maps by the `id` of their component, which a single map does not need. */
   maps: SvelteMap<string | undefined, google.maps.Map>;
 }

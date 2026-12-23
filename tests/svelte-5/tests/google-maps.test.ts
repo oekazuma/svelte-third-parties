@@ -10,11 +10,28 @@ interface FakeMap {
   moveCamera(camera: object): void;
   emit(type: string, event?: object): void;
 }
-type FakeWindow = Window & { maps: FakeMap[]; gm_authFailure: () => void };
+interface FakeShape {
+  name: string;
+  map: FakeMap | null;
+  options: Record<string, unknown>;
+  writes: number;
+  emit(type: string, event?: object): void;
+  /** As the visitor does it. */
+  drag(distance: number): void;
+  setRadius(radius: number): void;
+  getPath(): { setAt(index: number, point: object): void; getLength(): number };
+}
+type FakeWindow = Window & {
+  maps: FakeMap[];
+  shapes: FakeShape[];
+  gm_authFailure: () => void;
+  rejectKey: () => void;
+};
 
 /** Stands in for the Maps JavaScript API. As with the real one, `importLibrary` exists only when the callback runs. */
 const fakeApi = `(() => {
   window.maps = [];
+  window.shapes = [];
   const listeners = Symbol();
   const observable = (Base) => class extends Base {
     [listeners] = [];
@@ -29,6 +46,76 @@ const fakeApi = `(() => {
     const value = typeof lat === 'function' ? { lat: lat(), lng: lng() } : { lat, lng };
     return { lat: () => value.lat, lng: () => value.lng, toJSON: () => value };
   };
+  class Controls {
+    items = [];
+    constructor(pane, position) {
+      this.element = document.createElement('div');
+      this.element.dataset.position = position;
+      pane.append(this.element);
+    }
+    push(item) { this.items.push(item); this.element.append(item); }
+    getArray() { return this.items; }
+    removeAt(index) { this.items.splice(index, 1)[0].remove(); }
+  }
+  class MVCArray extends observable(Object) {
+    constructor(items) { super(); this.items = items; }
+    getArray() { return this.items; }
+    getLength() { return this.items.length; }
+    setAt(index, point) { this.items[index] = latLng(point); this.emit('set_at', index); }
+  }
+  const toPath = (points) => {
+    if (!Array.isArray(points)) throw new Error('not an Array');
+    return new MVCArray(points.map(latLng));
+  };
+  // The real ones ignore the pointer when they are not clickable, also for dragging
+  class Shape extends observable(Object) {
+    map = null;
+    options = {};
+    writes = 0;
+    constructor() { super(); this.name = this.constructor.name; window.shapes.push(this); }
+    setMap(map) { this.map = map; }
+    setOptions(options) { Object.assign(this.options, options); }
+    drag(distance) {
+      if (!this.options.draggable || !this.options.clickable) return;
+      this.emit('dragstart');
+      this.move(({ lat, lng }) => ({ lat: lat + distance, lng }));
+      this.emit('drag');
+      this.emit('dragend');
+    }
+  }
+  class Circle extends Shape {
+    constructor({ center, radius }) { super(); this.center = latLng(center); this.radius = radius; }
+    getCenter() { return this.center; }
+    getRadius() { return this.radius; }
+    // The real one emits it for the same value too
+    setCenter(center) { this.writes++; this.center = latLng(center); this.emit('center_changed'); }
+    setRadius(radius) { this.writes++; this.radius = radius; this.emit('radius_changed'); }
+    move(change) { this.center = latLng(change(this.center.toJSON())); this.emit('center_changed'); }
+  }
+  class Rectangle extends Shape {
+    constructor({ bounds }) { super(); this.bounds = bounds; }
+    getBounds() {
+      const { south, west, north, east } = this.bounds;
+      return { toJSON: () => ({ south, west, north, east }) };
+    }
+    setBounds(bounds) { this.writes++; this.bounds = bounds; this.emit('bounds_changed'); }
+    move(change) {
+      const { south, west, north, east } = this.bounds;
+      this.bounds = { south: change({ lat: south }).lat, west, north: change({ lat: north }).lat, east };
+      this.emit('bounds_changed');
+    }
+  }
+  class Polyline extends Shape {
+    constructor({ path }) { super(); this.path = toPath(path); }
+    getPath() { return this.path; }
+    setPath(path) { this.writes++; this.path = toPath(path); }
+    move(change) { this.path.items.forEach((point, index) => this.path.setAt(index, change(point.toJSON()))); }
+  }
+  class Polygon extends Polyline {
+    constructor({ paths }) { super({ path: Array.isArray(paths[0]) ? paths[0] : paths }); }
+    getPaths() { return new MVCArray([this.path]); }
+    setPaths(paths) { this.setPath(Array.isArray(paths[0]) ? paths[0] : paths); }
+  }
   class Map extends observable(Object) {
     optionCalls = [];
     constructor(div, options) {
@@ -38,6 +125,7 @@ const fakeApi = `(() => {
       this.pane.dataset.map = '';
       div.append(this.pane);
       this.options = options;
+      this.controls = Array.from({ length: 26 }, (_, position) => new Controls(this.pane, position));
       this.camera = { center: latLng(options.center), zoom: options.zoom, heading: options.heading, tilt: options.tilt };
       window.maps.push(this);
     }
@@ -100,12 +188,22 @@ const fakeApi = `(() => {
       Object.assign(this.dataset, { background, glyphText });
     }
   }
+  // The real methods return nothing any more after Google has rejected the key
+  window.rejectKey = () => {
+    for (const { prototype } of [Map, Controls, MVCArray, InfoWindow, Circle, Rectangle, Polygon, Polyline]) {
+      for (const target of [prototype, Object.getPrototypeOf(prototype)]) {
+        if (target === Object.prototype) continue;
+        for (const name of Object.getOwnPropertyNames(target)) if (name !== 'constructor') target[name] = () => {};
+      }
+    }
+    window.gm_authFailure();
+  };
   customElements.define('gmp-advanced-marker', AdvancedMarkerElement);
   customElements.define('gmp-pin', PinElement);
   setTimeout(() => {
     Object.assign(google.maps, {
       importLibrary: async (name) => (name === 'maps' ? { Map, InfoWindow } : { AdvancedMarkerElement, PinElement }),
-      InfoWindow,
+      InfoWindow, Circle, Polygon, Polyline, Rectangle,
       LatLng: class { constructor(position) { return latLng(position); } },
       Size: class { constructor(width, height) { Object.assign(this, { width, height }); } },
       event: { clearInstanceListeners: (target) => (target[listeners] = []) }
@@ -300,8 +398,10 @@ test('reports a script that fails and a key that Google does not accept', async 
   await click(page, 'Toggle map');
   await expect(page.locator('gmp-advanced-marker')).toHaveCount(2);
 
-  await page.evaluate(() => (window as unknown as FakeWindow).gm_authFailure());
+  await page.evaluate(() => (window as unknown as FakeWindow).rejectKey());
   await expect(log(page)).toHaveText(/, load, error svelte-third-parties: Google Maps did not accept the API key$/);
+  await expect(page.getByText('Loading')).toBeVisible();
+  await expect(page.locator('gmp-advanced-marker')).toHaveCount(0);
 });
 
 test('finds each map by its current name', async ({ page }) => {
@@ -344,6 +444,141 @@ test('reports a rejected key also after another handler that throws', async ({ p
     }
   });
   await expect(log(page)).toHaveText('svelte-third-parties: Google Maps did not accept the API key');
+});
+
+/** Runs in the page with the shapes that are on a map. */
+const onShapes = <Result>(page: Page, run: (shapes: Record<string, FakeShape>) => Result) =>
+  page.evaluate(
+    `(${run})(Object.fromEntries(window.shapes.filter(({ map }) => map).toReversed().map((shape) => [shape.name, shape])))`
+  ) as Promise<Result>;
+
+test('draws shapes that take part in clicks and dragging only when they need to', async ({ page }) => {
+  await page.goto('/googleMapsShapes');
+  await expect(page.getByTestId('polygon')).toHaveText('3');
+  const shapes = () =>
+    page.evaluate(() =>
+      (window as unknown as FakeWindow).shapes.map(({ name, options, map }) => [name, !!map, { ...options }])
+    );
+  expect(await shapes()).toEqual([
+    ['Circle', true, { clickable: true, draggable: true, editable: true }],
+    ['Polygon', true, { clickable: true, draggable: true, editable: true, strokeColor: 'red' }],
+    ['Polyline', true, { clickable: true, draggable: true, editable: true }],
+    ['Polyline', true, { clickable: false, draggable: false, editable: false, strokeWeight: 2 }],
+    ['Polyline', true, { clickable: false, draggable: false, editable: false }],
+    ['Rectangle', true, { clickable: true, draggable: true, editable: false }]
+  ]);
+  // Nothing has changed yet
+  await expect(log(page)).toHaveText('');
+  expect(await onShapes(page, ({ Polyline }) => JSON.stringify(Polyline.getPath()))).toContain('"lat":38.5');
+
+  await onShapes(page, ({ Polyline }) => Polyline.emit('mouseover', {}));
+  await expect(log(page)).toHaveText('over');
+  await click(page, 'Default color');
+  await expect.poll(async () => (await shapes())[1][2]).not.toHaveProperty('strokeColor', 'red');
+});
+
+test('reports what the visitor does with a shape, and lets the page write it back', async ({ page }) => {
+  await page.goto('/googleMapsShapes');
+  await expect(page.getByTestId('polygon')).toHaveText('3');
+
+  await onShapes(page, ({ Polygon }) => Polygon.drag(5));
+  // Once for all points, and before the end of dragging
+  await expect(log(page)).toHaveText('paths 5/5/15, dragend 5/5/15');
+  await click(page, 'Clear');
+  await onShapes(page, ({ Polygon }) => Polygon.getPath().setAt(0, { lat: 7, lng: 0 }));
+  await expect(log(page)).toHaveText('paths 7/5/15');
+  await click(page, 'Clear');
+
+  await onShapes(page, ({ Circle, Rectangle }) => {
+    Circle.drag(3);
+    Rectangle.drag(3);
+  });
+  await expect(log(page)).toHaveText('center 4, bounds 5');
+  expect(
+    await onShapes(page, ({ Circle, Polygon, Rectangle }) => [Circle.writes, Polygon.writes, Rectangle.writes])
+  ).toEqual([0, 0, 0]);
+});
+
+test('follows the geometry of the props, and still reports what the visitor does after that', async ({ page }) => {
+  await page.goto('/googleMapsShapes');
+  await expect(page.getByTestId('polygon')).toHaveText('3');
+  await click(page, 'Grow');
+  await expect(log(page)).toHaveText('radius 300');
+  await click(page, 'Clear');
+
+  await click(page, 'Add a point');
+  await expect.poll(() => onShapes(page, ({ Polygon }) => Polygon.writes)).toBe(1);
+  await onShapes(page, ({ Polygon }) => Polygon.getPath().setAt(3, { lat: 30, lng: 30 }));
+  await expect(log(page)).toHaveText('paths 0/0/10/30');
+  expect(await onShapes(page, ({ Polygon }) => Polygon.writes)).toBe(1);
+
+  await click(page, 'Empty line');
+  await expect.poll(() => onShapes(page, ({ Polyline }) => Polyline.getPath().getLength())).toBe(0);
+});
+
+test('removes shapes, and keeps them when the map is created again', async ({ page }) => {
+  await page.goto('/googleMapsShapes');
+  await expect(page.getByTestId('polygon')).toHaveText('3');
+  const onMap = (index: number) =>
+    page.evaluate((index) => {
+      const { maps, shapes } = window as unknown as FakeWindow;
+      return shapes.filter(({ map }) => map === maps[index]).length;
+    }, index);
+  await click(page, 'Dark');
+  await expect.poll(() => onMap(1)).toBe(6);
+  expect(await page.evaluate(() => (window as unknown as FakeWindow).shapes.length)).toBe(6);
+  await expect(page.locator('[data-map] .control')).toHaveCount(1);
+
+  await click(page, 'Toggle shapes');
+  await expect(page.getByTestId('polygon')).toHaveText('none');
+  expect(await page.evaluate(() => (window as unknown as FakeWindow).shapes.some(({ map }) => map))).toBe(false);
+  await expect(page.locator('.control')).toHaveCount(0);
+  await click(page, 'Toggle shapes');
+  await expect.poll(() => onMap(1)).toBe(6);
+});
+
+test('the page goes on working when Google rejects the key', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('/googleMapsShapes');
+  await expect(page.getByTestId('polygon')).toHaveText('3');
+  await page.evaluate(() => (window as unknown as FakeWindow).rejectKey());
+  await expect(page.getByTestId('polygon')).toHaveText('none');
+  await expect(page.locator('[data-map]')).toHaveCount(0);
+  for (const name of ['Add a point', 'Dark', 'Toggle shapes', 'Toggle shapes']) await click(page, name);
+  await click(page, 'Second map');
+  await expect(log(page)).toHaveText('error svelte-third-parties: Google Maps did not accept the API key');
+  await expect(page.locator('[data-map]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('does not try a rejected key again, also when the API then fails to load', async ({ page }) => {
+  let requests = 0;
+  let fail = () => {};
+  await page.route(API, async (route) => {
+    if (requests++) return route.fulfill({ contentType: 'text/javascript', body: fakeApi });
+    await new Promise<void>((resolve) => (fail = resolve));
+    await route.abort();
+  });
+  await page.goto('/googleMapsShapes', { waitUntil: 'commit' });
+  await expect.poll(() => requests).toBe(1);
+  await page.evaluate(() => (window as unknown as FakeWindow).gm_authFailure());
+  const failed = page.waitForEvent('requestfailed');
+  fail();
+  await failed;
+  await click(page, 'Second map');
+  await expect(log(page)).toHaveText('error svelte-third-parties: Google Maps did not accept the API key');
+  await expect(page.locator('[data-map]')).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
+test('puts a control of the page on the map', async ({ page }) => {
+  await page.goto('/googleMapsShapes');
+  await expect(page.locator('[data-position="1"] .control')).toHaveCount(1);
+  await click(page, 'Control 0');
+  await click(page, 'Move control');
+  await expect(page.locator('[data-position="11"] .control')).toHaveText('Control 1');
+  await expect(page.locator('.control')).toHaveCount(1);
 });
 
 test('uses the API that the page has loaded in another way', async ({ page }) => {

@@ -504,7 +504,7 @@ A page loads the API only once. The options of the `APIProvider` whose map loads
 | `mapId`                                                         | `string`                       | Map ID, which markers need.                                                                                    |
 | `colorScheme`                                                   | `string`                       | `LIGHT`, `DARK` or `FOLLOW_SYSTEM`. A change creates the map again, which Google charges for, as with `mapId`. |
 | `loading`                                                       | `'lazy' \| 'eager'`            | Default: `lazy`. Use `eager` when the map is above the fold.                                                   |
-| `placeholder`                                                   | `Snippet`                      | Shown until the map exists, also when it fails to load.                                                        |
+| `placeholder`                                                   | `Snippet`                      | Shown until the map exists, also when it fails to load and when Google does not accept the key.                |
 | `id`                                                            | `string`                       | The `id` of the element, and the name of the map in `useMap(id)`.                                              |
 | `class`, `style`                                                | `string`                       | For the element around the map. The class must be in global CSS.                                               |
 
@@ -553,22 +553,64 @@ Google does not support buttons, links and fields inside of a marker with an `on
 
 The other [options of the API](https://developers.google.com/maps/documentation/javascript/reference/info-window#InfoWindowOptions), such as `maxWidth` and `disableAutoPan`, are props too. Put the window next to the marker, not inside of it.
 
+### `Circle`, `Polygon`, `Polyline` and `Rectangle`
+
+```svelte
+<script>
+  import { Circle, Polygon } from 'svelte-third-parties/google-maps';
+
+  const station = { lat: 35.681, lng: 139.767 };
+  let area = $state.raw([
+    { lat: 35.689, lng: 139.76 },
+    { lat: 35.689, lng: 139.774 },
+    { lat: 35.684, lng: 139.767 }
+  ]);
+</script>
+
+<Circle center={station} radius={300} fillColor="#0f9d58" strokeWeight={1} />
+<Polygon paths={area} onPathsChanged={([path]) => (area = path)} />
+```
+
+| Component   | Geometry                                      | Handler for changes                                  | The shape itself |
+| ----------- | --------------------------------------------- | ---------------------------------------------------- | ---------------- |
+| `Circle`    | `center`, `radius` in meters                  | `onCenterChanged(center)`, `onRadiusChanged(radius)` | `bind:circle`    |
+| `Polygon`   | `paths`: one path, or several to leave a hole | `onPathsChanged(paths)`                              | `bind:polygon`   |
+| `Polyline`  | `path`                                        | `onPathChanged(path)`                                | `bind:polyline`  |
+| `Rectangle` | `bounds`: `{ north, south, east, west }`      | `onBoundsChanged(bounds)`                            | `bind:rectangle` |
+
+The shape follows each change of its geometry. With `default` in front, as in `defaultCenter` and `defaultPaths`, the value only sets the start. For a path in the [encoded form](https://developers.google.com/maps/documentation/utilities/polylinealgorithm) that the Routes API returns, use `encodedPath` or `encodedPaths`.
+
+A handler for changes lets the visitor drag the shape and edit its points or size. `onCenterChanged` alone is for dragging only, and `onRadiusChanged` alone shows handles for the size and the center. Set `draggable` or `editable` to `false` to rule one of them out. The handlers of `Circle` and `Rectangle` also run when a prop changes the shape, those for paths do not. A handler for paths runs when the visitor moves the shape or a point, and when your own code changes a point with a call such as `polygon.getPath().setAt()`.
+
+The other handlers are `onClick`, `onDblClick`, `onContextMenu`, `onMouseDown`, `onMouseMove`, `onMouseUp`, `onMouseOver` and `onMouseOut` for the pointer, and `onDragStart`, `onDrag` and `onDragEnd` for dragging. Clicks go through to the map unless the shape is draggable or has a handler for the pointer. Set `clickable` to change this.
+
+The other [options of the API](https://developers.google.com/maps/documentation/javascript/reference/polygon), such as `fillColor`, `strokeWeight` and `zIndex`, are props too.
+
+### `MapControl`
+
+`MapControl` puts your own elements between the controls of Google. `position` is one of the [`ControlPosition`](https://developers.google.com/maps/documentation/javascript/reference/control#ControlPosition) constants. `class` and `style` apply to the element around the content.
+
+```svelte
+<MapControl position={ControlPosition.TOP_RIGHT}>
+  <button onclick={() => (open = true)}>Show the station</button>
+</MapControl>
+```
+
 ### `useMap`
 
 `useMap()` gives a component inside of `Map` access to the [map itself](https://developers.google.com/maps/documentation/javascript/reference/map#Map), for everything that has no component here. `current` is `undefined` until the map exists. Outside of the map, but inside of `APIProvider`, `useMap(id)` finds a map by its `id`, and `useMap()` the map that has none.
 
 ```svelte
-<!-- Circle.svelte, for use inside of Map -->
+<!-- Traffic.svelte, for use inside of Map -->
 <script>
   import { useMap } from 'svelte-third-parties/google-maps';
 
-  let { center, radius } = $props();
   const map = useMap();
 
   $effect(() => {
     if (!map.current) return;
-    const circle = new google.maps.Circle({ map: map.current, center, radius });
-    return () => circle.setMap(null);
+    const traffic = new google.maps.TrafficLayer({ map: map.current });
+    return () => traffic.setMap(null);
   });
 </script>
 ```
@@ -577,15 +619,18 @@ The package brings the types of `google.maps`.
 
 ### Migrating from `@vis.gl/react-google-maps`
 
-| React                                      | Svelte                                                                           |
-| ------------------------------------------ | -------------------------------------------------------------------------------- |
-| `className`                                | `class`                                                                          |
-| `useAdvancedMarkerRef()`                   | `let marker = $state.raw()` and `bind:marker`                                    |
-| `const map = useMap()`                     | `const map = useMap()`, then `map.current`                                       |
-| `useMapsLibrary('places')`                 | `google.maps.importLibrary('places')` in an `$effect`, once `map.current` exists |
-| `style={{ height: 400 }}`                  | `style="height: 400px"`                                                          |
-| `controlled`, `reuseMaps`                  | Not available. `center` and `zoom` do not hold the map in place                  |
-| `Marker`, `MapControl`, shapes and 3D maps | Not available. Use `AdvancedMarker`, or the API through `useMap()`               |
+| React                                         | Svelte                                                                           |
+| --------------------------------------------- | -------------------------------------------------------------------------------- |
+| `className`                                   | `class`                                                                          |
+| `useAdvancedMarkerRef()`                      | `let marker = $state.raw()` and `bind:marker`                                    |
+| `const map = useMap()`                        | `const map = useMap()`, then `map.current`                                       |
+| `useMapsLibrary('places')`                    | `google.maps.importLibrary('places')` in an `$effect`, once `map.current` exists |
+| `style={{ height: 400 }}`                     | `style="height: 400px"`                                                          |
+| `controlled`, `reuseMaps`                     | Not available. `center` and `zoom` do not hold the map in place                  |
+| `polygon` and `polyline` with your own object | The same, when the object is there from the start                                |
+| `ref` of a shape                              | `bind:circle`, `bind:polygon`, `bind:polyline` or `bind:rectangle`               |
+| A path as an `MVCArray`                       | An array of points                                                               |
+| `Marker` and 3D maps                          | Not available. Use `AdvancedMarker`, or the API through `useMap()`               |
 
 ## Other scripts
 

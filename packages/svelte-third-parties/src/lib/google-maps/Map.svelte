@@ -30,7 +30,7 @@
     renderingType?: `${google.maps.RenderingType}`;
     /** `lazy`, the default, loads the map when it comes near the viewport. Use `eager` when the map is above the fold. */
     loading?: 'lazy' | 'eager';
-    /** Shown until the map exists. */
+    /** Shown until the map exists, also when it fails to load and when Google does not accept the key. */
     placeholder?: Snippet;
     /** Rendered when the map exists. */
     children?: Snippet;
@@ -112,7 +112,8 @@
   let lastCamera: google.maps.MapOptions | undefined;
 
   $effect(() => {
-    if (!library) return;
+    // Nothing in the map may use the API of a rejected key, so the map goes away
+    if (!library || provider.rejected) return;
     const fixed = { mapId, colorScheme, renderingType } as google.maps.MapOptions;
     const { Map } = library;
 
@@ -143,15 +144,16 @@
       map = created;
 
       return () => {
+        map = undefined;
+        container.remove();
+        if (provider.rejected) return;
         lastCamera = {
           center: created.getCenter(),
           zoom: created.getZoom(),
           heading: created.getHeading(),
           tilt: created.getTilt()
         };
-        map = undefined;
         removeListeners(created);
-        container.remove();
       };
     });
   });

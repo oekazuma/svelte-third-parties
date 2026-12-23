@@ -23,7 +23,12 @@ interface PageGlobals {
 /** A page can load the API only once, whatever the options are. */
 let current: { url: string; library: Promise<google.maps.MapsLibrary> } | undefined;
 
+/** Set when Google does not accept the key, which leaves the API useless until the page is loaded again. */
+let rejection: Error | undefined;
+
 export function loadMapsApi(options: ApiOptions, nonce?: string): Promise<google.maps.MapsLibrary> {
+  if (rejection) return Promise.reject(rejection);
+
   const url = new URL('https://maps.googleapis.com/maps/api/js');
   const params = {
     key: options.apiKey,
@@ -81,7 +86,7 @@ export function onKeyRejected(listener: (error: Error) => void): () => void {
     const page = window as unknown as PageGlobals;
     const previous = page.gm_authFailure;
     page.gm_authFailure = () => {
-      const error = new Error('svelte-third-parties: Google Maps did not accept the API key');
+      const error = (rejection = new Error('svelte-third-parties: Google Maps did not accept the API key'));
       // Each on its own, so that a handler that throws does not stop the others
       for (const listener of listeners) queueMicrotask(() => listener(error));
       previous?.();
@@ -92,6 +97,10 @@ export function onKeyRejected(listener: (error: Error) => void): () => void {
 }
 
 export const createInfoWindow = (options: google.maps.InfoWindowOptions) => new google.maps.InfoWindow(options);
+export const createCircle = (options: google.maps.CircleOptions) => new google.maps.Circle(options);
+export const createPolygon = (options: google.maps.PolygonOptions) => new google.maps.Polygon(options);
+export const createPolyline = (options: google.maps.PolylineOptions) => new google.maps.Polyline(options);
+export const createRectangle = (options: google.maps.RectangleOptions) => new google.maps.Rectangle(options);
 
 export const createSize = ([width, height]: [number, number]) => new google.maps.Size(width, height);
 
