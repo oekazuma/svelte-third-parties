@@ -7,6 +7,9 @@ interface FakeMap {
   bounds?: unknown;
   getCenter(): { toJSON(): { lat: number; lng: number } };
   getZoom(): number;
+  getHeading(): number;
+  /** Tells how the map is drawn, as the real one does some time after its creation. */
+  start(renderingType: 'VECTOR' | 'RASTER'): void;
   moveCamera(camera: object): void;
   emit(type: string, event?: object): void;
 }
@@ -128,18 +131,32 @@ const fakeApi = `(() => {
       this.controls = Array.from({ length: 26 }, (_, position) => new Controls(this.pane, position));
       this.camera = { center: latLng(options.center), zoom: options.zoom, heading: options.heading, tilt: options.tilt };
       window.maps.push(this);
+      // The real one drops the heading and rounds the zoom
+      if (options.renderingType === 'VECTOR') setTimeout(() => this.moveCamera({ heading: 0, zoom: options.zoom }));
     }
+    start(renderingType) {
+      this.renderingType = renderingType;
+      this.emit('renderingtype_changed');
+      // Not before the event, as with the real one
+      this.fractional = renderingType === 'VECTOR';
+    }
+    getRenderingType() { return this.renderingType ?? 'UNINITIALIZED'; }
     getCenter() { return this.camera.center; }
     getZoom() { return this.camera.zoom; }
     getHeading() { return this.camera.heading; }
     getTilt() { return this.camera.tilt; }
-    getBounds() { return { toJSON: () => ({ north: 1, south: 0, east: 1, west: 0 }) }; }
+    // The real one takes over any option as a property of the map
+    getBounds() { return this.options.bounds ?? { toJSON: () => ({ north: 1, south: 0, east: 1, west: 0 }) }; }
     getProjection() { return {}; }
     getMapCapabilities() { return { isAdvancedMarkersAvailable: true }; }
     getMapTypeId() { return this.options.mapTypeId ?? 'roadmap'; }
     fitBounds(bounds, padding) { this.bounds = { ...(bounds.toJSON?.() ?? bounds), padding }; }
-    setOptions(options) { if (Object.keys(options).length) this.optionCalls.push(options); }
+    setOptions(options) {
+      if (Object.keys(options).length) this.optionCalls.push(options);
+      Object.assign(this.options, options);
+    }
     moveCamera({ center, ...camera }) {
+      if (camera.zoom && this.options.renderingType === 'VECTOR' && !this.fractional) camera.zoom = Math.round(camera.zoom);
       Object.assign(this.camera, camera, center && { center: latLng(center) });
       setTimeout(() => { this.emit('bounds_changed'); this.emit('idle'); });
     }
@@ -400,6 +417,58 @@ test('keeps the camera, the markers and the handlers when the map is created aga
     })
   );
   await expect(log(page)).toHaveText('load, click 9');
+});
+
+const view = (page: Page, index = 0) =>
+  page.evaluate((index) => {
+    const map = (window as unknown as FakeWindow).maps[index];
+    return map && [map.getZoom(), map.getHeading()];
+  }, index);
+const start = (page: Page, renderingType: 'VECTOR' | 'RASTER', index = 0) =>
+  page.evaluate(({ renderingType, index }) => (window as unknown as FakeWindow).maps[index].start(renderingType), {
+    renderingType,
+    index
+  });
+
+test('keeps the map when the page spreads the camera and writes it back', async ({ page }) => {
+  await page.goto('/googleMapsVector');
+  await expect(log(page)).toHaveText('16 0 45');
+  await page.evaluate(() => (window as unknown as FakeWindow).maps[0].moveCamera({ zoom: 9 }));
+  await expect(log(page)).toHaveText('9 0 45');
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => (window as unknown as FakeWindow).maps.map((map) => map.optionCalls))).toEqual([[]]);
+});
+
+test('gives a vector map the heading and the zoom that Google drops', async ({ page }) => {
+  await page.goto('/googleMapsVector');
+  await expect(log(page)).toHaveText('16 0 45');
+  await start(page, 'VECTOR');
+  await expect.poll(() => view(page)).toEqual([15.7, 90]);
+  await expect(log(page)).toHaveText('15.7 90 45');
+
+  await page.evaluate(() => (window as unknown as FakeWindow).maps[0].moveCamera({ zoom: 14.3, heading: 30 }));
+  await expect(log(page)).toHaveText('14.3 30 45');
+  await click(page, 'Dark');
+  await expect.poll(() => view(page, 1)).toEqual([14, 0]);
+  await start(page, 'VECTOR', 1);
+  await expect.poll(() => view(page, 1)).toEqual([14.3, 30]);
+});
+
+test('leaves the camera of a new vector map where the visitor has moved it', async ({ page }) => {
+  await page.goto('/googleMapsVector');
+  await expect(log(page)).toHaveText('16 0 45');
+  await page.evaluate(() => (window as unknown as FakeWindow).maps[0].moveCamera({ zoom: 12, heading: 10 }));
+  await start(page, 'VECTOR');
+  await page.waitForTimeout(100);
+  expect(await view(page)).toEqual([12, 10]);
+});
+
+test('does not turn a map that Google draws as an image', async ({ page }) => {
+  await page.goto('/googleMapsVector');
+  await expect(log(page)).toHaveText('16 0 45');
+  await start(page, 'RASTER');
+  await page.waitForTimeout(100);
+  expect(await view(page)).toEqual([16, 0]);
 });
 
 test('loads the API only for a map near the viewport', async ({ page }) => {

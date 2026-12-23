@@ -92,9 +92,15 @@
     };
   });
 
+  // Without `bounds`, which a page passes when it spreads the detail of `onCameraChanged`: Google would take it over as
+  // the bounds of the map
   const options = $derived(
-    Object.fromEntries(Object.entries(rest).filter(([name]) => !(name in eventTypes)))
+    Object.fromEntries(Object.entries(rest).filter(([name]) => name !== 'bounds' && !(name in eventTypes)))
   ) as google.maps.MapOptions;
+
+  // As text, because every prop counts as changed when a page spreads an object and replaces it, as with the camera.
+  // Google charges for each new map.
+  const fixed = $derived(JSON.stringify({ mapId, colorScheme, renderingType }));
 
   /** Where the previous map was, when a map takes its place. */
   let lastCamera: google.maps.MapOptions | undefined;
@@ -102,7 +108,7 @@
   $effect(() => {
     // Nothing in the map may use the API of a rejected key, so the map goes away
     if (!library || provider.rejected) return;
-    const fixed = { mapId, colorScheme, renderingType } as google.maps.MapOptions;
+    const fixedOptions = JSON.parse(fixed) as google.maps.MapOptions;
     const { Map } = library;
 
     return untrack(() => {
@@ -121,13 +127,25 @@
       const created = new Map(
         container,
         Object.fromEntries(
-          Object.entries({ ...options, ...camera, ...fixed }).filter(([, value]) => value !== undefined)
+          Object.entries({ ...options, ...camera, ...fixedOptions }).filter(([, value]) => value !== undefined)
         )
       );
       if (defaultBounds && !lastCamera && !center) {
         const { padding, ...bounds } = defaultBounds;
         created.fitBounds(bounds, padding);
       }
+
+      // Google drops the heading and rounds the zoom of a new vector map, and accepts both only right after this event.
+      // A value that is no longer the one Google has put there comes from the visitor or the page, and stays.
+      const drawn = created.addListener('renderingtype_changed', () => {
+        drawn.remove();
+        setTimeout(() => {
+          if (map !== created || created.getRenderingType() !== 'VECTOR') return;
+          const { heading, zoom } = camera;
+          if (heading && !created.getHeading()) created.moveCamera({ heading });
+          if (zoom && created.getZoom() === Math.round(zoom)) created.moveCamera({ zoom });
+        });
+      });
 
       map = created;
 

@@ -174,7 +174,7 @@ For a service without a component of its own, use `Script`. Never use it for the
 
 ## 7. Content Security Policy
 
-Only when the project sets one (`csp` in `svelte.config.js` or in the `sveltekit()` options of `vite.config`, a `Content-Security-Policy` header in `hooks.server`, the hosting config or a `<meta>` tag): add the sources from the table in the "Rendering and Content Security Policy" section of the README, for the components you used. With `'strict-dynamic'` in `script-src`, the scripts of Google Analytics, Google Tag Manager, the pixels, `Script`, `Map` and `ReCAPTCHA` need neither a `script-src` source nor a nonce. Do not add a policy to a project that has none.
+Only when the project sets one (`csp` in `svelte.config.js` or in the `sveltekit()` options of `vite.config`, a `Content-Security-Policy` header in `hooks.server`, the hosting config or a `<meta>` tag): add the sources from the table in the "Rendering and Content Security Policy" section of the README, for the components you used. With `'strict-dynamic'` in `script-src`, the scripts of Google Analytics, Google Tag Manager, the pixels, `Script`, `Map` and `ReCAPTCHA` need neither a `script-src` source nor a nonce. A vector map still needs `'wasm-unsafe-eval'`. Do not add a policy to a project that has none.
 
 ## 8. Port from Next.js
 
