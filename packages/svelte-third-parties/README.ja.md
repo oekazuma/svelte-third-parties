@@ -504,7 +504,7 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 | `mapId`                                                         | `string`                       | マップ ID。マーカーに必要です。                                                                                   |
 | `colorScheme`                                                   | `string`                       | `LIGHT`、`DARK`、`FOLLOW_SYSTEM` のどれか。`mapId` と同じく、変えると地図が作り直され、その分の料金もかかります。 |
 | `loading`                                                       | `'lazy' \| 'eager'`            | 既定値は `lazy` です。最初から画面に見える地図では `eager` を使います。                                           |
-| `placeholder`                                                   | `Snippet`                      | 地図ができるまでの表示。読み込みに失敗した場合も表示されます。                                                    |
+| `placeholder`                                                   | `Snippet`                      | 地図ができるまでの表示。読み込みに失敗した場合と、Google がキーを受け付けなかった場合も表示されます。             |
 | `id`                                                            | `string`                       | 要素の `id`。`useMap(id)` で地図を探す名前にもなります。                                                          |
 | `class`、`style`                                                | `string`                       | 地図の外側の要素に使われます。クラスはグローバル CSS に書いてください。                                           |
 
@@ -553,22 +553,64 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 
 `maxWidth` や `disableAutoPan` など、そのほかの [API のオプション](https://developers.google.com/maps/documentation/javascript/reference/info-window#InfoWindowOptions)も prop として指定できます。ウィンドウは、マーカーの中ではなく隣に置いてください。
 
+### `Circle`、`Polygon`、`Polyline`、`Rectangle`
+
+```svelte
+<script>
+  import { Circle, Polygon } from 'svelte-third-parties/google-maps';
+
+  const station = { lat: 35.681, lng: 139.767 };
+  let area = $state.raw([
+    { lat: 35.689, lng: 139.76 },
+    { lat: 35.689, lng: 139.774 },
+    { lat: 35.684, lng: 139.767 }
+  ]);
+</script>
+
+<Circle center={station} radius={300} fillColor="#0f9d58" strokeWeight={1} />
+<Polygon paths={area} onPathsChanged={([path]) => (area = path)} />
+```
+
+| コンポーネント | 形と位置                                          | 変更のハンドラー                                     | 図形そのもの     |
+| -------------- | ------------------------------------------------- | ---------------------------------------------------- | ---------------- |
+| `Circle`       | `center` と、メートル単位の `radius`              | `onCenterChanged(center)`、`onRadiusChanged(radius)` | `bind:circle`    |
+| `Polygon`      | `paths`。複数のパスを渡すと、穴を空けられます     | `onPathsChanged(paths)`                              | `bind:polygon`   |
+| `Polyline`     | `path`                                            | `onPathChanged(path)`                                | `bind:polyline`  |
+| `Rectangle`    | `bounds`。`{ north, south, east, west }` の形です | `onBoundsChanged(bounds)`                            | `bind:rectangle` |
+
+形と位置の値を変えると、図形もそのたびに変わります。`defaultCenter` や `defaultPaths` のように `default` を付けた prop は、最初の値だけを決めます。Routes API が返す[エンコードされたパス](https://developers.google.com/maps/documentation/utilities/polylinealgorithm)には、`encodedPath` か `encodedPaths` を使います。
+
+変更のハンドラーを指定すると、訪問者が図形をドラッグしたり、頂点や大きさを変えたりできるようになります。`Circle` に `onCenterChanged` だけを指定した場合は、ドラッグだけができます。`onRadiusChanged` だけの場合は、大きさと中心を変えるハンドルが表示されます。ドラッグと編集の片方だけを許すには、`draggable` か `editable` を `false` にします。`Circle` と `Rectangle` のハンドラーは、prop の値で図形が動いたときにも呼ばれます。パスのハンドラーが呼ばれるのは、訪問者が動かしたときだけです。
+
+そのほかのハンドラーは `onClick`、`onDblClick`、`onContextMenu`、`onMouseDown`、`onMouseMove`、`onMouseUp`、`onMouseOver`、`onMouseOut`、`onDragStart`、`onDrag`、`onDragEnd` です。ハンドラーのない図形をクリックすると、下の地図がクリックされます。`clickable` で変更できます。
+
+`fillColor`、`strokeWeight`、`zIndex` など、そのほかの [API のオプション](https://developers.google.com/maps/documentation/javascript/reference/polygon)も prop として指定できます。
+
+### `MapControl`
+
+`MapControl` は、Google の操作ボタンの並びに独自の要素を置きます。`position` には [`ControlPosition`](https://developers.google.com/maps/documentation/javascript/reference/control#ControlPosition) の定数を指定します。`class` と `style` は、内容の外側の要素に使われます。
+
+```svelte
+<MapControl position={ControlPosition.TOP_RIGHT}>
+  <button onclick={() => (open = true)}>駅の説明を見る</button>
+</MapControl>
+```
+
 ### `useMap`
 
 `useMap()` を `Map` の中のコンポーネントで呼ぶと、[地図そのもの](https://developers.google.com/maps/documentation/javascript/reference/map#Map)を使えます。専用のコンポーネントがない機能は、ここから呼び出してください。地図ができるまで `current` は `undefined` です。`Map` の外でも `APIProvider` の中なら、`useMap(id)` で `id` の一致する地図を、`useMap()` で `id` のない地図を使えます。
 
 ```svelte
-<!-- Circle.svelte（Map の中で使う） -->
+<!-- Traffic.svelte（Map の中で使う） -->
 <script>
   import { useMap } from 'svelte-third-parties/google-maps';
 
-  let { center, radius } = $props();
   const map = useMap();
 
   $effect(() => {
     if (!map.current) return;
-    const circle = new google.maps.Circle({ map: map.current, center, radius });
-    return () => circle.setMap(null);
+    const traffic = new google.maps.TrafficLayer({ map: map.current });
+    return () => traffic.setMap(null);
   });
 </script>
 ```
@@ -577,15 +619,18 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 
 ### `@vis.gl/react-google-maps` からの移行
 
-| React                                 | Svelte                                                                               |
-| ------------------------------------- | ------------------------------------------------------------------------------------ |
-| `className`                           | `class`                                                                              |
-| `useAdvancedMarkerRef()`              | `let marker = $state.raw()` と `bind:marker`                                         |
-| `const map = useMap()`                | `const map = useMap()` のあとに `map.current`                                        |
-| `useMapsLibrary('places')`            | `map.current` ができたあとに、`$effect` の中で `google.maps.importLibrary('places')` |
-| `style={{ height: 400 }}`             | `style="height: 400px"`                                                              |
-| `controlled`、`reuseMaps`             | ありません。`center` と `zoom` は、地図をその位置に固定しません                      |
-| `Marker`、`MapControl`、図形、3D 地図 | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください                |
+| React                                        | Svelte                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `className`                                  | `class`                                                                              |
+| `useAdvancedMarkerRef()`                     | `let marker = $state.raw()` と `bind:marker`                                         |
+| `const map = useMap()`                       | `const map = useMap()` のあとに `map.current`                                        |
+| `useMapsLibrary('places')`                   | `map.current` ができたあとに、`$effect` の中で `google.maps.importLibrary('places')` |
+| `style={{ height: 400 }}`                    | `style="height: 400px"`                                                              |
+| `controlled`、`reuseMaps`                    | ありません。`center` と `zoom` は、地図をその位置に固定しません                      |
+| 自分で作った図形を渡す `polygon`、`polyline` | 同じ。最初から渡した場合だけ使われます                                               |
+| 図形の `ref`                                 | `bind:circle`、`bind:polygon`、`bind:polyline`、`bind:rectangle`                     |
+| `MVCArray` で渡すパス                        | 座標の配列                                                                           |
+| `Marker`、3D 地図                            | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください                |
 
 ## そのほかのスクリプト
 

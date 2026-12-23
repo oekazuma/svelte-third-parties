@@ -54,8 +54,11 @@ Each vendor has its own entry point: `svelte-third-parties/google`, `/google-map
 - `defaultConsent` has to be queued before every other command, and `updateConsent` replays the choice to components that load later.
 - `GoogleMapsEmbed` renders its iframe with `<svelte:element>`. For an `<iframe>` with spread attributes Svelte renders inline `onload` handlers, which a strict CSP blocks.
 - `google.maps.importLibrary` does not exist yet at the `load` event of the Maps script. It exists when Google calls the `callback` of the URL. The stand-in for the API in `tests/google-maps.test.ts` does the same.
-- Google moves the content of `AdvancedMarker` and `InfoWindow` onto the map. The hidden element around it stays in place, because Svelte can only remove a component whose outer element is where it put it.
+- Google moves the content of `AdvancedMarker`, `InfoWindow` and `MapControl` onto the map. The hidden element around it stays in place, because Svelte can only remove a component whose outer element is where it put it.
 - `Map.svelte` compares each camera value with the map before it moves it, and has one effect for each of them. Otherwise a page that writes the camera back in `onCameraChanged` fights with the visitor.
+- A shape that is not `clickable` cannot be dragged and gets no mouse events in the real API, so `shape.svelte.ts` turns it on for every handler. `@vis.gl/react-google-maps` does so only for `onClick`.
+- `setPath` and `setPaths` put new lists of points in place, which need new listeners. While the visitor drags a shape, Google moves its points one by one, and `watchPoints` makes one report of them, before `onDragEnd`.
+- When Google rejects the key, it replaces the methods of its objects with ones that return nothing, and `getPath` even throws. `Map` therefore removes the map and everything in it. What runs in a cleanup has to cope with such objects.
 - The stand-in does not prove that a change to the map works with the real API. Without a key the API still draws a map, with a watermark and a dialog, which is enough to try markers, windows and dragging.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 

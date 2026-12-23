@@ -5,14 +5,14 @@ description: Set up svelte-third-parties, the Svelte components for Google Analy
 
 # svelte-third-parties
 
-| Import from                        | Exports                                                                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `svelte-third-parties/google`      | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent` |
-| `svelte-third-parties/google-maps` | `APIProvider`, `Map`, `AdvancedMarker`, `Pin`, `InfoWindow`, `useMap`                                                    |
-| `svelte-third-parties/meta`        | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                        |
-| `svelte-third-parties/script`      | `Script`, as the default export                                                                                          |
-| `svelte-third-parties/tiktok`      | `TikTokPixel`, `sendTikTokEvent`, `updateTikTokConsent`                                                                  |
-| `svelte-third-parties/vimeo`       | `VimeoEmbed`                                                                                                             |
+| Import from                        | Exports                                                                                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `svelte-third-parties/google`      | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent`                             |
+| `svelte-third-parties/google-maps` | `APIProvider`, `Map`, `AdvancedMarker`, `Pin`, `InfoWindow`, `Circle`, `Polygon`, `Polyline`, `Rectangle`, `MapControl`, `ControlPosition`, `useMap` |
+| `svelte-third-parties/meta`        | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                                                    |
+| `svelte-third-parties/script`      | `Script`, as the default export                                                                                                                      |
+| `svelte-third-parties/tiktok`      | `TikTokPixel`, `sendTikTokEvent`, `updateTikTokConsent`                                                                                              |
+| `svelte-third-parties/vimeo`       | `VimeoEmbed`                                                                                                                                         |
 
 The README of the package (`node_modules/svelte-third-parties/README.md`) lists every prop. Read the section of each component you use.
 
@@ -135,7 +135,9 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 - The map needs a height. It loads when it comes near the viewport: set `loading="eager"` when it is above the fold.
 - `InfoWindow` goes next to the marker, not inside of it. Change the state of the page in `onClose`, or the window cannot open again.
 - Put buttons, links and fields in an `InfoWindow`. In a marker with an `onClick` they do not work with the keyboard.
-- `google.maps.Marker` becomes `AdvancedMarker`. Shapes, marker clusters and other parts of the API have no component: use them in `$effect` with `useMap().current`, and undo them in its cleanup.
+- `Circle`, `Polygon`, `Polyline` and `Rectangle` take the options of Google as props. Pass a handler such as `onPathsChanged` only when the visitor should edit the shape, because it turns on dragging and editing.
+- An element that the project pushes to `map.controls` becomes the content of `<MapControl position={ControlPosition.TOP_RIGHT}>`.
+- `google.maps.Marker` becomes `AdvancedMarker`. Marker clusters, layers and other parts of the API have no component: use them in `$effect` with `useMap().current`, and undo them in its cleanup.
 
 ## 5. Other services
 
@@ -191,5 +193,5 @@ The components of `@vis.gl/react-google-maps` have the same names in `svelte-thi
 ## 8. Check
 
 1. Run the project's type check and build. Report an error that has nothing to do with your change instead of fixing it.
-2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A filled data layer is not enough: it is there even when the browser blocks the script. For the pixels, look for one request to `https://connect.facebook.net/en_US/fbevents.js`, or to `events.js` for each TikTok pixel, and for the page view, a request to `https://www.facebook.com/tr/` or `https://analytics.tiktok.com/api/v2/pixel`. With denied consent there must be no page view until the visitor agrees. A `YouTubeEmbed` shows its poster and starts to play on click. So does a `VimeoEmbed`, whose thumbnail appears only after a request to `https://vimeo.com/api/oembed.json`. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. A `Map` with one shows an error in its place or a dialog, and the console names the reason. Without a browser, look for `<lite-youtube`, the link to `vimeo.com` and the Maps `src` in the HTML that the server renders. The scripts of Google Analytics, Google Tag Manager, the pixels, `Script` and `Map` are never in that HTML.
+2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A filled data layer is not enough: it is there even when the browser blocks the script. For the pixels, look for one request to `https://connect.facebook.net/en_US/fbevents.js`, or to `events.js` for each TikTok pixel, and for the page view, a request to `https://www.facebook.com/tr/` or `https://analytics.tiktok.com/api/v2/pixel`. With denied consent there must be no page view until the visitor agrees. A `YouTubeEmbed` shows its poster and starts to play on click. So does a `VimeoEmbed`, whose thumbnail appears only after a request to `https://vimeo.com/api/oembed.json`. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. A `Map` with one shows its `placeholder` again or a dialog, and the console names the reason. Without a browser, look for `<lite-youtube`, the link to `vimeo.com` and the Maps `src` in the HTML that the server renders. The scripts of Google Analytics, Google Tag Manager, the pixels, `Script` and `Map` are never in that HTML.
 3. Tell the user what you added and replaced, what you left as it was and why, and what only they can do: the Enhanced Measurement setting, and restricting the Maps API key to the site.

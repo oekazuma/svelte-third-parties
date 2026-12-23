@@ -18,11 +18,16 @@
 
   let library: Promise<google.maps.MapsLibrary> | undefined;
 
+  let rejected = $state(false);
+
   const fail = (error: unknown) => onError?.(error);
 
   setProvider({
     maps: new SvelteMap(),
     fail,
+    get rejected() {
+      return rejected;
+    },
     load() {
       if (!library) {
         library = loadMapsApi(options, nonce);
@@ -38,7 +43,12 @@
     }
   });
 
-  $effect(() => onKeyRejected(fail));
+  $effect(() =>
+    onKeyRejected((error) => {
+      rejected = true;
+      fail(error);
+    })
+  );
 </script>
 
 {@render children?.()}
