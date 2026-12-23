@@ -38,6 +38,10 @@
   let api: Promise<Recaptcha> | undefined;
   let widget: { id: number; box: HTMLElement; stopped: Promise<never>; stop: (error: Error) => void } | undefined;
   let removed = false;
+  let endLoading!: (error: Error) => void;
+  /** Ends the calls that wait for the script, when there is no widget yet that could do so. */
+  const removal = new Promise<never>((_, reject) => (endLoading = reject));
+  removal.catch(() => {});
 
   const element = $derived(container?.element);
   // As text, because a new badge ends the calls that wait, and a page may pass a new object with the same values
@@ -109,6 +113,7 @@
     const cancel = trigger ? waitFor(trigger, prepare) : prepare();
     return () => {
       removed = true;
+      endLoading(gone());
       cancel?.();
     };
   });
@@ -116,7 +121,7 @@
   setReCaptcha({
     async executeRecaptcha(action) {
       if (removed) throw gone();
-      const recaptcha = await untrack(load);
+      const recaptcha = await Promise.race([untrack(load), removal]);
       const { id, stopped } = draw(recaptcha);
       const answer = recaptcha.execute(id, { action }).then(undefined, () => {
         throw unanswered();

@@ -415,6 +415,24 @@ test('ends the calls for a score when the provider goes away', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('ends a call at once when the provider goes away while the script loads', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(MAIN, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/recaptchaScore?trigger');
+  await click(page, 'Send');
+  await expect(loaders(page)).toHaveCount(1);
+  await click(page, 'Toggle');
+  await expect.poll(() => log(page)).toEqual([expect.stringMatching(/^login failed: .*removed/)]);
+
+  release();
+  await page.waitForFunction(() => 'fake' in window);
+  await expect(page.locator('iframe')).toHaveCount(0);
+});
+
 test('waits with the score for the visitor or for a call', async ({ page }) => {
   await page.goto('/recaptchaScore?trigger');
   await page.waitForTimeout(200);
