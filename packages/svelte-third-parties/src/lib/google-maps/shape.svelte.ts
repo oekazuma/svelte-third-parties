@@ -20,6 +20,7 @@ export interface ShapeEventProps<Event = google.maps.MapMouseEvent> {
 const pointerEvents = {
   onClick: 'click',
   onDblClick: 'dblclick',
+  // The reference lists only `rightclick` for a circle, but Google sends this to circles too
   onContextMenu: 'contextmenu',
   onMouseDown: 'mousedown',
   onMouseMove: 'mousemove',

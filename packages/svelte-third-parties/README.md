@@ -580,9 +580,9 @@ The other [options of the API](https://developers.google.com/maps/documentation/
 
 The shape follows each change of its geometry. With `default` in front, as in `defaultCenter` and `defaultPaths`, the value only sets the start. For a path in the [encoded form](https://developers.google.com/maps/documentation/utilities/polylinealgorithm) that the Routes API returns, use `encodedPath` or `encodedPaths`.
 
-A handler for changes lets the visitor drag the shape and edit its points or size. `onCenterChanged` alone is for dragging only, and `onRadiusChanged` alone shows handles for the size and the center. Set `draggable` or `editable` to `false` to rule one of them out. The handlers of `Circle` and `Rectangle` also run when a prop moves the shape, those for paths only for the visitor.
+A handler for changes lets the visitor drag the shape and edit its points or size. `onCenterChanged` alone is for dragging only, and `onRadiusChanged` alone shows handles for the size and the center. Set `draggable` or `editable` to `false` to rule one of them out. The handlers of `Circle` and `Rectangle` also run when a prop changes the shape, those for paths do not. A handler for paths runs when the visitor moves the shape or a point, and when your own code changes a point with a call such as `polygon.getPath().setAt()`.
 
-The other handlers are `onClick`, `onDblClick`, `onContextMenu`, `onMouseDown`, `onMouseMove`, `onMouseUp`, `onMouseOver`, `onMouseOut`, `onDragStart`, `onDrag` and `onDragEnd`. A shape without any handler lets clicks through to the map, unless you set `clickable`.
+The other handlers are `onClick`, `onDblClick`, `onContextMenu`, `onMouseDown`, `onMouseMove`, `onMouseUp`, `onMouseOver`, `onMouseOut`, `onDragStart`, `onDrag` and `onDragEnd`. Clicks go through to the map unless the shape is draggable or has one of these handlers. Set `clickable` to change this.
 
 The other [options of the API](https://developers.google.com/maps/documentation/javascript/reference/polygon), such as `fillColor`, `strokeWeight` and `zIndex`, are props too.
 

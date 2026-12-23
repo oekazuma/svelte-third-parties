@@ -30,6 +30,7 @@
     north: 2,
     south: 0
   });
+  let encodedPath = $state('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
   let position = $state<ControlPosition>(ControlPosition.TOP_LEFT);
   let count = $state(0);
   let polygon = $state<google.maps.Polygon>();
@@ -42,6 +43,7 @@
 <button onclick={() => (strokeColor = undefined)}>Default color</button>
 <button onclick={() => paths.push({ lat: 20, lng: 20 })}>Add a point</button>
 <button onclick={() => (radius = 300)}>Grow</button>
+<button onclick={() => (encodedPath = '')}>Empty line</button>
 <button onclick={() => (position = ControlPosition.BOTTOM_CENTER)}>Move control</button>
 <button onclick={() => (second = true)}>Second map</button>
 <button onclick={() => (log = [])}>Clear</button>
@@ -74,7 +76,7 @@
         onDragEnd={() => log.push(`dragend ${lats(paths)}`)}
       />
       <Polyline
-        encodedPath="_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+        {encodedPath}
         onMouseOver={() => log.push('over')}
         onPathChanged={(path) => log.push(`path ${path.length}`)}
       />

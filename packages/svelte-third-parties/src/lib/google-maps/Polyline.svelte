@@ -19,7 +19,7 @@
 
   let { path, defaultPath, encodedPath, onPathChanged, polyline = $bindable(), ...rest }: Props = $props();
 
-  const points = $derived(encodedPath ? decodePath(encodedPath) : path);
+  const points = $derived(typeof encodedPath === 'string' ? decodePath(encodedPath) : path);
 
   const { follow, watchPoints } = useShape({
     create: () => polyline ?? createPolyline({ path: points ?? defaultPath ?? [] }),

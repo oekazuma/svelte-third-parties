@@ -135,7 +135,7 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 - The map needs a height. It loads when it comes near the viewport: set `loading="eager"` when it is above the fold.
 - `InfoWindow` goes next to the marker, not inside of it. Change the state of the page in `onClose`, or the window cannot open again.
 - Put buttons, links and fields in an `InfoWindow`. In a marker with an `onClick` they do not work with the keyboard.
-- `Circle`, `Polygon`, `Polyline` and `Rectangle` take the options of Google as props. Pass a handler such as `onPathsChanged` only when the visitor should edit the shape, because it turns on dragging and editing.
+- `Circle`, `Polygon`, `Polyline` and `Rectangle` take the options of Google as props. A handler for changes, such as `onPathsChanged` or `onCenterChanged`, lets the visitor drag or edit the shape. When the page needs the handler but the visitor should not change the shape, also set `draggable={false}` and `editable={false}`.
 - An element that the project pushes to `map.controls` becomes the content of `<MapControl position={ControlPosition.TOP_RIGHT}>`.
 - `google.maps.Marker` becomes `AdvancedMarker`. Marker clusters, layers and other parts of the API have no component: use them in `$effect` with `useMap().current`, and undo them in its cleanup.
 

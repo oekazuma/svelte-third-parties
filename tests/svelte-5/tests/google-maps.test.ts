@@ -19,7 +19,7 @@ interface FakeShape {
   /** As the visitor does it. */
   drag(distance: number): void;
   setRadius(radius: number): void;
-  getPath(): { setAt(index: number, point: object): void };
+  getPath(): { setAt(index: number, point: object): void; getLength(): number };
 }
 type FakeWindow = Window & {
   maps: FakeMap[];
@@ -511,6 +511,9 @@ test('follows the geometry of the props, and still reports what the visitor does
   await onShapes(page, ({ Polygon }) => Polygon.getPath().setAt(3, { lat: 30, lng: 30 }));
   await expect(log(page)).toHaveText('paths 0/0/10/30');
   expect(await onShapes(page, ({ Polygon }) => Polygon.writes)).toBe(1);
+
+  await click(page, 'Empty line');
+  await expect.poll(() => onShapes(page, ({ Polyline }) => Polyline.getPath().getLength())).toBe(0);
 });
 
 test('removes shapes, and keeps them when the map is created again', async ({ page }) => {
