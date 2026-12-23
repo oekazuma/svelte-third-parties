@@ -201,7 +201,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -693,7 +693,7 @@ API キーは URL に含まれ、誰でも見られます。使えるサイト�
 
 ## Google reCAPTCHA
 
-`ReCAPTCHA` は、[reCAPTCHA](https://docs.cloud.google.com/recaptcha/docs/instrument-web-pages-with-checkbox) のチェック欄でフォームを保護します。チェック欄のない非表示型も使えます。名前と prop は [`react-google-recaptcha`](https://github.com/dozoisch/react-google-recaptcha) と同じです。
+`ReCAPTCHA` は、[reCAPTCHA](https://docs.cloud.google.com/recaptcha/docs/instrument-web-pages-with-checkbox) のチェック欄でフォームを保護します。チェック欄のない非表示型も使えます。名前と prop は [`react-google-recaptcha`](https://github.com/dozoisch/react-google-recaptcha) と同じです。点数で判定するキー（reCAPTCHA v3）を使う場合は、[点数で判定する場合](#点数で判定する場合)を見てください。
 
 ```svelte
 <script>
@@ -760,7 +760,7 @@ const { success } = await response.json();
 
 ### チェック欄を出さない場合
 
-`size="invisible"` にすると、多くの訪問者にはバッジだけが見えます。Google が判断に迷ったときは、確認の画面が出ます。フォームを送信するときに `executeAsync()` を呼んでください。
+`size="invisible"` にすると、多くの訪問者にはバッジだけが見えます。Google が判断に迷ったときは、確認の画面が出ます。チェック欄用のキーは使えないので、非表示型のキーを別に用意します。[管理コンソール](https://www.google.com/recaptcha/admin/create)で「チャレンジ（v2）」を選び、続けて「非表示 reCAPTCHA バッジ」を選ぶと作れます。フォームを送信するときに `executeAsync()` を呼んでください。
 
 ```svelte
 <form
@@ -784,29 +784,112 @@ const { success } = await response.json();
 - スクリプトはハイドレーション中に読み込まれます。[`trigger`](#スクリプトの読み込みを遅らせる) で遅らせることもできます。ただし、Google は[訪問者の動きを長く見るほど正しく判定できます](https://developers.google.com/recaptcha/docs/loading)。
 - ページに「This site is protected by reCAPTCHA.」と書けば、グローバル CSS の `.grecaptcha-badge { visibility: hidden }` でバッジを隠せます。
 
+### 点数で判定する場合
+
+点数で判定するキーを使うと、訪問者の操作は止まりません。サーバーが 0.0（ボットに近い）から 1.0 までの点数を受け取り、どう扱うかを決めます。名前と prop は [`react-google-recaptcha-v3`](https://github.com/t49tran/react-google-recaptcha-v3) と同じです。Google はすべてのページを見られるほど正しく判定できるので、プロバイダーは一番外側のレイアウトに置いてください。
+
+```svelte
+<!-- +layout.svelte -->
+<script>
+  import { GoogleReCaptchaProvider } from 'svelte-third-parties/google-recaptcha';
+
+  let { children } = $props();
+</script>
+
+<GoogleReCaptchaProvider reCaptchaKey="XYZ" useEnterprise>
+  {@render children()}
+</GoogleReCaptchaProvider>
+```
+
+フォームを送信するときに、操作の名前を付けてトークンを受け取ります。
+
+```svelte
+<!-- +page.svelte -->
+<script>
+  import { enhance } from '$app/forms';
+  import { useGoogleReCaptcha } from 'svelte-third-parties/google-recaptcha';
+
+  const { executeRecaptcha } = useGoogleReCaptcha();
+</script>
+
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      formData.set('g-recaptcha-response', await executeRecaptcha('signup'));
+    } catch {
+      cancel(); // 確認に失敗したことを訪問者に伝える
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>送信</button>
+</form>
+```
+
+サーバーのコードは、チェック欄のものを 2 か所だけ変えます。操作の名前を一緒に送り、返ってきた操作の名前と点数を確かめてください。
+
+```js
+const event = { token: data.get('g-recaptcha-response'), siteKey: 'XYZ', expectedAction: 'signup' };
+// `body: JSON.stringify({ event })` で送り、返事を確かめる
+const { tokenProperties, riskAnalysis } = await response.json();
+if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalysis.score < 0.5) {
+  return fail(400, { captcha: false });
+}
+```
+
+0.5 は、Google が最初の値として勧めている点数です。以前からのキーを `siteverify` で確かめる場合は、`success`、`action`、`score` が返ります。
+
+- `executeRecaptcha()` は、スクリプトがまだなければ読み込みます。読み込みに失敗したとき、キーが認められないとき、トークンが空のとき、プロバイダーがなくなったときはエラーになります。
+- reCAPTCHA の一部だけがブロックされると、Google の返事に 40 秒かかることがあります。そのときに届くトークンは無効です。
+- [バッジを隠す](#チェック欄を出さない場合)ときの決まりは同じです。
+
 ### `ReCAPTCHA`
 
-| Prop              | 型                                          | 説明                                                                                                                     |
-| ----------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `sitekey`         | `string`                                    | 必須。公開してよいサイトキー。チェック欄か非表示型のキーを使います。点数で判定する型のキーは使えません。                 |
-| `onChange`        | `(token: string \| null) => void`           | トークンを受け取ります。期限が切れたときと、prop の変更で表示を作り直したときは `null` を受け取ります。                  |
-| `onExpired`       | `() => void`                                | `onChange(null)` の代わりに呼ばれます。                                                                                  |
-| `onErrored`       | `(error: Error) => void`                    | コンテンツブロッカーなどで読み込みに失敗したとき、Google に接続できないとき、キーが認められないときに呼ばれます。        |
-| `size`            | `'normal' \| 'compact' \| 'invisible'`      | 既定値は `normal`。                                                                                                      |
-| `theme`           | `'light' \| 'dark'`                         | 既定値は `light`。                                                                                                       |
-| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | 非表示型のバッジの位置。既定値は `bottomright`。                                                                         |
-| `hl`              | `string`                                    | [言語コード](https://docs.cloud.google.com/recaptcha/docs/language)。指定しなければ、Google がブラウザの言語を使います。 |
-| `action`          | `string`                                    | [操作の名前](https://docs.cloud.google.com/recaptcha/docs/actions-website)。Google のレポートで使われます。              |
-| `tabindex`        | `number`                                    | チェック欄と確認の画面の `tabindex`。                                                                                    |
-| `isolated`        | `boolean`                                   | ページにあるほかの reCAPTCHA と分けて扱います。                                                                          |
-| `enterprise`      | `boolean`                                   | reCAPTCHA Enterprise を使います。アプリ全体で同じ値にしてください。                                                      |
-| `useRecaptchaNet` | `boolean`                                   | `google.com` に接続できない訪問者のために、`recaptcha.net` から読み込みます。                                            |
-| `trigger`         | `'idle' \| 'interaction'`                   | 非表示型のスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。      |
-| `nonce`           | `string`                                    | script 要素に付ける nonce。                                                                                              |
+| Prop              | 型                                          | 説明                                                                                                                                                                                                                                         |
+| ----------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sitekey`         | `string`                                    | 必須。公開してよいサイトキー。チェック欄用のキーを使います。`size="invisible"` のときは[非表示型](#チェック欄を出さない場合)のキーを使います。点数で判定する型のキーには、[`GoogleReCaptchaProvider`](#点数で判定する場合)を使ってください。 |
+| `onChange`        | `(token: string \| null) => void`           | トークンを受け取ります。期限が切れたときと、prop の変更で表示を作り直したときは `null` を受け取ります。                                                                                                                                      |
+| `onExpired`       | `() => void`                                | `onChange(null)` の代わりに呼ばれます。                                                                                                                                                                                                      |
+| `onErrored`       | `(error: Error) => void`                    | コンテンツブロッカーなどで読み込みに失敗したとき、Google に接続できないとき、キーが認められないときに呼ばれます。                                                                                                                            |
+| `size`            | `'normal' \| 'compact' \| 'invisible'`      | 既定値は `normal`。                                                                                                                                                                                                                          |
+| `theme`           | `'light' \| 'dark'`                         | 既定値は `light`。                                                                                                                                                                                                                           |
+| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | 非表示型のバッジの位置。既定値は `bottomright`。                                                                                                                                                                                             |
+| `hl`              | `string`                                    | [言語コード](https://docs.cloud.google.com/recaptcha/docs/language)。指定しなければ、Google がブラウザの言語を使います。                                                                                                                     |
+| `action`          | `string`                                    | [操作の名前](https://docs.cloud.google.com/recaptcha/docs/actions-website)。Google のレポートで使われます。                                                                                                                                  |
+| `tabindex`        | `number`                                    | チェック欄と確認の画面の `tabindex`。                                                                                                                                                                                                        |
+| `isolated`        | `boolean`                                   | ページにあるほかの reCAPTCHA と分けて扱います。                                                                                                                                                                                              |
+| `enterprise`      | `boolean`                                   | reCAPTCHA Enterprise を使います。アプリ全体で同じ値にしてください。                                                                                                                                                                          |
+| `useRecaptchaNet` | `boolean`                                   | `google.com` に接続できない訪問者のために、`recaptcha.net` から読み込みます。                                                                                                                                                                |
+| `trigger`         | `'idle' \| 'interaction'`                   | 非表示型のスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                                                                                          |
+| `nonce`           | `string`                                    | script 要素に付ける nonce。                                                                                                                                                                                                                  |
 
 `class` など、そのほかの属性は外側の要素に渡されます。
 
 `bind:this` で受け取ると、`executeAsync()`、`execute()`、`reset()`、`getValue()`、`getWidgetId()` を呼べます。`execute()` の結果は `onChange` だけに届きます。`getValue()` は、チェック欄ができるまで `null` を返します。
+
+### `GoogleReCaptchaProvider`
+
+| Prop              | 型                          | 説明                                                                                                                                                                     |
+| ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `reCaptchaKey`    | `string`                    | 必須。公開してよいサイトキー。点数で判定する型のキーを使います。                                                                                                         |
+| `useEnterprise`   | `boolean`                   | reCAPTCHA Enterprise を使います。`ReCAPTCHA` の `enterprise` も含めて、アプリ全体で同じ値にしてください。                                                                |
+| `useRecaptchaNet` | `boolean`                   | `google.com` に接続できない訪問者のために、`recaptcha.net` から読み込みます。                                                                                            |
+| `language`        | `string`                    | [言語コード](https://docs.cloud.google.com/recaptcha/docs/language)。指定しなければ、Google がブラウザの言語を使います。                                                 |
+| `container`       | `{ element?, parameters? }` | `element` に要素かその `id` を渡すと、バッジが画面の隅ではなくその中に出ます。`parameters` には `badge`、`theme`、`tabindex` を渡せます。                                |
+| `scriptProps`     | `{ nonce?: string }`        | script 要素に付ける nonce。                                                                                                                                              |
+| `trigger`         | `'idle' \| 'interaction'`   | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。`executeRecaptcha()` を呼ぶと、待たずに読み込みます。 |
+
+`useGoogleReCaptcha()` は `executeRecaptcha(action)` を返します。プロバイダーの中にあるコンポーネントの初期化中に呼んでください。
+
+`GoogleReCaptcha` は、表示されたときにトークンを受け取ります。
+
+| Prop               | 型                                    | 説明                                                                                                                 |
+| ------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `onVerify`         | `(token: string) => void`             | 必須。トークンを受け取ります。                                                                                       |
+| `onError`          | `(error: Error) => void`              | トークンを受け取れなかったときに呼ばれます。                                                                         |
+| `action`           | `string`                              | [操作の名前](https://docs.cloud.google.com/recaptcha/docs/actions-website)。変えると、新しいトークンを受け取ります。 |
+| `refreshReCaptcha` | `boolean \| string \| number \| null` | 値は何でもかまいません。変えると、新しいトークンを受け取ります。                                                     |
 
 ### `react-google-recaptcha` からの移行
 
@@ -818,6 +901,17 @@ const { success } = await response.json();
 | `className`                                                         | `class`                                                             |
 | 次の `executeAsync()` の前の `reset()`                              | 不要                                                                |
 | `type`、`stoken`、`grecaptcha`、`asyncScriptOnLoad`、`forceReset()` | ありません                                                          |
+
+### `react-google-recaptcha-v3` からの移行
+
+| React                                                                      | Svelte                                                       |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `import { … } from 'react-google-recaptcha-v3'`                            | `import { … } from 'svelte-third-parties/google-recaptcha'`  |
+| `if (!executeRecaptcha) return`                                            | 不要。関数は最初からあり、スクリプトの読み込みを待ちます     |
+| `onVerify` を包む `useCallback`                                            | 不要。関数が変わっても、トークンは取り直しません             |
+| `withGoogleReCaptcha`、`GoogleReCaptchaConsumer`、`GoogleReCaptchaContext` | `useGoogleReCaptcha()`                                       |
+| `container.parameters` のコールバック                                      | `executeRecaptcha()` の Promise                              |
+| `scriptProps` の `async`、`defer`、`appendTo`、`id`、`onLoadCallbackName`  | ありません。スクリプトがページの表示を止めることはありません |
 
 ## そのほかのスクリプト
 
@@ -855,7 +949,7 @@ const { success } = await response.json();
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -885,9 +979,9 @@ const { success } = await response.json();
 | `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
 | `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
 | `StaticMap`                                     | `img-src`                | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`                                     | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`                                     | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`                                     | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`          | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`          | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`          | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
 
 [Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では、`Map` に `'unsafe-eval'` も挙げられています。既定の設定の地図では使われません。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
