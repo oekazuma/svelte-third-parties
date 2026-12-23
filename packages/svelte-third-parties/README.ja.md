@@ -452,7 +452,7 @@ export async function load({ fetch }) {
 
 ## 操作できる Google マップ
 
-`svelte-third-parties/google-maps` は、独自のマーカーや情報ウィンドウを置ける地図を [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript) で描画します。コンポーネントの名前と prop は [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/) と同じです。1 つの場所を示すだけなら、[`GoogleMapsEmbed`](#google-マップの埋め込み) のほうが軽く済みます。
+`svelte-third-parties/google-maps` は、独自のマーカーや情報ウィンドウを置ける地図を [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript) で描画します。コンポーネントの名前と prop は [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/) と同じで、`MarkerClusterer` はこのパッケージだけにあります。1 つの場所を示すだけなら、[`GoogleMapsEmbed`](#google-マップの埋め込み) や [`StaticMap`](#staticmap) のほうが軽く済みます。
 
 ```svelte
 <script>
@@ -538,6 +538,36 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 <AdvancedMarker position={station}><Pin background="#0f9d58" borderColor="#006425" glyphText="A" /></AdvancedMarker>
 ```
 
+### `MarkerClusterer`
+
+`MarkerClusterer` は、近くにあるマーカーを 1 つのクラスターにまとめます。内部では [`@googlemaps/markerclusterer`](https://github.com/googlemaps/js-markerclusterer) を使います。クラスターをクリックすると、中のマーカーが見える範囲まで拡大します。このライブラリは、コンポーネントを表示したページだけでダウンロードされます。
+
+```svelte
+<MarkerClusterer algorithmOptions={{ radius: 80 }}>
+  {#each stations as station (station.id)}
+    <AdvancedMarker position={station.position} title={station.name} />
+  {/each}
+
+  {#snippet cluster({ count })}
+    <span class="cluster">{count} 駅</span>
+  {/snippet}
+</MarkerClusterer>
+```
+
+| Prop               | 型                                 | 説明                                                                                                                                                                                                     |
+| ------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `children`         | `Snippet`                          | `AdvancedMarker` を並べます。                                                                                                                                                                            |
+| `cluster`          | `Snippet<[Cluster, ClusterStats]>` | 数字の入った円の代わりに表示する内容。1 つ目の引数で `count`、`position`、`markers` を受け取ります。                                                                                                     |
+| `onClusterClick`   | `(event, cluster, map) => void`    | 拡大する代わりに実行されます。                                                                                                                                                                           |
+| `algorithmOptions` | `object`                           | まとめる範囲のピクセル数 `radius`（既定値は 60）、クラスターを作る最大のズーム `maxZoom`（既定値は 16）、`minPoints` など、[supercluster のオプション](https://github.com/mapbox/supercluster#options)。 |
+| `renderer`         | `Renderer`                         | クラスターのマーカーを作るオブジェクト。すでにあるコードを使うときに指定します。`cluster` があれば、そちらが優先されます。                                                                               |
+| `clusterer`        | `MarkerClusterer`                  | クラスタリングのオブジェクト。`bind:clusterer` で受け取ります。                                                                                                                                          |
+
+- 既定のクラスターでは、読み上げに使われる名前が `Cluster of 3 markers` という英語になります。ページの言語に合わせるには `cluster` を使ってください。
+- マーカーがクラスターに入ると、そのマーカーの `InfoWindow` は閉じます。
+- 訪問者がマーカーをドラッグしている間、クラスターは変わりません。マーカーを離したときに描き直されます。
+- 別のアルゴリズムを使うには、[`useMap`](#usemap) から、ライブラリのクラスタリングを直接作ってください。
+
 ### `InfoWindow`
 
 | Prop            | 型                      | 説明                                                                                                 |
@@ -617,6 +647,34 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 
 `google.maps` の型は、このパッケージに含まれています。
 
+### `StaticMap`
+
+`StaticMap` は、[Maps Static API](https://developers.google.com/maps/documentation/maps-static/overview) の画像で地図を表示します。`APIProvider` も JavaScript も要らないので、`csr = false` のページでも使えます。API キーでは、この API を有効にしてください。
+
+```svelte
+<script>
+  import { createStaticMapsUrl, StaticMap } from 'svelte-third-parties/google-maps';
+
+  const url = createStaticMapsUrl({
+    apiKey: 'XYZ',
+    width: 600,
+    height: 300,
+    scale: 2,
+    center: '東京駅',
+    zoom: 14,
+    markers: [{ location: '東京駅', color: 'red' }]
+  });
+</script>
+
+<StaticMap {url} alt="東京駅周辺の地図" width="600" height="300" />
+```
+
+`createStaticMapsUrl` では、`apiKey`、`width`、`height` が必須です。画像の大きさは最大で 640 × 640 ピクセルです。`scale: 2` を指定すると、高精細な画面向けに画素数が 2 倍になります。ほかに `center`、`zoom`、`format`、`mapType`、`language`、`region`、`mapId`、`markers`、`paths`、`visible`、`style` を指定できます。場所は `{ lat, lng }` か地名で書きます。表示する範囲が `markers`、`paths`、`visible` で決まる場合、`center` と `zoom` は不要です。
+
+`class` や `onerror` など、`StaticMap` のそのほかの属性は `<img>` に渡されます。画像は画面に近づいてから読み込まれます。すぐに読み込むには `loading="eager"` を指定します。幅は、`width` を指定しなければ親要素に合わせて広がります。`alt` には、地図が何を示しているかを書いてください。
+
+API キーは URL に含まれ、誰でも見られます。使えるサイトと API を[制限](https://developers.google.com/maps/documentation/maps-static/get-api-key#restrict_key)してください。[デジタル署名](https://developers.google.com/maps/documentation/maps-static/digital-signature)には秘密の値を使うので、ブラウザではなくサーバーで URL に付けてください。
+
 ### `@vis.gl/react-google-maps` からの移行
 
 | React                                        | Svelte                                                                               |
@@ -630,6 +688,7 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 | 自分で作った図形を渡す `polygon`、`polyline` | 同じ。最初から渡した場合だけ使われます                                               |
 | 図形の `ref`                                 | `bind:circle`、`bind:polygon`、`bind:polyline`、`bind:rectangle`                     |
 | `MVCArray` で渡すパス                        | 座標の配列                                                                           |
+| effect の中の `new MarkerClusterer(…)`       | マーカーを `MarkerClusterer` で囲む                                                  |
 | `Marker`、3D 地図                            | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください                |
 
 ## そのほかのスクリプト
@@ -697,6 +756,7 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 | `Map`                                           | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
 | `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
 | `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
+| `StaticMap`                                     | `img-src`                | `https://maps.googleapis.com`                                                                               |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
 
 [Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では、`Map` に `'unsafe-eval'` も挙げられています。既定の設定の地図では使われません。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
