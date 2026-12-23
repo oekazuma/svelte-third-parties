@@ -760,7 +760,7 @@ const { success } = await response.json();
 
 ### チェック欄を出さない場合
 
-`size="invisible"` にすると、多くの訪問者にはバッジだけが見えます。Google が判断に迷ったときは、確認の画面が出ます。フォームを送信するときに `executeAsync()` を呼んでください。
+`size="invisible"` にすると、多くの訪問者にはバッジだけが見えます。Google が判断に迷ったときは、確認の画面が出ます。チェック欄用のキーは使えないので、非表示型のキーを別に用意します。[管理コンソール](https://www.google.com/recaptcha/admin/create)で「チャレンジ（v2）」を選び、続けて「非表示 reCAPTCHA バッジ」を選ぶと作れます。フォームを送信するときに `executeAsync()` を呼んでください。
 
 ```svelte
 <form
@@ -846,23 +846,23 @@ if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalys
 
 ### `ReCAPTCHA`
 
-| Prop              | 型                                          | 説明                                                                                                                            |
-| ----------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `sitekey`         | `string`                                    | 必須。公開してよいサイトキー。チェック欄か非表示型のキーを使います。[点数で判定する型](#点数で判定する場合)のキーは使えません。 |
-| `onChange`        | `(token: string \| null) => void`           | トークンを受け取ります。期限が切れたときと、prop の変更で表示を作り直したときは `null` を受け取ります。                         |
-| `onExpired`       | `() => void`                                | `onChange(null)` の代わりに呼ばれます。                                                                                         |
-| `onErrored`       | `(error: Error) => void`                    | コンテンツブロッカーなどで読み込みに失敗したとき、Google に接続できないとき、キーが認められないときに呼ばれます。               |
-| `size`            | `'normal' \| 'compact' \| 'invisible'`      | 既定値は `normal`。                                                                                                             |
-| `theme`           | `'light' \| 'dark'`                         | 既定値は `light`。                                                                                                              |
-| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | 非表示型のバッジの位置。既定値は `bottomright`。                                                                                |
-| `hl`              | `string`                                    | [言語コード](https://docs.cloud.google.com/recaptcha/docs/language)。指定しなければ、Google がブラウザの言語を使います。        |
-| `action`          | `string`                                    | [操作の名前](https://docs.cloud.google.com/recaptcha/docs/actions-website)。Google のレポートで使われます。                     |
-| `tabindex`        | `number`                                    | チェック欄と確認の画面の `tabindex`。                                                                                           |
-| `isolated`        | `boolean`                                   | ページにあるほかの reCAPTCHA と分けて扱います。                                                                                 |
-| `enterprise`      | `boolean`                                   | reCAPTCHA Enterprise を使います。アプリ全体で同じ値にしてください。                                                             |
-| `useRecaptchaNet` | `boolean`                                   | `google.com` に接続できない訪問者のために、`recaptcha.net` から読み込みます。                                                   |
-| `trigger`         | `'idle' \| 'interaction'`                   | 非表示型のスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。             |
-| `nonce`           | `string`                                    | script 要素に付ける nonce。                                                                                                     |
+| Prop              | 型                                          | 説明                                                                                                                                                                                                                                         |
+| ----------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sitekey`         | `string`                                    | 必須。公開してよいサイトキー。チェック欄用のキーを使います。`size="invisible"` のときは[非表示型](#チェック欄を出さない場合)のキーを使います。点数で判定する型のキーには、[`GoogleReCaptchaProvider`](#点数で判定する場合)を使ってください。 |
+| `onChange`        | `(token: string \| null) => void`           | トークンを受け取ります。期限が切れたときと、prop の変更で表示を作り直したときは `null` を受け取ります。                                                                                                                                      |
+| `onExpired`       | `() => void`                                | `onChange(null)` の代わりに呼ばれます。                                                                                                                                                                                                      |
+| `onErrored`       | `(error: Error) => void`                    | コンテンツブロッカーなどで読み込みに失敗したとき、Google に接続できないとき、キーが認められないときに呼ばれます。                                                                                                                            |
+| `size`            | `'normal' \| 'compact' \| 'invisible'`      | 既定値は `normal`。                                                                                                                                                                                                                          |
+| `theme`           | `'light' \| 'dark'`                         | 既定値は `light`。                                                                                                                                                                                                                           |
+| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | 非表示型のバッジの位置。既定値は `bottomright`。                                                                                                                                                                                             |
+| `hl`              | `string`                                    | [言語コード](https://docs.cloud.google.com/recaptcha/docs/language)。指定しなければ、Google がブラウザの言語を使います。                                                                                                                     |
+| `action`          | `string`                                    | [操作の名前](https://docs.cloud.google.com/recaptcha/docs/actions-website)。Google のレポートで使われます。                                                                                                                                  |
+| `tabindex`        | `number`                                    | チェック欄と確認の画面の `tabindex`。                                                                                                                                                                                                        |
+| `isolated`        | `boolean`                                   | ページにあるほかの reCAPTCHA と分けて扱います。                                                                                                                                                                                              |
+| `enterprise`      | `boolean`                                   | reCAPTCHA Enterprise を使います。アプリ全体で同じ値にしてください。                                                                                                                                                                          |
+| `useRecaptchaNet` | `boolean`                                   | `google.com` に接続できない訪問者のために、`recaptcha.net` から読み込みます。                                                                                                                                                                |
+| `trigger`         | `'idle' \| 'interaction'`                   | 非表示型のスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                                                                                          |
+| `nonce`           | `string`                                    | script 要素に付ける nonce。                                                                                                                                                                                                                  |
 
 `class` など、そのほかの属性は外側の要素に渡されます。
 

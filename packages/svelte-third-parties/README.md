@@ -760,7 +760,7 @@ The checkbox loads when it comes near the viewport. Its place is kept free, so t
 
 ### Without a checkbox
 
-With `size="invisible"` most visitors see only a badge. Google shows a challenge when it is not sure about a visitor. Call `executeAsync()` when the form is sent:
+With `size="invisible"` most visitors see only a badge. Google shows a challenge when it is not sure about a visitor. This type needs a key of its own, because a key for the checkbox does not work here. To create one, choose "Challenge (v2)" and then "Invisible reCAPTCHA badge" in the [admin console](https://www.google.com/recaptcha/admin/create). Call `executeAsync()` when the form is sent:
 
 ```svelte
 <form
@@ -846,23 +846,23 @@ if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalys
 
 ### `ReCAPTCHA`
 
-| Prop              | Type                                        | Description                                                                                                                                         |
-| ----------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sitekey`         | `string`                                    | Required. Your site key, which is public. It has to be a key for a checkbox or for the invisible type, not one that [gives a score](#with-a-score). |
-| `onChange`        | `(token: string \| null) => void`           | Runs with the token, and with `null` when it has expired or when a changed prop draws the widget again.                                             |
-| `onExpired`       | `() => void`                                | Runs in place of `onChange(null)`.                                                                                                                  |
-| `onErrored`       | `(error: Error) => void`                    | Runs when the script fails to load, for example because of a content blocker, and when Google cannot be reached or does not accept the key.         |
-| `size`            | `'normal' \| 'compact' \| 'invisible'`      | Default: `normal`.                                                                                                                                  |
-| `theme`           | `'light' \| 'dark'`                         | Default: `light`.                                                                                                                                   |
-| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | Place of the badge of the invisible type. Default: `bottomright`.                                                                                   |
-| `hl`              | `string`                                    | [Language code](https://docs.cloud.google.com/recaptcha/docs/language). By default Google uses the language of the browser.                         |
-| `action`          | `string`                                    | [Name of the action](https://docs.cloud.google.com/recaptcha/docs/actions-website), for the reports of Google.                                      |
-| `tabindex`        | `number`                                    | The `tabindex` of the widget and the challenge.                                                                                                     |
-| `isolated`        | `boolean`                                   | Keeps the widget apart from other reCAPTCHA widgets of the page.                                                                                    |
-| `enterprise`      | `boolean`                                   | Uses reCAPTCHA Enterprise. Use the same value everywhere in the app.                                                                                |
-| `useRecaptchaNet` | `boolean`                                   | Loads the script from `recaptcha.net`, for visitors who cannot reach `google.com`.                                                                  |
-| `trigger`         | `'idle' \| 'interaction'`                   | Loads the script of the invisible type later, see [Load the scripts later](#load-the-scripts-later).                                                |
-| `nonce`           | `string`                                    | Nonce for the script element.                                                                                                                       |
+| Prop              | Type                                        | Description                                                                                                                                                                                                                            |
+| ----------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sitekey`         | `string`                                    | Required. Your site key, which is public. It has to be a key for the checkbox, or for the [invisible type](#without-a-checkbox) with `size="invisible"`. For a key that gives a score, use [`GoogleReCaptchaProvider`](#with-a-score). |
+| `onChange`        | `(token: string \| null) => void`           | Runs with the token, and with `null` when it has expired or when a changed prop draws the widget again.                                                                                                                                |
+| `onExpired`       | `() => void`                                | Runs in place of `onChange(null)`.                                                                                                                                                                                                     |
+| `onErrored`       | `(error: Error) => void`                    | Runs when the script fails to load, for example because of a content blocker, and when Google cannot be reached or does not accept the key.                                                                                            |
+| `size`            | `'normal' \| 'compact' \| 'invisible'`      | Default: `normal`.                                                                                                                                                                                                                     |
+| `theme`           | `'light' \| 'dark'`                         | Default: `light`.                                                                                                                                                                                                                      |
+| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | Place of the badge of the invisible type. Default: `bottomright`.                                                                                                                                                                      |
+| `hl`              | `string`                                    | [Language code](https://docs.cloud.google.com/recaptcha/docs/language). By default Google uses the language of the browser.                                                                                                            |
+| `action`          | `string`                                    | [Name of the action](https://docs.cloud.google.com/recaptcha/docs/actions-website), for the reports of Google.                                                                                                                         |
+| `tabindex`        | `number`                                    | The `tabindex` of the widget and the challenge.                                                                                                                                                                                        |
+| `isolated`        | `boolean`                                   | Keeps the widget apart from other reCAPTCHA widgets of the page.                                                                                                                                                                       |
+| `enterprise`      | `boolean`                                   | Uses reCAPTCHA Enterprise. Use the same value everywhere in the app.                                                                                                                                                                   |
+| `useRecaptchaNet` | `boolean`                                   | Loads the script from `recaptcha.net`, for visitors who cannot reach `google.com`.                                                                                                                                                     |
+| `trigger`         | `'idle' \| 'interaction'`                   | Loads the script of the invisible type later, see [Load the scripts later](#load-the-scripts-later).                                                                                                                                   |
+| `nonce`           | `string`                                    | Nonce for the script element.                                                                                                                                                                                                          |
 
 Other attributes, such as `class`, are passed to the element around the widget.
 
