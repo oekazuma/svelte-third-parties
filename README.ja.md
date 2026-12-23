@@ -20,6 +20,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 - Google マップの埋め込み
 - マーカー、クラスター、情報ウィンドウ、図形、独自のボタンを置ける、操作できる Google マップ
 - 画像で表示する Google マップ
+- Google reCAPTCHA（チェック欄と非表示型）
 - そのほかのスクリプト（`next/script` と同じように使えるコンポーネント）
 
 ## AI エージェントでセットアップする
@@ -31,7 +32,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、reCAPTCHA、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
 手書きのスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。

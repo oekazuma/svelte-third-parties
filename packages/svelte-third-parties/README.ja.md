@@ -13,7 +13,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、reCAPTCHA、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
 手書きのスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。
@@ -201,7 +201,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -691,6 +691,134 @@ API キーは URL に含まれ、誰でも見られます。使えるサイト�
 | effect の中の `new MarkerClusterer(…)`       | マーカーを `MarkerClusterer` で囲む                                                  |
 | `Marker`、3D 地図                            | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください                |
 
+## Google reCAPTCHA
+
+`ReCAPTCHA` は、[reCAPTCHA](https://docs.cloud.google.com/recaptcha/docs/instrument-web-pages-with-checkbox) のチェック欄でフォームを保護します。チェック欄のない非表示型も使えます。名前と prop は [`react-google-recaptcha`](https://github.com/dozoisch/react-google-recaptcha) と同じです。
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { ReCAPTCHA } from 'svelte-third-parties/google-recaptcha';
+
+  let recaptcha;
+  let token = $state(null);
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      recaptcha?.reset();
+      token = null;
+    }}
+>
+  <input name="email" type="email" required />
+  <ReCAPTCHA bind:this={recaptcha} sitekey="XYZ" enterprise onChange={(value) => (token = value)} />
+  <button disabled={!token}>送信</button>
+</form>
+```
+
+トークンは、`g-recaptcha-response` という名前でフォームに追加されます。トークンは、サーバーで確かめて初めて意味を持ちます。確かめられるのは 2 分以内に 1 回だけです。そのため、この例では返事を受け取るたびに `reset()` を呼んでいます。
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { GOOGLE_API_KEY, GOOGLE_PROJECT_ID } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch(
+      `https://recaptchaenterprise.googleapis.com/v1/projects/${GOOGLE_PROJECT_ID}/assessments?key=${GOOGLE_API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ event: { token: data.get('g-recaptcha-response'), siteKey: 'XYZ' } })
+      }
+    );
+    const { tokenProperties } = await response.json();
+    if (!tokenProperties?.valid) return fail(400, { captcha: false });
+    // 確認できた訪問者だけがここに進む
+  }
+};
+```
+
+API キーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、2 つの変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。確認の回数が[月 10,000 回](https://docs.cloud.google.com/recaptcha/docs/faq)を超えると、Google の料金がかかります。
+
+Google のガイドは、新しいキーで Enterprise を使います。新しいキーには `enterprise` を付けてください。シークレットキーのある以前からのキーは、この prop なしでも使えます。
+
+```js
+const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+  method: 'POST',
+  body: new URLSearchParams({ secret: RECAPTCHA_SECRET, response: String(data.get('g-recaptcha-response')) })
+});
+const { success } = await response.json();
+```
+
+チェック欄は、画面に近づいたときに読み込まれます。場所は先に確保されるので、ページの表示はずれません。
+
+### チェック欄を出さない場合
+
+`size="invisible"` にすると、多くの訪問者にはバッジだけが見えます。Google が判断に迷ったときは、確認の画面が出ます。フォームを送信するときに `executeAsync()` を呼んでください。
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      formData.set('g-recaptcha-response', await recaptcha.executeAsync());
+    } catch {
+      cancel(); // 確認に失敗したことを訪問者に伝える
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>送信</button>
+  <ReCAPTCHA bind:this={recaptcha} sitekey="XYZ" enterprise size="invisible" />
+</form>
+```
+
+- `executeAsync()` は、スクリプトがまだなければ読み込み、毎回新しいトークンを返します。確認に失敗したときと、コンポーネントがなくなったときはエラーになります。
+- 訪問者が確認の画面を閉じても、Google はページに知らせません。そのため、待っている Promise は終わりません。待つ間もボタンは無効にしないでください。次に呼んだものが前の呼び出しと入れ替わり、前の呼び出しはエラーになります。
+- スクリプトはハイドレーション中に読み込まれます。[`trigger`](#スクリプトの読み込みを遅らせる) で遅らせることもできます。ただし、Google は[訪問者の動きを長く見るほど正しく判定できます](https://developers.google.com/recaptcha/docs/loading)。
+- ページに「This site is protected by reCAPTCHA.」と書けば、グローバル CSS の `.grecaptcha-badge { visibility: hidden }` でバッジを隠せます。
+
+### `ReCAPTCHA`
+
+| Prop              | 型                                          | 説明                                                                                                                     |
+| ----------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `sitekey`         | `string`                                    | 必須。公開してよいサイトキー。チェック欄か非表示型のキーを使います。点数で判定する型のキーは使えません。                 |
+| `onChange`        | `(token: string \| null) => void`           | トークンを受け取ります。期限が切れたときと、prop の変更で表示を作り直したときは `null` を受け取ります。                  |
+| `onExpired`       | `() => void`                                | `onChange(null)` の代わりに呼ばれます。                                                                                  |
+| `onErrored`       | `(error: Error) => void`                    | コンテンツブロッカーなどで読み込みに失敗したとき、Google に接続できないとき、キーが認められないときに呼ばれます。        |
+| `size`            | `'normal' \| 'compact' \| 'invisible'`      | 既定値は `normal`。                                                                                                      |
+| `theme`           | `'light' \| 'dark'`                         | 既定値は `light`。                                                                                                       |
+| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | 非表示型のバッジの位置。既定値は `bottomright`。                                                                         |
+| `hl`              | `string`                                    | [言語コード](https://docs.cloud.google.com/recaptcha/docs/language)。指定しなければ、Google がブラウザの言語を使います。 |
+| `action`          | `string`                                    | [操作の名前](https://docs.cloud.google.com/recaptcha/docs/actions-website)。Google のレポートで使われます。              |
+| `tabindex`        | `number`                                    | チェック欄と確認の画面の `tabindex`。                                                                                    |
+| `isolated`        | `boolean`                                   | ページにあるほかの reCAPTCHA と分けて扱います。                                                                          |
+| `enterprise`      | `boolean`                                   | reCAPTCHA Enterprise を使います。アプリ全体で同じ値にしてください。                                                      |
+| `useRecaptchaNet` | `boolean`                                   | `google.com` に接続できない訪問者のために、`recaptcha.net` から読み込みます。                                            |
+| `trigger`         | `'idle' \| 'interaction'`                   | 非表示型のスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。      |
+| `nonce`           | `string`                                    | script 要素に付ける nonce。                                                                                              |
+
+`class` など、そのほかの属性は外側の要素に渡されます。
+
+`bind:this` で受け取ると、`executeAsync()`、`execute()`、`reset()`、`getValue()`、`getWidgetId()` を呼べます。`execute()` の結果は `onChange` だけに届きます。`getValue()` は、チェック欄ができるまで `null` を返します。
+
+### `react-google-recaptcha` からの移行
+
+| React                                                               | Svelte                                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `import ReCAPTCHA from 'react-google-recaptcha'`                    | `import { ReCAPTCHA } from 'svelte-third-parties/google-recaptcha'` |
+| `ref={recaptchaRef}` と `recaptchaRef.current.executeAsync()`       | `bind:this={recaptcha}` と `recaptcha.executeAsync()`               |
+| `window.recaptchaOptions = { enterprise, useRecaptchaNet, nonce }`  | `enterprise`、`useRecaptchaNet`、`nonce` の各 prop                  |
+| `className`                                                         | `class`                                                             |
+| 次の `executeAsync()` の前の `reset()`                              | 不要                                                                |
+| `type`、`stoken`、`grecaptcha`、`asyncScriptOnLoad`、`forceReset()` | ありません                                                          |
+
 ## そのほかのスクリプト
 
 `Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャット、ほかのアクセス解析、投稿の埋め込みなどに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
@@ -727,11 +855,11 @@ API キーは URL に含まれ、誰でも見られます。使えるサイト�
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
-インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 6 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
+インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 7 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
 | コンポーネント                                  | ディレクティブ           | ソース                                                                                                      |
 | ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -757,11 +885,14 @@ API キーは URL に含まれ、誰でも見られます。使えるサイト�
 | `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
 | `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
 | `StaticMap`                                     | `img-src`                | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`                                     | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`                                     | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`                                     | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
 
 [Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では、`Map` に `'unsafe-eval'` も挙げられています。既定の設定の地図では使われません。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 

@@ -34,7 +34,7 @@ cd tests/svelte-5 && vp exec playwright test --project=chromium        # one bro
 
 ## Library architecture
 
-Each vendor has its own entry point: `svelte-third-parties/google`, `/google-maps`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`, and `google-maps` those of `@vis.gl/react-google-maps`. `/script` has `Script` for every other service, which mirrors `next/script`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
+Each vendor has its own entry point: `svelte-third-parties/google`, `/google-maps`, `/google-recaptcha`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`, `google-maps` those of `@vis.gl/react-google-maps`, and `google-recaptcha` those of `react-google-recaptcha`. `/script` has `Script` for every other service, which mirrors `next/script`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
 
 ### Behaviors that are easy to break
 
@@ -62,6 +62,10 @@ Each vendor has its own entry point: `svelte-third-parties/google`, `/google-map
 - `@googlemaps/markerclusterer` draws again only when the list of its markers or the zoom changes, not when a marker moves or the map is another one. `MarkerClusterer` therefore takes a marker out and puts it back when it moves, and creates a clusterer for each map. Inside of it `AdvancedMarker` never sets `map` itself.
 - To take a marker off the map ends the dragging, so `MarkerClusterer` waits for `gmp-dragend` before it draws again.
 - The stand-in does not prove that a change to the map works with the real API. Without a key the API still draws a map, with a watermark and a dialog, which is enough to try markers, windows and dragging.
+- `api.js` of reCAPTCHA only adds a second script with the code, and `ready` stays silent when that one fails. `google-recaptcha/api.ts` watches it and puts a copy in its place at the next call.
+- After a token, `grecaptcha.execute` gives neither another one nor a call of the callback until `reset`. Every function throws for a widget whose element is gone, also in a cleanup, so `ReCAPTCHA` remembers itself whether there is a token.
+- Google adds the reCAPTCHA challenge to the end of `body` and leaves it there. `ReCAPTCHA` finds it by the name of its iframe, `c-…` for the widget `a-…`, and removes it.
+- The public test key of Google works for the checkbox and the invisible type, but it never shows a challenge and is no score key.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 
 ## Agent skill

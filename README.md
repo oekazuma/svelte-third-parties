@@ -20,6 +20,7 @@ Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikT
 - Google Maps Embed
 - Interactive Google Maps with markers, clusters, info windows, shapes and your own controls
 - Google Maps as an image
+- Google reCAPTCHA, as a checkbox or invisible
 - Any other script, with a component like `next/script`
 
 ## Set up with an AI agent
@@ -31,7 +32,7 @@ Set up svelte-third-parties in this project.
 
 1. Install `svelte-third-parties` with the project's package manager.
 2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
-3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps and other services I need, and for any ID or key you cannot find in the project.
+3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, reCAPTCHA and other services I need, and for any ID or key you cannot find in the project.
 ```
 
 The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
