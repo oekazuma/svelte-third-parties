@@ -9,7 +9,7 @@
 
 **English** | [日本語](README.ja.md)
 
-Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo and Maps efficiently, keeping your Svelte and SvelteKit apps fast.
+Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, interactive Google Maps and reCAPTCHA efficiently, keeping your Svelte and SvelteKit apps fast.
 
 - Google Tag Manager
 - Google Analytics
@@ -35,7 +35,7 @@ Set up svelte-third-parties in this project.
 3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, reCAPTCHA and other services I need, and for any ID or key you cannot find in the project.
 ```
 
-The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
+The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha` or `react-google-recaptcha-v3`.
 
 To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
 
