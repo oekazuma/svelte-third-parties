@@ -63,23 +63,23 @@
   /** The call of `executeAsync` that waits for a token. */
   let waiting: { resolve: (token: string) => void; reject: (error: Error) => void } | undefined;
 
+  // `waiting` ends before the page hears of it, because the page may start the next call in its handler
   function fail(error: Error) {
     requested = false;
-    onErrored?.(error);
     waiting?.reject(error);
     waiting = undefined;
+    onErrored?.(error);
   }
 
   async function load() {
     if (loading || api) return;
     loading = true;
     try {
-      const result = await loadRecaptcha({ enterprise, useRecaptchaNet, nonce });
+      const result = await loadRecaptcha({ enterprise, useRecaptchaNet, nonce }).finally(() => (loading = false));
       if (!removed) api = result;
     } catch (error) {
       if (!removed) fail(error as Error);
     }
-    loading = false;
   }
 
   function expire() {
@@ -126,9 +126,9 @@
           ...parameters,
           callback: (token: string) => {
             hasToken = true;
-            onChange?.(token);
             waiting?.resolve(token);
             waiting = undefined;
+            onChange?.(token);
           },
           'expired-callback': expire,
           'error-callback': () => fail(new Error('reCAPTCHA could not reach Google or did not accept the key'))

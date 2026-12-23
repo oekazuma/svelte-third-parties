@@ -150,7 +150,7 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 - It needs a key for a checkbox or for the invisible type. For a key that gives a score (reCAPTCHA v3) there is no component yet: keep the code that the project has, and tell the user.
 - Set `enterprise` when the project loads `enterprise.js` or when the key was created in Google Cloud. Otherwise leave it out, and ask when you cannot tell.
 - The server has to check the token, or the widget protects nothing. Keep the check that the project has. When there is none, add it to the form action, and the names of its variables to the example file of the project. The secret key and the API key are secrets: read them from a private environment variable (`$app/env/private` in SvelteKit 3, `$env/static/private` in SvelteKit 2), never write them into the code, and ask the user to set them instead of sending them to you. Without a server, tell the user that reCAPTCHA cannot work.
-- A token works once. Call `reset()` after the server has answered. `executeAsync()` does that by itself.
+- A token works once. Call `reset()` after the server has answered. A form that calls `executeAsync()` for each submission does not need it, because the call clears the old token before it asks for a new one. Until then `getValue()` returns the old one.
 - Do not disable the button while `executeAsync()` waits, because Google does not tell when the visitor closes the challenge.
 - `window.recaptchaOptions` becomes the props `enterprise`, `useRecaptchaNet` and `nonce`. The section "Migrating from `react-google-recaptcha`" of the README lists the rest. Remove the script tag that the component replaces.
 

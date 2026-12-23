@@ -27,7 +27,7 @@ let failed = false;
 export async function loadRecaptcha({ enterprise, useRecaptchaNet, nonce }: RecaptchaOptions): Promise<Recaptcha> {
   const host = useRecaptchaNet ? 'www.recaptcha.net' : 'www.google.com';
   const url = new URL(`https://${host}/recaptcha/${enterprise ? 'enterprise' : 'api'}.js?render=explicit`);
-  await requestScript(url, { nonce }).catch(() => {
+  const { target } = await requestScript(url, { nonce }).catch(() => {
     throw failure();
   });
 
@@ -46,10 +46,17 @@ export async function loadRecaptcha({ enterprise, useRecaptchaNet, nonce }: Reca
   main ??= document.querySelector<HTMLScriptElement>('script[src*="/recaptcha/releases/"]') ?? undefined;
 
   await new Promise<void>((resolve, reject) => {
-    api.ready(resolve);
-    main?.addEventListener('error', () => {
+    const fail = () => {
       failed = true;
       reject(failure());
+    };
+    main?.addEventListener('error', fail);
+    // When the page had the first script already, the error may have come before anyone could listen
+    const timer = target instanceof HTMLScriptElement ? undefined : setTimeout(fail, 10_000);
+    api.ready(() => {
+      clearTimeout(timer);
+      failed = false;
+      resolve();
     });
   });
   return api;

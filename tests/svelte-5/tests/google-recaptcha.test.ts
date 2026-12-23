@@ -217,6 +217,52 @@ test('a later call takes the place of one that still waits', async ({ page }) =>
     .toEqual([expect.stringMatching(/^first failed: /), 'change token1', 'second token1']);
 });
 
+test('keeps a call that starts inside of a callback apart from the one that ends', async ({ page }) => {
+  await page.goto('/recaptchaInvisible');
+  await click(page, 'Send again from the callback');
+  await expect.poll(() => log(page)).toEqual(['change token1', 'first token1', 'change token2', 'again token2']);
+
+  await hold(page, true);
+  await click(page, 'Send again from the callback');
+  await expect(page.locator('iframe[name="c-0"]')).toHaveCount(1);
+  await hold(page, false);
+  await fake(page, 'fail', 0);
+  await fake(page, 'answer', 0);
+  await expect
+    .poll(async () => (await log(page)).slice(4))
+    .toEqual(['error', expect.stringMatching(/^first failed: /), 'change token3', 'again token3']);
+});
+
+test('starts to load again inside of the callback of a failure', async ({ page }) => {
+  await page.route(API, (route) => route.abort(), { times: 1 });
+  await page.goto('/recaptchaInvisible');
+  await click(page, 'Send again from the callback');
+  await expect
+    .poll(() => log(page))
+    .toEqual(['error', expect.stringMatching(/^first failed: /), 'change token1', 'again token1']);
+});
+
+test('gives up on a script of the page that failed before, and loads it again', async ({ page }) => {
+  await page.clock.install();
+  await page.route(MAIN, (route) => route.abort(), { times: 1 });
+  await page.route('**/recaptchaInvisible', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body: (await response.text()).replace('<head>', `<head><script src="${API}"></script>`)
+    });
+  });
+  await page.goto('/recaptchaInvisible');
+  await click(page, 'Send');
+  await expect(page.locator('script[src*="/recaptcha/releases/"]')).toHaveCount(1);
+  expect(await log(page)).toEqual([]);
+  await page.clock.fastForward(10_000);
+  await expect.poll(() => log(page)).toEqual(['error', expect.stringMatching(/^first failed: /)]);
+  await click(page, 'Send');
+  await expect.poll(async () => (await log(page)).at(-1)).toBe('first token1');
+  await expect(loaders(page)).toHaveCount(1);
+});
+
 /** Lets a call wait until the test is ready for its answer, as when Google shows a challenge. */
 const hold = (page: Page, held: boolean) =>
   page.evaluate((held) => void ((window as unknown as StandIn).hold = held), held);
