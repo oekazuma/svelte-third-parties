@@ -4,7 +4,7 @@ import { requestScript } from '../load-script.js';
 export interface Recaptcha {
   ready(callback: () => void): void;
   render(container: HTMLElement, parameters: Record<string, unknown>): number;
-  execute(id: number): PromiseLike<string>;
+  execute(id: number, options?: { action?: string }): PromiseLike<string>;
   getResponse(id: number): string;
   reset(id: number): void;
 }
@@ -19,6 +19,16 @@ export interface RecaptchaOptions {
 }
 
 const failure = () => new Error('reCAPTCHA failed to load');
+
+/** Google itself rejects without a reason. */
+export const unanswered = () => new Error('reCAPTCHA could not reach Google or did not accept the key');
+
+/** Google leaves the challenge, which it adds to the end of the page, also when it is open. */
+export function removeChallenge(container: HTMLElement) {
+  const name = container.querySelector('iframe')?.name.replace(/^a-/, 'c-');
+  const frame = name && document.querySelector(`body > div iframe[name="${CSS.escape(name)}"]`);
+  if (frame) frame.closest('body > div')?.remove();
+}
 
 /** The script with the code, which the first script adds. `ready` stays silent when it does not load. */
 let main: HTMLScriptElement | undefined;

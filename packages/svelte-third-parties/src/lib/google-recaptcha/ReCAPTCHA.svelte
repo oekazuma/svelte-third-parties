@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
   import { waitFor, whenNear, type LoadTrigger } from '../load-script.js';
-  import { loadRecaptcha, type Recaptcha, type RecaptchaOptions } from './api.js';
+  import { loadRecaptcha, removeChallenge, unanswered, type Recaptcha, type RecaptchaOptions } from './api.js';
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'>, RecaptchaOptions {
     /** The site key, which is public. */
@@ -99,13 +99,6 @@
     };
   });
 
-  /** Google leaves the challenge, which it adds to the end of the page, also when it is open. */
-  function removeChallenge(container: HTMLElement) {
-    const name = container.querySelector('iframe')?.name.replace(/^a-/, 'c-');
-    const frame = name && document.querySelector(`body > div iframe[name="${CSS.escape(name)}"]`);
-    if (frame) frame.closest('body > div')?.remove();
-  }
-
   $effect(() => {
     if (!api) return;
     const recaptcha = api;
@@ -131,7 +124,7 @@
             onChange?.(token);
           },
           'expired-callback': expire,
-          'error-callback': () => fail(new Error('reCAPTCHA could not reach Google or did not accept the key'))
+          'error-callback': () => fail(unanswered())
         });
       } catch (error) {
         container.remove();

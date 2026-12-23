@@ -55,8 +55,16 @@ const main = `(() => {
       return id;
     },
     // Without a reset it gives neither a second token nor a call of the callback.
-    async execute(id) {
+    async execute(id, { action } = {}) {
       const client = find(id);
+      if (client.options.sitekey === 'wrong') {
+        client.options['error-callback']?.();
+        throw new Error();
+      }
+      // A key that gives a score answers every call
+      if (client.options.sitekey === 'score') {
+        return new Promise((resolve) => window.hold || setTimeout(() => resolve('token' + ++tokens + ' ' + action), 50));
+      }
       if (client.response || client.timer) return '';
       if (!document.querySelector('iframe[name="c-' + id + '"]')) {
         document.body.append(document.createElement('div'));
@@ -339,6 +347,120 @@ for (const [name, url] of [
     await expect.poll(async () => (await log(page)).at(-1)).toBe('first token1');
   });
 }
+
+test('gives a token for each action, with one script for both types', async ({ page }) => {
+  await page.goto('/recaptchaScore?both');
+  await expect(page.locator('body > div:last-child iframe[name^="a-"]')).toHaveCount(1);
+  await click(page, 'Send');
+  await expect.poll(() => log(page)).toEqual(['token1 login']);
+  await click(page, 'Send two');
+  await expect.poll(() => log(page)).toEqual(['token1 login', 'token2 one', 'token3 two']);
+  await expect(loaders(page)).toHaveCount(1);
+  await expect(loaders(page)).toHaveAttribute('src', API);
+  expect(await loaders(page).evaluate((script: HTMLScriptElement) => script.nonce)).toBe('abc');
+  const options = await page.evaluate(() =>
+    (window as unknown as StandIn).fake.clients.map((client) => client.options)
+  );
+  expect(options).toHaveLength(2);
+  expect(options).toContainEqual({ sitekey: 'score', size: 'invisible', hl: 'ja', theme: 'light' });
+});
+
+test('verifies on its own when it appears and when it has to, but not for a new handler', async ({ page }) => {
+  await page.goto('/recaptchaScore?verify&container');
+  await expect.poll(() => log(page)).toEqual(['verify token1 view']);
+  await click(page, 'Refresh');
+  await expect.poll(() => log(page)).toEqual(['verify token1 view', 'verify token2 view']);
+  await click(page, 'Other handler');
+  await page.waitForTimeout(200);
+  await click(page, 'Other action');
+  await expect.poll(() => log(page)).toEqual(['verify token1 view', 'verify token2 view', 'renamed token3 buy']);
+});
+
+test('shows the badge in an element of the page, also when that comes back', async ({ page }) => {
+  await page.goto('/recaptchaScore?container');
+  const badge = page.locator('#place iframe');
+  await expect(badge).toHaveCount(1);
+  const last = () => page.evaluate(() => (window as unknown as StandIn).fake.clients.at(-1)!.options);
+  expect(await last()).toMatchObject({ badge: 'inline', theme: 'light' });
+  await click(page, 'Same parameters');
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => (window as unknown as StandIn).fake.clients.length)).toBe(1);
+  await click(page, 'Dark');
+  await expect.poll(async () => (await last()).theme).toBe('dark');
+  await expect(badge).toHaveCount(1);
+
+  await click(page, 'Toggle place');
+  await click(page, 'Send');
+  await expect.poll(() => log(page)).toEqual([expect.stringMatching(/^login failed: .*place/)]);
+  await click(page, 'Toggle place');
+  await click(page, 'Send');
+  await expect.poll(async () => (await log(page)).at(-1)).toBe('token1 login');
+  await expect(badge).toHaveCount(1);
+});
+
+test('ends the calls for a score when the provider goes away', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('/recaptchaScore?verify');
+  await expect.poll(() => log(page)).toEqual(['verify token1 view']);
+  await hold(page, true);
+  await click(page, 'Send');
+  await page.waitForTimeout(100);
+  await click(page, 'Toggle');
+  await expect.poll(async () => (await log(page)).at(-1)).toMatch(/^login failed: .*removed/);
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await hold(page, false);
+  await click(page, 'Toggle');
+  await expect.poll(async () => (await log(page)).at(-1)).toBe('verify token2 view');
+  expect(errors).toEqual([]);
+});
+
+test('waits with the score for the visitor or for a call', async ({ page }) => {
+  await page.goto('/recaptchaScore?trigger');
+  await page.waitForTimeout(200);
+  await expect(loaders(page)).toHaveCount(0);
+  await click(page, 'Send');
+  await expect.poll(() => log(page)).toEqual(['token1 login']);
+
+  await page.goto('/recaptchaScore?trigger');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('iframe[name^="a-"]')).toHaveCount(1);
+  expect(await log(page)).toEqual([]);
+});
+
+test('tells why there is no score, and recovers', async ({ page }) => {
+  await page.route(API, (route) => route.abort(), { times: 2 });
+  await page.goto('/recaptchaScore?verify');
+  await expect.poll(() => log(page)).toEqual(['verify failed: reCAPTCHA failed to load']);
+  await click(page, 'Send');
+  await expect.poll(async () => (await log(page)).at(-1)).toBe('login failed: reCAPTCHA failed to load');
+  await click(page, 'Send');
+  await expect.poll(async () => (await log(page)).at(-1)).toBe('token1 login');
+  await click(page, 'Toggle key');
+  await click(page, 'Send');
+  await expect.poll(async () => (await log(page)).at(-1)).toMatch(/^login failed: .*did not accept the key/);
+  await click(page, 'Toggle key');
+  await click(page, 'Send');
+  await expect.poll(async () => (await log(page)).at(-1)).toBe('token2 login');
+});
+
+test('does not take an empty token of another type of key for a score', async ({ page }) => {
+  await page.goto('/recaptchaScore?key=key');
+  await click(page, 'Send two');
+  await expect
+    .poll(() => log(page))
+    .toEqual([
+      expect.stringMatching(/^one failed: .*gives a score/),
+      expect.stringMatching(/^two failed: .*gives a score/)
+    ]);
+});
+
+test('gives a score with reCAPTCHA Enterprise', async ({ page }) => {
+  await page.goto('/recaptchaScore?enterprise');
+  await click(page, 'Send');
+  await expect.poll(() => log(page)).toEqual(['token1 login']);
+  await expect(loaders(page)).toHaveAttribute('src', /^https:\/\/www\.recaptcha\.net\/recaptcha\/enterprise\.js/);
+});
 
 test('uses reCAPTCHA Enterprise from recaptcha.net', async ({ page }) => {
   await page.goto('/recaptchaInvisible?enterprise');

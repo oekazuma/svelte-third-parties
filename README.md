@@ -20,7 +20,7 @@ Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikT
 - Google Maps Embed
 - Interactive Google Maps with markers, clusters, info windows, shapes and your own controls
 - Google Maps as an image
-- Google reCAPTCHA, as a checkbox or invisible
+- Google reCAPTCHA, as a checkbox, invisible or with a score
 - Any other script, with a component like `next/script`
 
 ## Set up with an AI agent
