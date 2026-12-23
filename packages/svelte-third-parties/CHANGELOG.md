@@ -1,5 +1,12 @@
 # svelte-third-parties
 
+## 0.6.0
+
+### Minor Changes
+
+- 5c3a861: Add `MarkerClusterer`, `StaticMap` and `createStaticMapsUrl` to `svelte-third-parties/google-maps`. `MarkerClusterer` puts markers that are close to each other into one cluster, which can show your own content. `StaticMap` shows a map as an image, without JavaScript.
+- e910243: Add `ReCAPTCHA` to `svelte-third-parties/google-recaptcha`. It shows the checkbox of Google reCAPTCHA near the viewport, or works without one, and has the props of `react-google-recaptcha`. `executeAsync()` gives a new token each time.
+
 ## 0.5.0
 
 ### Minor Changes
