@@ -59,6 +59,8 @@ Each vendor has its own entry point: `svelte-third-parties/google`, `/google-map
 - A shape that is not `clickable` cannot be dragged and gets no mouse events in the real API, so `shape.svelte.ts` turns it on for every handler. `@vis.gl/react-google-maps` does so only for `onClick`.
 - `setPath` and `setPaths` put new lists of points in place, which need new listeners. While the visitor drags a shape, Google moves its points one by one, and `watchPoints` makes one report of them, before `onDragEnd`.
 - When Google rejects the key, it replaces the methods of its objects with ones that return nothing, and `getPath` even throws. `Map` therefore removes the map and everything in it. What runs in a cleanup has to cope with such objects.
+- `@googlemaps/markerclusterer` draws again only when the list of its markers or the zoom changes, not when a marker moves or the map is another one. `MarkerClusterer` therefore takes a marker out and puts it back when it moves, and creates a clusterer for each map. Inside of it `AdvancedMarker` never sets `map` itself.
+- To take a marker off the map ends the dragging, so `MarkerClusterer` waits for `gmp-dragend` before it draws again.
 - The stand-in does not prove that a change to the map works with the real API. Without a key the API still draws a map, with a watermark and a dialog, which is enough to try markers, windows and dragging.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 

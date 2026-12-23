@@ -5,14 +5,14 @@ description: Set up svelte-third-parties, the Svelte components for Google Analy
 
 # svelte-third-parties
 
-| Import from                        | Exports                                                                                                                                              |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `svelte-third-parties/google`      | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent`                             |
-| `svelte-third-parties/google-maps` | `APIProvider`, `Map`, `AdvancedMarker`, `Pin`, `InfoWindow`, `Circle`, `Polygon`, `Polyline`, `Rectangle`, `MapControl`, `ControlPosition`, `useMap` |
-| `svelte-third-parties/meta`        | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                                                    |
-| `svelte-third-parties/script`      | `Script`, as the default export                                                                                                                      |
-| `svelte-third-parties/tiktok`      | `TikTokPixel`, `sendTikTokEvent`, `updateTikTokConsent`                                                                                              |
-| `svelte-third-parties/vimeo`       | `VimeoEmbed`                                                                                                                                         |
+| Import from                        | Exports                                                                                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `svelte-third-parties/google`      | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent`                                                                                    |
+| `svelte-third-parties/google-maps` | `APIProvider`, `Map`, `AdvancedMarker`, `Pin`, `InfoWindow`, `Circle`, `Polygon`, `Polyline`, `Rectangle`, `MapControl`, `MarkerClusterer`, `ControlPosition`, `useMap`, `StaticMap`, `createStaticMapsUrl` |
+| `svelte-third-parties/meta`        | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                                                                                                           |
+| `svelte-third-parties/script`      | `Script`, as the default export                                                                                                                                                                             |
+| `svelte-third-parties/tiktok`      | `TikTokPixel`, `sendTikTokEvent`, `updateTikTokConsent`                                                                                                                                                     |
+| `svelte-third-parties/vimeo`       | `VimeoEmbed`                                                                                                                                                                                                |
 
 The README of the package (`node_modules/svelte-third-parties/README.md`) lists every prop. Read the section of each component you use.
 
@@ -137,7 +137,10 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 - Put buttons, links and fields in an `InfoWindow`. In a marker with an `onClick` they do not work with the keyboard.
 - `Circle`, `Polygon`, `Polyline` and `Rectangle` take the options of Google as props. A handler for changes, such as `onPathsChanged` or `onCenterChanged`, lets the visitor drag or edit the shape. When the page needs the handler but the visitor should not change the shape, also set `draggable={false}` and `editable={false}`.
 - An element that the project pushes to `map.controls` becomes the content of `<MapControl position={ControlPosition.TOP_RIGHT}>`.
-- `google.maps.Marker` becomes `AdvancedMarker`. Marker clusters, layers and other parts of the API have no component: use them in `$effect` with `useMap().current`, and undo them in its cleanup.
+- `google.maps.Marker` becomes `AdvancedMarker`.
+- Code that uses `@googlemaps/markerclusterer` becomes `<MarkerClusterer>` around the markers. `algorithmOptions`, `renderer` and `onClusterClick` stay the same, and a `cluster` snippet replaces a renderer that only builds HTML. Remove the package from the project when nothing else uses it. When the code passes an `algorithm`, keep it in `$effect` with `useMap().current` instead.
+- Layers and other parts of the API have no component: use them in `$effect` with `useMap().current`, and undo them in its cleanup.
+- An `<img>` from `https://maps.googleapis.com/maps/api/staticmap` becomes `<StaticMap url={createStaticMapsUrl({ apiKey, width, height, … })} alt="…" />`, outside of `APIProvider`. When its URL has a `signature`, keep the code that builds and signs it on the server, and pass that URL as `url`.
 
 ## 5. Other services
 

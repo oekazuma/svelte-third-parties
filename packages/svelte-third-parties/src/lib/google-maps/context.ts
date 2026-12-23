@@ -16,6 +16,7 @@ interface CurrentMap {
 
 const PROVIDER = Symbol('google-maps-provider');
 const MAP = Symbol('google-maps-map');
+const CLUSTERER = Symbol('google-maps-clusterer');
 
 export const setProvider = (provider: Provider) => setContext(PROVIDER, provider);
 
@@ -24,6 +25,12 @@ export function getProvider(name: string): Provider {
   if (!provider) throw new Error(`svelte-third-parties: ${name} has to be inside of APIProvider`);
   return provider;
 }
+
+/** Takes over a marker, until the function that it returns is called. */
+type AddToClusterer = (marker: google.maps.marker.AdvancedMarkerElement) => () => void;
+
+export const setClusterer = (add: AddToClusterer) => setContext(CLUSTERER, add);
+export const getClusterer = () => getContext<AddToClusterer | undefined>(CLUSTERER);
 
 export const setMap = (map: CurrentMap) => setContext(MAP, map);
 

@@ -452,7 +452,7 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 
 ## Interactive Google Maps
 
-`svelte-third-parties/google-maps` draws maps with your own markers and info windows, using the [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript). The components have the same names and props as those of [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/). To show one place without content of your own, [`GoogleMapsEmbed`](#google-maps-embed) is lighter.
+`svelte-third-parties/google-maps` draws maps with your own markers and info windows, using the [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript). The components have the same names and props as those of [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/), and there is a `MarkerClusterer` in addition. To show one place without content of your own, [`GoogleMapsEmbed`](#google-maps-embed) and [`StaticMap`](#staticmap) are lighter.
 
 ```svelte
 <script>
@@ -538,6 +538,36 @@ Google does not support buttons, links and fields inside of a marker with an `on
 <AdvancedMarker position={station}><Pin background="#0f9d58" borderColor="#006425" glyphText="A" /></AdvancedMarker>
 ```
 
+### `MarkerClusterer`
+
+`MarkerClusterer` puts markers that are close to each other into one cluster, with [`@googlemaps/markerclusterer`](https://github.com/googlemaps/js-markerclusterer). A click on a cluster zooms in on its markers. The page downloads that library only when it renders this component.
+
+```svelte
+<MarkerClusterer algorithmOptions={{ radius: 80 }}>
+  {#each stations as station (station.id)}
+    <AdvancedMarker position={station.position} title={station.name} />
+  {/each}
+
+  {#snippet cluster({ count })}
+    <span class="cluster">{count} stations</span>
+  {/snippet}
+</MarkerClusterer>
+```
+
+| Prop               | Type                               | Description                                                                                                                                                                                  |
+| ------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `children`         | `Snippet`                          | The `AdvancedMarker`s.                                                                                                                                                                       |
+| `cluster`          | `Snippet<[Cluster, ClusterStats]>` | Your own content in place of the circle with the number. The first parameter has `count`, `position` and `markers`.                                                                          |
+| `onClusterClick`   | `(event, cluster, map) => void`    | Runs in place of zooming in.                                                                                                                                                                 |
+| `algorithmOptions` | `object`                           | `radius` in pixels (default: 60), `maxZoom`, the last zoom with clusters (default: 16), `minPoints` and the other [options of supercluster](https://github.com/mapbox/supercluster#options). |
+| `renderer`         | `Renderer`                         | An object that creates the marker of a cluster, for code that you already have. `cluster` takes precedence.                                                                                  |
+| `clusterer`        | `MarkerClusterer`                  | The clusterer itself, for `bind:clusterer`.                                                                                                                                                  |
+
+- The default cluster has an English name for screen readers, `Cluster of 3 markers`. Use `cluster` to write it in the language of the page.
+- An `InfoWindow` closes when its marker goes into a cluster.
+- While the visitor drags a marker, the clusters stay as they are. They are drawn again when the marker is dropped.
+- For another algorithm, create the clusterer of the library yourself with [`useMap`](#usemap).
+
 ### `InfoWindow`
 
 | Prop            | Type                    | Description                                                                        |
@@ -617,6 +647,34 @@ The other [options of the API](https://developers.google.com/maps/documentation/
 
 The package brings the types of `google.maps`.
 
+### `StaticMap`
+
+`StaticMap` shows a map as an image of the [Maps Static API](https://developers.google.com/maps/documentation/maps-static/overview). It needs no `APIProvider` and no JavaScript, so it also works with `csr = false`. Enable that API for the key.
+
+```svelte
+<script>
+  import { createStaticMapsUrl, StaticMap } from 'svelte-third-parties/google-maps';
+
+  const url = createStaticMapsUrl({
+    apiKey: 'XYZ',
+    width: 600,
+    height: 300,
+    scale: 2,
+    center: 'Tokyo Station',
+    zoom: 14,
+    markers: [{ location: 'Tokyo Station', color: 'red' }]
+  });
+</script>
+
+<StaticMap {url} alt="Map of the area around Tokyo Station" width="600" height="300" />
+```
+
+`createStaticMapsUrl` requires `apiKey`, `width` and `height`. The image has at most 640 × 640 pixels, and `scale: 2` doubles them for sharp screens. It also takes `center`, `zoom`, `format`, `mapType`, `language`, `region`, `mapId`, `markers`, `paths`, `visible` and `style`. A location is `{ lat, lng }` or the name of a place. `center` and `zoom` are not needed when `markers`, `paths` or `visible` say what to show.
+
+`StaticMap` passes other attributes, such as `class` and `onerror`, to the `<img>`. It loads near the viewport, unless you set `loading="eager"`, and is as wide as its parent, unless you set `width`. Say in `alt` what the map shows.
+
+The key is a part of the URL and visible to everyone, so [restrict it](https://developers.google.com/maps/documentation/maps-static/get-api-key#restrict_key) to your website and to this API. A [digital signature](https://developers.google.com/maps/documentation/maps-static/digital-signature) needs a secret: add it to the URL on the server, never in the browser.
+
 ### Migrating from `@vis.gl/react-google-maps`
 
 | React                                         | Svelte                                                                           |
@@ -630,6 +688,7 @@ The package brings the types of `google.maps`.
 | `polygon` and `polyline` with your own object | The same, when the object is there from the start                                |
 | `ref` of a shape                              | `bind:circle`, `bind:polygon`, `bind:polyline` or `bind:rectangle`               |
 | A path as an `MVCArray`                       | An array of points                                                               |
+| `new MarkerClusterer(…)` in an effect         | `MarkerClusterer` around the markers                                             |
 | `Marker` and 3D maps                          | Not available. Use `AdvancedMarker`, or the API through `useMap()`               |
 
 ## Other scripts
@@ -697,6 +756,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `Map`                                           | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
 | `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
 | `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
+| `StaticMap`                                     | `img-src`                | `https://maps.googleapis.com`                                                                               |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
 
 The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) also lists `'unsafe-eval'` for `Map`, which a map with the default settings does not use. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.

@@ -42,7 +42,7 @@ const fakeApi = `(() => {
     }
     emit(type, event) { for (const entry of this[listeners]) if (entry.type === type) entry.handler(event); }
   };
-  const latLng = ({ lat, lng }) => {
+  const latLng = ({ lat, lng } = {}) => {
     const value = typeof lat === 'function' ? { lat: lat(), lng: lng() } : { lat, lng };
     return { lat: () => value.lat, lng: () => value.lng, toJSON: () => value };
   };
@@ -134,12 +134,14 @@ const fakeApi = `(() => {
     getHeading() { return this.camera.heading; }
     getTilt() { return this.camera.tilt; }
     getBounds() { return { toJSON: () => ({ north: 1, south: 0, east: 1, west: 0 }) }; }
+    getProjection() { return {}; }
+    getMapCapabilities() { return { isAdvancedMarkersAvailable: true }; }
     getMapTypeId() { return this.options.mapTypeId ?? 'roadmap'; }
-    fitBounds(bounds, padding) { this.bounds = { ...bounds, padding }; }
+    fitBounds(bounds, padding) { this.bounds = { ...(bounds.toJSON?.() ?? bounds), padding }; }
     setOptions(options) { if (Object.keys(options).length) this.optionCalls.push(options); }
     moveCamera({ center, ...camera }) {
       Object.assign(this.camera, camera, center && { center: latLng(center) });
-      setTimeout(() => this.emit('bounds_changed'));
+      setTimeout(() => { this.emit('bounds_changed'); this.emit('idle'); });
     }
   }
   class InfoWindow extends observable(Object) {
@@ -171,10 +173,13 @@ const fakeApi = `(() => {
   class AdvancedMarkerElement extends HTMLElement {
     #map = null;
     #content = null;
-    constructor() {
+    constructor(options) {
       super();
+      Object.assign(this, options);
       this.addEventListener('click', () => this.gmpClickable && this.dispatchEvent(new Event('gmp-click')));
     }
+    // The real one also becomes clickable with it
+    addListener(type, handler) { this.gmpClickable = true; this.addEventListener(type, handler); }
     set map(map) { this.#map = map; if (map) map.pane.append(this); else this.remove(); }
     get map() { return this.#map; }
     set content(content) { this.#content = content; this.replaceChildren(content ?? 'pin'); }
@@ -186,6 +191,27 @@ const fakeApi = `(() => {
     constructor({ background, glyphText }) {
       super();
       Object.assign(this.dataset, { background, glyphText });
+    }
+  }
+  // Functions, because the clusterer copies the methods of the prototype with for…in
+  function OverlayView() {}
+  Object.assign(OverlayView.prototype, {
+    getMap() { return this.overlayMap; },
+    getProjection() { return {}; },
+    setMap(map) {
+      if (this.overlayMap) this.onRemove();
+      this.overlayMap = map;
+      if (map) this.onAdd();
+    },
+    addListener(type, handler) { (this[listeners] ??= []).push({ type, handler }); }
+  });
+  class LatLngBounds {
+    points = [];
+    constructor(...points) { points.forEach((point) => point && this.extend(point)); }
+    extend(point) { this.points.push(latLng(point).toJSON()); }
+    toJSON() {
+      const lats = this.points.map(({ lat }) => lat), lngs = this.points.map(({ lng }) => lng);
+      return { south: Math.min(...lats), west: Math.min(...lngs), north: Math.max(...lats), east: Math.max(...lngs) };
     }
   }
   // The real methods return nothing any more after Google has rejected the key
@@ -202,11 +228,20 @@ const fakeApi = `(() => {
   customElements.define('gmp-pin', PinElement);
   setTimeout(() => {
     Object.assign(google.maps, {
-      importLibrary: async (name) => (name === 'maps' ? { Map, InfoWindow } : { AdvancedMarkerElement, PinElement }),
-      InfoWindow, Circle, Polygon, Polyline, Rectangle,
-      LatLng: class { constructor(position) { return latLng(position); } },
+      importLibrary: async (name) => {
+        if (name === 'maps') return { Map, InfoWindow };
+        return (google.maps.marker = { AdvancedMarkerElement, PinElement });
+      },
+      Map, Marker: { MAX_ZINDEX: 1000000 }, OverlayView, LatLngBounds, InfoWindow, Circle, Polygon, Polyline, Rectangle,
+      LatLng: class { constructor(lat, lng) { return latLng(typeof lat === 'number' ? { lat, lng } : (lat ?? {})); } },
       Size: class { constructor(width, height) { Object.assign(this, { width, height }); } },
-      event: { clearInstanceListeners: (target) => (target[listeners] = []) }
+      event: {
+        clearInstanceListeners: (target) => (target[listeners] = []),
+        removeListener: (listener) => listener.remove(),
+        trigger: (target, type, ...args) => {
+          for (const entry of target[listeners] ?? []) if (entry.type === type) entry.handler(...args);
+        }
+      }
     });
     google.maps.__ib__?.();
   });
@@ -586,4 +621,110 @@ test('uses the API that the page has loaded in another way', async ({ page }) =>
   await page.goto('/googleMapsOptions');
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(apiScript(page)).toHaveCount(0);
+});
+
+const titles = (page: Page) =>
+  page
+    .locator('gmp-advanced-marker')
+    .evaluateAll((markers) => markers.map((marker) => (marker as HTMLElement).title || 'own').sort());
+
+test('puts markers that are close to each other into a cluster', async ({ page }) => {
+  await page.goto('/googleMapsClusters');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers', 'far']);
+
+  await click(page, 'Remove the last');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers']);
+  await click(page, 'Add one');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 4 markers']);
+  await click(page, 'Move the first');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers', 'a']);
+  await click(page, 'Move all');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 4 markers']);
+
+  await click(page, 'Dark');
+  await expect.poll(() => page.evaluate(() => (window as unknown as FakeWindow).maps.length)).toBe(2);
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 4 markers']);
+
+  await click(page, 'Toggle clusterer');
+  await expect.poll(() => titles(page)).toEqual([]);
+  await click(page, 'Toggle clusterer');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 4 markers']);
+  await click(page, 'Fewer clusters');
+  await expect.poll(() => titles(page)).toEqual(['a', 'b', 'c', 'd']);
+});
+
+test('leaves a marker in place while the visitor drags it', async ({ page }) => {
+  await page.goto('/googleMapsClusters');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers', 'far']);
+  const drag = (type: string, lat?: number) =>
+    page.getByTitle('far').evaluate(
+      async (marker, { type, lat }) => {
+        let removed = false;
+        const observer = new MutationObserver(() => (removed = true));
+        observer.observe(marker.parentElement!, { childList: true });
+        if (lat) Object.assign(marker, { position: { lat, lng: 139.763 } });
+        marker.dispatchEvent(new Event(type));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        observer.disconnect();
+        return removed;
+      },
+      { type, lat }
+    );
+  expect(await drag('gmp-dragstart')).toBe(false);
+  expect(await drag('gmp-drag', 35.684)).toBe(false);
+  expect(await drag('gmp-drag', 35.683)).toBe(false);
+  expect(await drag('gmp-dragend')).toBe(true);
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 4 markers']);
+});
+
+test('a click on a cluster zooms in, or does what the page wants', async ({ page }) => {
+  await page.goto('/googleMapsClusters');
+  await page.getByTitle('Cluster of 3 markers').click();
+  const bounds = () => page.evaluate(() => (window as unknown as FakeWindow).maps[0].bounds);
+  await expect.poll(bounds).toMatchObject({ south: 35.68, west: 139.76, north: 35.682, east: 139.762 });
+
+  await click(page, 'Own click');
+  await page.getByTitle('Cluster of 3 markers').click();
+  await expect(log(page)).toHaveText('cluster');
+});
+
+test('shows content of the page in a cluster', async ({ page }) => {
+  await page.goto('/googleMapsClusters');
+  await click(page, 'Own clusters');
+  await expect.poll(() => titles(page)).toEqual(['far', 'own']);
+  await click(page, '3 places, 0 clicks');
+  await click(page, 'Add one');
+  await expect.poll(() => titles(page)).toEqual(['far', 'own']);
+  await expect(page.getByText('4 places, 1 clicks')).toHaveCount(1);
+  await expect(page.getByText('places,')).toHaveCount(1);
+  await click(page, 'Toggle clusterer');
+  await expect(page.getByText('places,')).toHaveCount(0);
+});
+
+test('a clusterer goes away quietly when Google rejects the key', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('/googleMapsClusters');
+  await expect.poll(() => titles(page)).toHaveLength(2);
+  await page.evaluate(() => (window as unknown as FakeWindow).rejectKey());
+  await expect(page.locator('gmp-advanced-marker')).toHaveCount(0);
+  await click(page, 'Add one');
+  await click(page, 'Toggle clusterer');
+  await click(page, 'Toggle clusterer');
+  await expect(log(page)).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
+test('renders a static map on the server, without inline handlers', async ({ page, request }) => {
+  const html = await (await request.get('/googleMapsClusters')).text();
+  expect(html).toContain('https://maps.googleapis.com/maps/api/staticmap?key=KEY');
+  expect(html).not.toContain('onload=');
+
+  await page.goto('/googleMapsClusters');
+  const map = page.getByRole('img', { name: 'Tokyo' });
+  await expect(map).toHaveAttribute('loading', 'lazy');
+  await expect(map).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+  await expect(map).toHaveAttribute('width', '100%');
+  await expect(map).toHaveAttribute('height', '200');
+  await expect(map).toHaveClass('static');
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { createDragEvent, importMarker } from './api.js';
-  import { getProvider, useMap } from './context.js';
+  import { getClusterer, getProvider, useMap } from './context.js';
 
   type Marker = google.maps.marker.AdvancedMarkerElement;
 
@@ -57,6 +57,7 @@
 
   const provider = getProvider('AdvancedMarker');
   const map = useMap();
+  const addToClusterer = getClusterer();
 
   // Not `marker`: the page may bind it to a variable that is not reactive.
   let element = $state.raw<Marker>();
@@ -126,7 +127,14 @@
 
   // The last effect, so that the marker is complete when it appears.
   $effect(() => {
-    if (element) element.map = map.current;
+    if (!element) return;
+    if (!addToClusterer) {
+      element.map = map.current;
+      return;
+    }
+    // The clusterer puts the marker on the map, and has to know when it moves, also when only the content of `position` changes.
+    void [position?.lat, position?.lng];
+    return addToClusterer(element);
   });
 </script>
 

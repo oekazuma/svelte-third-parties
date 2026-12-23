@@ -1,3 +1,4 @@
+import type { Cluster } from '@googlemaps/markerclusterer';
 import { requestScript } from '../load-script.js';
 
 export interface ApiOptions {
@@ -101,6 +102,15 @@ export const createCircle = (options: google.maps.CircleOptions) => new google.m
 export const createPolygon = (options: google.maps.PolygonOptions) => new google.maps.Polygon(options);
 export const createPolyline = (options: google.maps.PolylineOptions) => new google.maps.Polyline(options);
 export const createRectangle = (options: google.maps.RectangleOptions) => new google.maps.Rectangle(options);
+
+/** Above the other markers, as the default cluster of the library. */
+export const createClusterMarker = (map: google.maps.Map, { position, count }: Cluster, content: HTMLElement) =>
+  new google.maps.marker.AdvancedMarkerElement({
+    map,
+    position,
+    content,
+    zIndex: Number(google.maps.Marker.MAX_ZINDEX) + count
+  });
 
 export const createSize = ([width, height]: [number, number]) => new google.maps.Size(width, height);
 
