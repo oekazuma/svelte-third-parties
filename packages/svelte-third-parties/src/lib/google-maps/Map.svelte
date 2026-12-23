@@ -92,9 +92,15 @@
     };
   });
 
+  // Without `bounds`, which a page passes when it spreads the detail of `onCameraChanged`: Google would take it over as
+  // the bounds of the map
   const options = $derived(
-    Object.fromEntries(Object.entries(rest).filter(([name]) => !(name in eventTypes)))
+    Object.fromEntries(Object.entries(rest).filter(([name]) => name !== 'bounds' && !(name in eventTypes)))
   ) as google.maps.MapOptions;
+
+  // As text, because every prop counts as changed when a page spreads an object and replaces it, as with the camera.
+  // Google charges for each new map.
+  const fixed = $derived(JSON.stringify({ mapId, colorScheme, renderingType }));
 
   /** Where the previous map was, when a map takes its place. */
   let lastCamera: google.maps.MapOptions | undefined;
@@ -102,7 +108,7 @@
   $effect(() => {
     // Nothing in the map may use the API of a rejected key, so the map goes away
     if (!library || provider.rejected) return;
-    const fixed = { mapId, colorScheme, renderingType } as google.maps.MapOptions;
+    const fixedOptions = JSON.parse(fixed) as google.maps.MapOptions;
     const { Map } = library;
 
     return untrack(() => {
@@ -121,13 +127,32 @@
       const created = new Map(
         container,
         Object.fromEntries(
-          Object.entries({ ...options, ...camera, ...fixed }).filter(([, value]) => value !== undefined)
+          Object.entries({ ...options, ...camera, ...fixedOptions }).filter(([, value]) => value !== undefined)
         )
       );
-      if (defaultBounds && !lastCamera && !center) {
-        const { padding, ...bounds } = defaultBounds;
+      const area = lastCamera || center ? undefined : defaultBounds;
+      if (area) {
+        const { padding, ...bounds } = area;
         created.fitBounds(bounds, padding);
       }
+
+      // Google drops the heading and rounds the zoom of a new vector map, and accepts both only right after
+      // `renderingtype_changed`. That is one change of each. After another one, the value comes from the visitor or the
+      // page, and stays.
+      const changes = { heading: 0, zoom: 0 };
+      created.addListener('heading_changed', () => changes.heading++);
+      created.addListener('zoom_changed', () => changes.zoom++);
+      const drawn = created.addListener('renderingtype_changed', () => {
+        drawn.remove();
+        setTimeout(() => {
+          if (map !== created || created.getRenderingType() !== 'VECTOR') return;
+          const { heading, zoom } = camera;
+          const turn = heading && !created.getHeading() && changes.heading < 2;
+          const scale = zoom && !area && created.getZoom() === Math.round(zoom) && changes.zoom < 2;
+          // In one call, because it runs handlers of the page, and what they do with the camera has to come last
+          if (turn || scale) created.moveCamera({ ...(turn && { heading }), ...(scale && { zoom }) });
+        });
+      });
 
       map = created;
 
