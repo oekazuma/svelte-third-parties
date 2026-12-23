@@ -157,7 +157,9 @@ const fakeApi = `(() => {
     }
     moveCamera({ center, ...camera }) {
       if (camera.zoom && this.options.renderingType === 'VECTOR' && !this.fractional) camera.zoom = Math.round(camera.zoom);
-      Object.assign(this.camera, camera, center && { center: latLng(center) });
+      const before = this.camera;
+      this.camera = { ...before, ...camera, ...(center && { center: latLng(center) }) };
+      for (const name of ['heading', 'zoom']) if (before[name] !== this.camera[name]) this.emit(name + '_changed');
       setTimeout(() => { this.emit('bounds_changed'); this.emit('idle'); });
     }
   }
@@ -461,6 +463,27 @@ test('leaves the camera of a new vector map where the visitor has moved it', asy
   await start(page, 'VECTOR');
   await page.waitForTimeout(100);
   expect(await view(page)).toEqual([12, 10]);
+
+  // Also when that is where Google has put it
+  await page.reload();
+  await expect(log(page)).toHaveText('16 0 45');
+  await page.evaluate(() => {
+    const [map] = (window as unknown as FakeWindow).maps;
+    map.moveCamera({ zoom: 12, heading: 10 });
+    map.moveCamera({ zoom: 16, heading: 0 });
+  });
+  await start(page, 'VECTOR');
+  await page.waitForTimeout(100);
+  expect(await view(page)).toEqual([16, 0]);
+});
+
+test('does not bring back the zoom of a vector map that shows an area', async ({ page }) => {
+  await page.goto('/googleMapsVector?bounds');
+  // The zoom that Google finds for the area can be the rounded one of `defaultZoom`
+  await expect.poll(async () => (await view(page))?.[0]).toBe(15);
+  await start(page, 'VECTOR');
+  await page.waitForTimeout(100);
+  expect((await view(page))[0]).toBe(15);
 });
 
 test('does not turn a map that Google draws as an image', async ({ page }) => {

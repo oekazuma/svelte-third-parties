@@ -130,20 +130,26 @@
           Object.entries({ ...options, ...camera, ...fixedOptions }).filter(([, value]) => value !== undefined)
         )
       );
-      if (defaultBounds && !lastCamera && !center) {
-        const { padding, ...bounds } = defaultBounds;
+      const area = lastCamera || center ? undefined : defaultBounds;
+      if (area) {
+        const { padding, ...bounds } = area;
         created.fitBounds(bounds, padding);
       }
 
-      // Google drops the heading and rounds the zoom of a new vector map, and accepts both only right after this event.
-      // A value that is no longer the one Google has put there comes from the visitor or the page, and stays.
+      // Google drops the heading and rounds the zoom of a new vector map, and accepts both only right after
+      // `renderingtype_changed`. That is one change of each. After another one, the value comes from the visitor or the
+      // page, and stays.
+      const changes = { heading: 0, zoom: 0 };
+      created.addListener('heading_changed', () => changes.heading++);
+      created.addListener('zoom_changed', () => changes.zoom++);
       const drawn = created.addListener('renderingtype_changed', () => {
         drawn.remove();
         setTimeout(() => {
           if (map !== created || created.getRenderingType() !== 'VECTOR') return;
           const { heading, zoom } = camera;
-          if (heading && !created.getHeading()) created.moveCamera({ heading });
-          if (zoom && created.getZoom() === Math.round(zoom)) created.moveCamera({ zoom });
+          const { heading: turns, zoom: zooms } = changes;
+          if (heading && !created.getHeading() && turns < 2) created.moveCamera({ heading });
+          if (zoom && !area && created.getZoom() === Math.round(zoom) && zooms < 2) created.moveCamera({ zoom });
         });
       });
 
