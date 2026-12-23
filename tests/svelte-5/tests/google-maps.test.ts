@@ -178,7 +178,7 @@ const fakeApi = `(() => {
       Object.assign(this, options);
       this.addEventListener('click', () => this.gmpClickable && this.dispatchEvent(new Event('gmp-click')));
     }
-    // The clusterer uses it for `gmp-click`. Google documents only `addEventListener` for that event, but the real one
+    // The clusterer uses it for gmp-click. Google documents only addEventListener for that event, but the real one
     // accepts this too, with a warning, and becomes clickable.
     addListener(type, handler) { this.gmpClickable = true; this.addEventListener(type, handler); }
     set map(map) { this.#map = map; if (map) map.pane.append(this); else this.remove(); }
