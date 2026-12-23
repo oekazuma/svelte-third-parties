@@ -11,7 +11,7 @@ export interface StaticMapsMarker {
   icon?: string;
   /** The point of the icon that is at the location, such as `bottom` or `10,20`. */
   anchor?: string;
-  /** The density of the icon. */
+  /** Multiplies the size of the marker in pixels, for use with the `scale` of the map. */
   scale?: 1 | 2 | 4;
 }
 
@@ -93,7 +93,9 @@ export function createStaticMapsUrl({
   // Google allows only a few different icons, and the length of the URL has a limit too
   const locations = new Map<string, string[]>();
   for (const marker of markers) {
-    const look = describe(marker, marker.icon ? ['icon', 'anchor', 'scale'] : ['color', 'label', 'size']).join('|');
+    const look = describe(marker, marker.icon ? ['icon', 'anchor', 'scale'] : ['color', 'label', 'size', 'scale']).join(
+      '|'
+    );
     locations.set(look, [...(locations.get(look) ?? []), toText(marker.location)]);
   }
   for (const [look, texts] of locations) add('markers', [...(look ? [look] : []), ...texts].join('|'));

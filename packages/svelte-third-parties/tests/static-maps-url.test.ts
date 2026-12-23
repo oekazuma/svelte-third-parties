@@ -46,6 +46,7 @@ test('puts markers that look the same into one parameter', () => {
       { location: 'Berlin', color: 'red', label: undefined },
       { location: 'Hamburg', size: 'mid', label: 'A', color: 'blue' },
       { location: 'Munich' },
+      { location: 'Dresden', scale: 2 },
       { location: 'Cologne', icon: 'https://example.com/pin.png', anchor: 'bottom', scale: 2, color: 'blue' }
     ]
   });
@@ -53,6 +54,7 @@ test('puts markers that look the same into one parameter', () => {
     'color:blue|label:A|size:mid|1,2|Hamburg',
     'color:red|Berlin',
     'Munich',
+    'scale:2|Dresden',
     'icon:https://example.com/pin.png|anchor:bottom|scale:2|Cologne'
   ]);
 });

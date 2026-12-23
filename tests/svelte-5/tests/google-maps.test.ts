@@ -178,7 +178,8 @@ const fakeApi = `(() => {
       Object.assign(this, options);
       this.addEventListener('click', () => this.gmpClickable && this.dispatchEvent(new Event('gmp-click')));
     }
-    // The real one also becomes clickable with it
+    // The clusterer uses it for `gmp-click`. Google documents only `addEventListener` for that event, but the real one
+    // accepts this too, with a warning, and becomes clickable.
     addListener(type, handler) { this.gmpClickable = true; this.addEventListener(type, handler); }
     set map(map) { this.#map = map; if (map) map.pane.append(this); else this.remove(); }
     get map() { return this.#map; }
@@ -653,28 +654,48 @@ test('puts markers that are close to each other into a cluster', async ({ page }
   await expect.poll(() => titles(page)).toEqual(['a', 'b', 'c', 'd']);
 });
 
+/** Dispatches the event of a drag, then presses a button of the page. Returns whether that took the marker off the map. */
+const dragFar = (page: Page, type: string, { lat, press }: { lat?: number; press?: string } = {}) =>
+  page.getByTitle('far').evaluate(
+    async (marker, { type, lat, press }) => {
+      let removed = false;
+      const observer = new MutationObserver(() => (removed = true));
+      observer.observe(marker.parentElement!, { childList: true });
+      if (lat) Object.assign(marker, { position: { lat, lng: 139.763 } });
+      marker.dispatchEvent(new Event(type));
+      [...document.querySelectorAll('button')].find(({ textContent }) => textContent === press)?.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      observer.disconnect();
+      return removed;
+    },
+    { type, lat, press }
+  );
+
 test('leaves a marker in place while the visitor drags it', async ({ page }) => {
   await page.goto('/googleMapsClusters');
   await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers', 'far']);
-  const drag = (type: string, lat?: number) =>
-    page.getByTitle('far').evaluate(
-      async (marker, { type, lat }) => {
-        let removed = false;
-        const observer = new MutationObserver(() => (removed = true));
-        observer.observe(marker.parentElement!, { childList: true });
-        if (lat) Object.assign(marker, { position: { lat, lng: 139.763 } });
-        marker.dispatchEvent(new Event(type));
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        observer.disconnect();
-        return removed;
-      },
-      { type, lat }
-    );
-  expect(await drag('gmp-dragstart')).toBe(false);
-  expect(await drag('gmp-drag', 35.684)).toBe(false);
-  expect(await drag('gmp-drag', 35.683)).toBe(false);
-  expect(await drag('gmp-dragend')).toBe(true);
+  expect(await dragFar(page, 'gmp-dragstart')).toBe(false);
+  expect(await dragFar(page, 'gmp-drag', { lat: 35.684 })).toBe(false);
+  expect(await dragFar(page, 'gmp-drag', { lat: 35.683 })).toBe(false);
+  expect(await dragFar(page, 'gmp-dragend')).toBe(true);
   await expect.poll(() => titles(page)).toEqual(['Cluster of 4 markers']);
+});
+
+test('takes new options after the visitor has dropped the marker', async ({ page }) => {
+  await page.goto('/googleMapsClusters');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers', 'far']);
+  expect(await dragFar(page, 'gmp-dragstart', { press: 'Fewer clusters' })).toBe(false);
+  expect(await dragFar(page, 'gmp-dragend')).toBe(true);
+  await expect.poll(() => titles(page)).toEqual(['a', 'b', 'c', 'far']);
+});
+
+test('goes on when the page removes the marker that the visitor drags', async ({ page }) => {
+  await page.goto('/googleMapsClusters');
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers', 'far']);
+  expect(await dragFar(page, 'gmp-dragstart', { press: 'Remove the last' })).toBe(true);
+  await expect.poll(() => titles(page)).toEqual(['Cluster of 3 markers']);
+  await click(page, 'Own clusters');
+  await expect.poll(() => titles(page)).toEqual(['own']);
 });
 
 test('a click on a cluster zooms in, or does what the page wants', async ({ page }) => {

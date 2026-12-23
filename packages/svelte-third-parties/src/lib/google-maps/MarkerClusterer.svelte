@@ -39,12 +39,13 @@
   /* eslint-enable svelte/prefer-svelte-reactivity */
 
   let scheduled = false;
-  let dragged: Marker | undefined;
+  let dragged = $state.raw<Marker>();
 
   function redraw() {
     scheduled = false;
     // To take a marker out ends the dragging, so everything waits for `gmp-dragend`, unless the page removes the marker.
     if (dragged && markers.has(dragged)) return;
+    dragged = undefined;
     if (current && !provider.rejected) {
       // Taken out and put back, because the library compares only the list of the markers and misses a new position.
       current.removeMarkers([...changed]);
@@ -88,15 +89,25 @@
     }
   };
 
+  // With the fields of the options, because the library reads them later, outside of the effect.
+  const wanted = $derived({ algorithmOptions: { ...algorithmOptions }, renderer: cluster ? ownRenderer : renderer });
+
+  // New settings need a new clusterer, which takes every marker off the map for a moment.
+  let last: typeof wanted;
+  const settings = $derived.by(() => {
+    const next = wanted;
+    return dragged ? last : (last = next);
+  });
+
   // A new one for each map: the library draws nothing on a second one, because the markers are still the same.
   $effect(() => {
     if (!map.current) return;
-    const settings = { algorithmOptions, renderer: cluster ? ownRenderer : renderer, map: map.current };
+    const options = { ...settings, map: map.current };
     let removed = false;
     import('@googlemaps/markerclusterer').then(({ MarkerClusterer, defaultOnClusterClickHandler }) => {
       if (removed) return;
       current = clusterer = new MarkerClusterer({
-        ...settings,
+        ...options,
         markers: [...markers],
         onClusterClick: (...args) => (onClusterClick ?? defaultOnClusterClickHandler)(...args)
       });

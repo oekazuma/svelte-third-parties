@@ -19,7 +19,7 @@
   let colorScheme = $state<'LIGHT' | 'DARK'>('LIGHT');
   let shown = $state(true);
   let own = $state(false);
-  let maxZoom = $state(16);
+  let algorithmOptions = $state({ maxZoom: 16, radius: 60 });
   let count = $state(0);
   let onClusterClick = $state.raw<() => void>();
 </script>
@@ -31,7 +31,7 @@
 <button onclick={() => (colorScheme = 'DARK')}>Dark</button>
 <button onclick={() => (shown = !shown)}>Toggle clusterer</button>
 <button onclick={() => (own = !own)}>Own clusters</button>
-<button onclick={() => (maxZoom = 5)}>Fewer clusters</button>
+<button onclick={() => (algorithmOptions.maxZoom = 5)}>Fewer clusters</button>
 <button onclick={() => (onClusterClick = () => log.push('cluster'))}>Own click</button>
 <output>{log.join(', ')}</output>
 
@@ -49,7 +49,7 @@
     style="height: 300px"
   >
     {#if shown}
-      <MarkerClusterer algorithmOptions={{ maxZoom, radius: 60 }} {onClusterClick} cluster={own ? cluster : undefined}>
+      <MarkerClusterer {algorithmOptions} {onClusterClick} cluster={own ? cluster : undefined}>
         {#each places as place (place.id)}
           <AdvancedMarker
             position={place.position}
