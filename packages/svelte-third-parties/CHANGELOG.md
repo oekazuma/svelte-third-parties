@@ -1,5 +1,15 @@
 # svelte-third-parties
 
+## 0.7.0
+
+### Minor Changes
+
+- ff69f08: Add `GoogleReCaptchaProvider`, `useGoogleReCaptcha` and `GoogleReCaptcha` to `svelte-third-parties/google-recaptcha`, for the keys of Google reCAPTCHA that give a score (v3). They have the names and the props of `react-google-recaptcha-v3`. `executeRecaptcha()` is always there, loads the script when it has to and rejects when there is no token.
+
+### Patch Changes
+
+- 30d8d70: Fix the camera of `Map` in `svelte-third-parties/google-maps`. A page that spreads the camera and writes it back, as in `<Map {...camera} onCameraChanged={({ detail }) => (camera = detail)} />`, no longer breaks or creates the map again and again. A vector map keeps its `heading` and a `zoom` with a fraction, also when it is created again.
+
 ## 0.6.0
 
 ### Minor Changes
