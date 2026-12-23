@@ -1,5 +1,12 @@
 # svelte-third-parties
 
+## 0.5.0
+
+### Minor Changes
+
+- df8e6c4: Add `Circle`, `Polygon`, `Polyline`, `Rectangle` and `MapControl` to `svelte-third-parties/google-maps`. The visitor can drag and edit a shape when it has a handler for its changes. `MapControl` puts your own elements between the controls of the map.
+- 9cc35fb: Add interactive Google Maps in `svelte-third-parties/google-maps`: `APIProvider`, `Map`, `AdvancedMarker`, `Pin`, `InfoWindow` and `useMap`, with the names and props of `@vis.gl/react-google-maps`. The API loads when a map comes near the viewport.
+
 ## 0.4.0
 
 ### Minor Changes
