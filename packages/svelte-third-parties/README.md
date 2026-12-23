@@ -13,7 +13,7 @@ Set up svelte-third-parties in this project.
 
 1. Install `svelte-third-parties` with the project's package manager.
 2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
-3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps and other services I need, and for any ID or key you cannot find in the project.
+3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, reCAPTCHA and other services I need, and for any ID or key you cannot find in the project.
 ```
 
 The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`.
@@ -201,7 +201,7 @@ To use more than one pixel, render a component for each. Events go to all of the
 
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel` and [`Script`](#other-scripts) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Script`](#other-scripts) and the [invisible `ReCAPTCHA`](#without-a-checkbox) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -691,6 +691,134 @@ The key is a part of the URL and visible to everyone, so [restrict it](https://d
 | `new MarkerClusterer(…)` in an effect         | `MarkerClusterer` around the markers                                             |
 | `Marker` and 3D maps                          | Not available. Use `AdvancedMarker`, or the API through `useMap()`               |
 
+## Google reCAPTCHA
+
+`ReCAPTCHA` protects a form with the checkbox of [reCAPTCHA](https://docs.cloud.google.com/recaptcha/docs/instrument-web-pages-with-checkbox), or without one. It has the name and the props of [`react-google-recaptcha`](https://github.com/dozoisch/react-google-recaptcha).
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { ReCAPTCHA } from 'svelte-third-parties/google-recaptcha';
+
+  let recaptcha;
+  let token = $state(null);
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      recaptcha?.reset();
+      token = null;
+    }}
+>
+  <input name="email" type="email" required />
+  <ReCAPTCHA bind:this={recaptcha} sitekey="XYZ" enterprise onChange={(value) => (token = value)} />
+  <button disabled={!token}>Send</button>
+</form>
+```
+
+The widget adds the token to the form as `g-recaptcha-response`. A token means nothing until your server has checked it, which works once and within two minutes. That is why the example calls `reset()` after each answer.
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { GOOGLE_API_KEY, GOOGLE_PROJECT_ID } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch(
+      `https://recaptchaenterprise.googleapis.com/v1/projects/${GOOGLE_PROJECT_ID}/assessments?key=${GOOGLE_API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ event: { token: data.get('g-recaptcha-response'), siteKey: 'XYZ' } })
+      }
+    );
+    const { tokenProperties } = await response.json();
+    if (!tokenProperties?.valid) return fail(400, { captcha: false });
+    // The visitor passed
+  }
+};
+```
+
+Keep the API key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare both variables in `src/env.ts`. In SvelteKit 2, import them from `$env/static/private`. Google charges for more than [10,000 checks a month](https://docs.cloud.google.com/recaptcha/docs/faq).
+
+The guides of Google use Enterprise for new keys, so set `enterprise`. An older key, which comes with a secret key, also works without the prop:
+
+```js
+const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+  method: 'POST',
+  body: new URLSearchParams({ secret: RECAPTCHA_SECRET, response: String(data.get('g-recaptcha-response')) })
+});
+const { success } = await response.json();
+```
+
+The checkbox loads when it comes near the viewport. Its place is kept free, so the page does not move.
+
+### Without a checkbox
+
+With `size="invisible"` most visitors see only a badge. Google shows a challenge when it is not sure about a visitor. Call `executeAsync()` when the form is sent:
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      formData.set('g-recaptcha-response', await recaptcha.executeAsync());
+    } catch {
+      cancel(); // Tell the visitor that the check failed
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>Send</button>
+  <ReCAPTCHA bind:this={recaptcha} sitekey="XYZ" enterprise size="invisible" />
+</form>
+```
+
+- `executeAsync()` loads the script when that has not happened yet, and gives a new token each time. It rejects when the check fails and when the component is removed.
+- When the visitor closes the challenge, Google does not tell the page, so the promise stays open. Do not disable the button while you wait: the next call takes the place of the first one, which then rejects.
+- The script loads during hydration. [`trigger`](#load-the-scripts-later) delays it, but Google judges visitors better [when it has seen more of what they do](https://developers.google.com/recaptcha/docs/loading).
+- You may hide the badge with `.grecaptcha-badge { visibility: hidden }` in global CSS when the page says "This site is protected by reCAPTCHA."
+
+### `ReCAPTCHA`
+
+| Prop              | Type                                        | Description                                                                                                                                 |
+| ----------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sitekey`         | `string`                                    | Required. Your site key, which is public. It has to be a key for a checkbox or for the invisible type, not one that gives a score.          |
+| `onChange`        | `(token: string \| null) => void`           | Runs with the token, and with `null` when it has expired or when a changed prop draws the widget again.                                     |
+| `onExpired`       | `() => void`                                | Runs in place of `onChange(null)`.                                                                                                          |
+| `onErrored`       | `(error: Error) => void`                    | Runs when the script fails to load, for example because of a content blocker, and when Google cannot be reached or does not accept the key. |
+| `size`            | `'normal' \| 'compact' \| 'invisible'`      | Default: `normal`.                                                                                                                          |
+| `theme`           | `'light' \| 'dark'`                         | Default: `light`.                                                                                                                           |
+| `badge`           | `'bottomright' \| 'bottomleft' \| 'inline'` | Place of the badge of the invisible type. Default: `bottomright`.                                                                           |
+| `hl`              | `string`                                    | [Language code](https://docs.cloud.google.com/recaptcha/docs/language). By default Google uses the language of the browser.                 |
+| `action`          | `string`                                    | [Name of the action](https://docs.cloud.google.com/recaptcha/docs/actions-website), for the reports of Google.                              |
+| `tabindex`        | `number`                                    | The `tabindex` of the widget and the challenge.                                                                                             |
+| `isolated`        | `boolean`                                   | Keeps the widget apart from other reCAPTCHA widgets of the page.                                                                            |
+| `enterprise`      | `boolean`                                   | Uses reCAPTCHA Enterprise. Use the same value everywhere in the app.                                                                        |
+| `useRecaptchaNet` | `boolean`                                   | Loads the script from `recaptcha.net`, for visitors who cannot reach `google.com`.                                                          |
+| `trigger`         | `'idle' \| 'interaction'`                   | Loads the script of the invisible type later, see [Load the scripts later](#load-the-scripts-later).                                        |
+| `nonce`           | `string`                                    | Nonce for the script element.                                                                                                               |
+
+Other attributes, such as `class`, are passed to the element around the widget.
+
+With `bind:this` you can call `executeAsync()`, `execute()`, which only reports to `onChange`, `reset()`, `getValue()` and `getWidgetId()`. `getValue()` returns `null` until the widget exists.
+
+### Migrating from `react-google-recaptcha`
+
+| React                                                               | Svelte                                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `import ReCAPTCHA from 'react-google-recaptcha'`                    | `import { ReCAPTCHA } from 'svelte-third-parties/google-recaptcha'` |
+| `ref={recaptchaRef}` and `recaptchaRef.current.executeAsync()`      | `bind:this={recaptcha}` and `recaptcha.executeAsync()`              |
+| `window.recaptchaOptions = { enterprise, useRecaptchaNet, nonce }`  | The props `enterprise`, `useRecaptchaNet` and `nonce`               |
+| `className`                                                         | `class`                                                             |
+| `reset()` before the next `executeAsync()`                          | Not needed                                                          |
+| `type`, `stoken`, `grecaptcha`, `asyncScriptOnLoad`, `forceReset()` | Not available                                                       |
+
 ## Other scripts
 
 `Script` loads the script of a service that has no component here, such as a chat widget, another analytics tool or an embedded post. It works like [`next/script`](https://nextjs.org/docs/app/api-reference/components/script).
@@ -727,11 +855,11 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script` and `Map` add their scripts from the client, so they do nothing on pages with `csr = false`.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map` and `ReCAPTCHA` add their scripts from the client, so they do nothing on pages with `csr = false`.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
-They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these six components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these seven components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
 | Component                                       | Directive                | Source                                                                                                      |
 | ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -757,11 +885,14 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
 | `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
 | `StaticMap`                                     | `img-src`                | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`                                     | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`                                     | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`                                     | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
 
 The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) also lists `'unsafe-eval'` for `Map`, which a map with the default settings does not use. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
 
-If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 

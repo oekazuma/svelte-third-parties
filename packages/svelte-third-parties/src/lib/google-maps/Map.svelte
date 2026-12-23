@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack, type Snippet } from 'svelte';
+  import { whenNear } from '../load-script.js';
   import { removeListeners } from './api.js';
   import { getProvider, setMap } from './context.js';
   import { eventTypes, listen, type MapEventProps } from './map-events.js';
@@ -84,23 +85,10 @@
         () => {}
       );
 
-    if (loading === 'eager') {
-      load();
-      return () => (removed = true);
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        observer.disconnect();
-        load();
-      },
-      { rootMargin: '400px' }
-    );
-    observer.observe(element);
+    const cancel = loading === 'eager' ? void load() : whenNear(element, load);
     return () => {
       removed = true;
-      observer.disconnect();
+      cancel?.();
     };
   });
 

@@ -24,6 +24,20 @@ export function waitFor(trigger: LoadTrigger, callback: () => void): () => void 
   return () => controller.abort();
 }
 
+/** Runs `callback` when the element comes near the viewport. Returns a function that cancels it. */
+export function whenNear(element: Element, callback: () => void): () => void {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      callback();
+    },
+    { rootMargin: '400px' }
+  );
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 /** The scripts by URL, not by element, because a script can remove its own element. */
 const loads = new Map<string, Promise<Event>>();
 
