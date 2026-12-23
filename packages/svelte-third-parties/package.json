@@ -1,6 +1,6 @@
 {
   "name": "svelte-third-parties",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo and Maps efficiently, keeping your Svelte and SvelteKit apps fast",
   "license": "MIT",
   "type": "module",
