@@ -147,9 +147,10 @@
         setTimeout(() => {
           if (map !== created || created.getRenderingType() !== 'VECTOR') return;
           const { heading, zoom } = camera;
-          const { heading: turns, zoom: zooms } = changes;
-          if (heading && !created.getHeading() && turns < 2) created.moveCamera({ heading });
-          if (zoom && !area && created.getZoom() === Math.round(zoom) && zooms < 2) created.moveCamera({ zoom });
+          const turn = heading && !created.getHeading() && changes.heading < 2;
+          const scale = zoom && !area && created.getZoom() === Math.round(zoom) && changes.zoom < 2;
+          // In one call, because it runs handlers of the page, and what they do with the camera has to come last
+          if (turn || scale) created.moveCamera({ ...(turn && { heading }), ...(scale && { zoom }) });
         });
       });
 

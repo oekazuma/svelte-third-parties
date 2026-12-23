@@ -11,6 +11,8 @@ interface FakeMap {
   /** Tells how the map is drawn, as the real one does some time after its creation. */
   start(renderingType: 'VECTOR' | 'RASTER'): void;
   moveCamera(camera: object): void;
+  setZoom(zoom: number): void;
+  addListener(type: string, handler: () => void): void;
   emit(type: string, event?: object): void;
 }
 interface FakeShape {
@@ -155,6 +157,7 @@ const fakeApi = `(() => {
       if (Object.keys(options).length) this.optionCalls.push(options);
       Object.assign(this.options, options);
     }
+    setZoom(zoom) { this.moveCamera({ zoom }); }
     moveCamera({ center, ...camera }) {
       if (camera.zoom && this.options.renderingType === 'VECTOR' && !this.fractional) camera.zoom = Math.round(camera.zoom);
       const before = this.camera;
@@ -475,6 +478,21 @@ test('leaves the camera of a new vector map where the visitor has moved it', asy
   await start(page, 'VECTOR');
   await page.waitForTimeout(100);
   expect(await view(page)).toEqual([16, 0]);
+
+  // Also when a handler of the page moves it while `Map` turns the map
+  await page.reload();
+  await expect(log(page)).toHaveText('16 0 45');
+  await page.evaluate(() => {
+    const [map] = (window as unknown as FakeWindow).maps;
+    map.addListener('heading_changed', () => {
+      // Google ignores `moveCamera` here
+      map.setZoom(12);
+      map.setZoom(16);
+    });
+  });
+  await start(page, 'VECTOR');
+  await expect.poll(async () => (await view(page))[1]).toBe(90);
+  expect(await view(page)).toEqual([16, 90]);
 });
 
 test('does not bring back the zoom of a vector map that shows an area', async ({ page }) => {
