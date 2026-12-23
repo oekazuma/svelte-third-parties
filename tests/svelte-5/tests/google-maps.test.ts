@@ -552,6 +552,26 @@ test('the page goes on working when Google rejects the key', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test('does not try a rejected key again, also when the API then fails to load', async ({ page }) => {
+  let requests = 0;
+  let fail = () => {};
+  await page.route(API, async (route) => {
+    if (requests++) return route.fulfill({ contentType: 'text/javascript', body: fakeApi });
+    await new Promise<void>((resolve) => (fail = resolve));
+    await route.abort();
+  });
+  await page.goto('/googleMapsShapes', { waitUntil: 'commit' });
+  await expect.poll(() => requests).toBe(1);
+  await page.evaluate(() => (window as unknown as FakeWindow).gm_authFailure());
+  const failed = page.waitForEvent('requestfailed');
+  fail();
+  await failed;
+  await click(page, 'Second map');
+  await expect(log(page)).toHaveText('error svelte-third-parties: Google Maps did not accept the API key');
+  await expect(page.locator('[data-map]')).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
 test('puts a control of the page on the map', async ({ page }) => {
   await page.goto('/googleMapsShapes');
   await expect(page.locator('[data-position="1"] .control')).toHaveCount(1);

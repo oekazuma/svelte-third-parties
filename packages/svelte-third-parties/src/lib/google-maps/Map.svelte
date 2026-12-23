@@ -144,15 +144,16 @@
       map = created;
 
       return () => {
+        map = undefined;
+        container.remove();
+        if (provider.rejected) return;
         lastCamera = {
           center: created.getCenter(),
           zoom: created.getZoom(),
           heading: created.getHeading(),
           tilt: created.getTilt()
         };
-        map = undefined;
         removeListeners(created);
-        container.remove();
       };
     });
   });

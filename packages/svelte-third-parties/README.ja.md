@@ -582,7 +582,7 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 
 変更のハンドラーを指定すると、訪問者が図形をドラッグしたり、頂点や大きさを変えたりできるようになります。`Circle` に `onCenterChanged` だけを指定した場合は、ドラッグだけができます。`onRadiusChanged` だけの場合は、大きさと中心を変えるハンドルが表示されます。ドラッグと編集の片方だけを許すには、`draggable` か `editable` を `false` にします。`Circle` と `Rectangle` のハンドラーは、prop の値で図形が動いたときにも呼ばれます。パスのハンドラーは、prop の変更では呼ばれません。呼ばれるのは、訪問者が図形や頂点を動かしたときと、`polygon.getPath().setAt()` のようにコードから頂点を変えたときです。
 
-そのほかのハンドラーは `onClick`、`onDblClick`、`onContextMenu`、`onMouseDown`、`onMouseMove`、`onMouseUp`、`onMouseOver`、`onMouseOut`、`onDragStart`、`onDrag`、`onDragEnd` です。ドラッグできず、これらのハンドラーもない図形をクリックすると、下の地図がクリックされます。`clickable` で変更できます。
+そのほかに、ポインターのハンドラー `onClick`、`onDblClick`、`onContextMenu`、`onMouseDown`、`onMouseMove`、`onMouseUp`、`onMouseOver`、`onMouseOut` と、ドラッグのハンドラー `onDragStart`、`onDrag`、`onDragEnd` があります。ドラッグできず、ポインターのハンドラーもない図形をクリックすると、下の地図がクリックされます。`clickable` で変更できます。
 
 `fillColor`、`strokeWeight`、`zIndex` など、そのほかの [API のオプション](https://developers.google.com/maps/documentation/javascript/reference/polygon)も prop として指定できます。
 

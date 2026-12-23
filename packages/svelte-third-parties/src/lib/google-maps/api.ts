@@ -23,7 +23,12 @@ interface PageGlobals {
 /** A page can load the API only once, whatever the options are. */
 let current: { url: string; library: Promise<google.maps.MapsLibrary> } | undefined;
 
+/** Set when Google does not accept the key, which leaves the API useless until the page is loaded again. */
+let rejection: Error | undefined;
+
 export function loadMapsApi(options: ApiOptions, nonce?: string): Promise<google.maps.MapsLibrary> {
+  if (rejection) return Promise.reject(rejection);
+
   const url = new URL('https://maps.googleapis.com/maps/api/js');
   const params = {
     key: options.apiKey,
@@ -81,10 +86,7 @@ export function onKeyRejected(listener: (error: Error) => void): () => void {
     const page = window as unknown as PageGlobals;
     const previous = page.gm_authFailure;
     page.gm_authFailure = () => {
-      const error = new Error('svelte-third-parties: Google Maps did not accept the API key');
-      // The API stays useless until the page is loaded again
-      if (current) current.library = Promise.reject(error);
-      current?.library.catch(() => {});
+      const error = (rejection = new Error('svelte-third-parties: Google Maps did not accept the API key'));
       // Each on its own, so that a handler that throws does not stop the others
       for (const listener of listeners) queueMicrotask(() => listener(error));
       previous?.();
