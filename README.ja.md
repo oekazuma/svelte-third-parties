@@ -9,7 +9,7 @@
 
 [English](README.md) | **日本語**
 
-Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
+Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、マーカーや図形も置ける Google マップ、reCAPTCHA を効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
 
 - Google タグマネージャー
 - Google アナリティクス
@@ -35,7 +35,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、reCAPTCHA、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
-手書きのスニペットの置き換えと、`@next/third-parties` を使ったコードの移植も、エージェントが行います。
+手書きのスニペットの置き換えと、`@next/third-parties`、`next/script`、`@vis.gl/react-google-maps`、`react-google-recaptcha`、`react-google-recaptcha-v3` を使ったコードの移植も、エージェントが行います。
 
 あとでイベントを追加するときなどのために、スキルをプロジェクトに残したい場合は `npx skills add oekazuma/svelte-third-parties` を実行してください。pnpm 12.11 以降では、代わりに [`pnpm approve`](https://pnpm.io/agent-skills) を使うと、パッケージに同梱のスキルがリンクされます。
 
