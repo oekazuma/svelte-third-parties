@@ -34,7 +34,7 @@
 
   let page = $state.raw<Pick<Location, 'host' | 'search'>>();
   let iframe = $state.raw<HTMLIFrameElement>();
-  let loadedSrc = $state<string>();
+  let loaded = $state.raw<EventTarget>();
   let shown = $state.raw<MessageEvent>();
 
   const src = $derived(page && getCalendlyUrl({ url, prefill, pageSettings, utm }, embedType, page));
@@ -63,7 +63,7 @@
 
 <svelte:window {onmessage} />
 
-{#if !page || src !== loadedSrc}
+{#if !page || (src && (!loaded || iframe !== loaded))}
   <div class="spinner">
     {#if LoadingSpinner}
       <LoadingSpinner />
@@ -76,7 +76,13 @@
 <!-- A new iframe for another URL, because a new `src` would add an entry to the history. -->
 {#key src}
   {#if src}
-    <iframe bind:this={iframe} {src} title={iframeTitle} loading="lazy" onload={() => (loadedSrc = src)}></iframe>
+    <iframe
+      bind:this={iframe}
+      {src}
+      title={iframeTitle}
+      loading="lazy"
+      onload={(event) => (loaded = event.currentTarget)}
+    ></iframe>
   {/if}
 {/key}
 

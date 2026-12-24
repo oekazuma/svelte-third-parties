@@ -167,6 +167,7 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 | `Calendly.initBadgeWidget({ url, text, color, … })`            | `<PopupWidget url="URL" text="…" color="…" />`                                                 |
 | A `message` listener for `calendly.event_scheduled` and others | `useCalendlyEventListener({ onEventScheduled })`                                               |
 
+- On pages with `export const csr = false` the components show no booking page. Leave the existing embed and its script there, and tell the user.
 - Remove `widget.js` and `widget.css` from `assets.calendly.com` when nothing else uses them.
 - Carry over the parameters of the URL, such as `hide_gdpr_banner=1`: leave them in `url`, or use `pageSettings`. Carry over the height: the default is 630 pixels.
 - `data-resize="true"` has no counterpart. Set a height that fits, or follow `onPageHeightResize`.

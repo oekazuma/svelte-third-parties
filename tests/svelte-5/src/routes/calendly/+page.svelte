@@ -20,7 +20,7 @@
 
 <button onclick={() => (user.name = 'Grace')}>Change name</button>
 <button onclick={() => (user = { ...user })}>Same name</button>
-<button onclick={() => (eventType = '60min')}>Change type</button>
+<button onclick={() => (eventType = eventType === '30min' ? '60min' : '30min')}>Change type</button>
 <button onclick={() => (listening = false)}>Stop listening</button>
 
 {#if listening}<CalendlyEvents onevent={(text) => events.push(text)} />{/if}

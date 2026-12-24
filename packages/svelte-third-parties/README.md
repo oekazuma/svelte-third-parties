@@ -944,7 +944,7 @@ All components for Calendly take these props:
 
 `InlineWidget` also takes `class` and `style` for the element around the booking page, which is 630 pixels high by default.
 
-- Names, email addresses, guests and answers go to Calendly in a message, so they do not appear in the URL of the iframe. When they change, for example after a login, the open booking page takes them over.
+- Names, email addresses, guests and answers go to Calendly in a message, so they do not appear in the URL of the iframe. When they change, for example after a login, the open booking page takes them over. A value that you remove stays in the open form, because Calendly ignores empty ones.
 - `location`, which can be a phone number, and `date` are part of the URL. A change of them loads the booking page again.
 - `hideGdprBanner` also hides the choice of cookies from your visitors.
 - To set the height to that of the content, use `onPageHeightResize`, see [Calendly events](#calendly-events). While the booking page loads, it reports heights of a few pixels too.

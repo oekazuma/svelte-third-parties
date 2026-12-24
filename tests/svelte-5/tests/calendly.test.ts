@@ -98,6 +98,30 @@ test('sends a changed prefill without loading the page again', async ({ page }) 
   await expect(html).toHaveAttribute('data-count', '2');
 });
 
+test('shows that it loads until the present iframe has loaded, also for an earlier URL', async ({ page }) => {
+  await stubCalendly(page);
+  await page.goto('/calendly');
+  const parts = page.locator('.booking > *');
+  await expect(parts).toHaveCount(1);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('https://calendly.com/**', async (route) => {
+    await held;
+    await route.fallback();
+  });
+
+  const change = page.getByRole('button', { name: 'Change type' });
+  await change.click();
+  await expect(page.locator('.booking iframe')).toHaveAttribute('src', /\/you\/60min\?/);
+  await expect(parts).toHaveCount(2);
+  await change.click();
+  await expect(page.locator('.booking iframe')).toHaveAttribute('src', /\/you\/30min\?/);
+  await expect(parts).toHaveCount(2);
+
+  answer();
+  await expect(parts).toHaveCount(1);
+});
+
 test('another URL adds no entry to the history', async ({ page }) => {
   await stubCalendly(page);
   await page.goto('/calendly');
