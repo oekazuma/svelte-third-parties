@@ -413,6 +413,39 @@ Pass `events` to react to the player. The names and values are those of the [Vim
 - The SDK is loaded from `player.vimeo.com`, only when you use `events` or `getPlayer()`. To type the player, install `@vimeo/player`.
 - When a content blocker stops the SDK, the video still plays, but without events, and `getPlayer()` rejects.
 
+## X posts
+
+`Tweet` shows a post of [X](https://x.com), formerly Twitter. The server renders a link to the post. The script of X and the post load when it comes near the viewport.
+
+```svelte
+<script>
+  import { Tweet } from 'svelte-third-parties/x';
+</script>
+
+<Tweet id="20" theme="dark" />
+```
+
+| Prop           | Type                            | Description                                                                                                                      |
+| -------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | `string`                        | Required. The number at the end of the URL of the post. Write it as a string, because it is too large for a number.              |
+| `theme`        | `'light' \| 'dark'`             | Default: `light`.                                                                                                                |
+| `conversation` | `'none'`                        | Leaves out the post that this one answers.                                                                                       |
+| `cards`        | `'hidden'`                      | Leaves out photos, videos and link previews.                                                                                     |
+| `align`        | `'left' \| 'center' \| 'right'` | Position in the container.                                                                                                       |
+| `width`        | `number`                        | Maximum width in pixels, from 250 to 550.                                                                                        |
+| `lang`         | `string`                        | [Language code](https://docs.x.com/x-for-websites/supported-languages) for the texts around the post.                            |
+| `dnt`          | `boolean`                       | Asks X not to use the visit for personalized suggestions and ads. Default: `true`.                                               |
+| `fallback`     | `Snippet`                       | Takes the place of the link.                                                                                                     |
+| `onLoad`       | `() => void`                    | Runs when the post is there.                                                                                                     |
+| `onError`      | `(error: Error) => void`        | Runs when the script fails to load, for example because of a content blocker, and when the post does not exist or is not public. |
+| `nonce`        | `string`                        | Nonce for the script element.                                                                                                    |
+
+Other HTML attributes are passed to the container element.
+
+- The link stays when the post cannot be shown. To keep the words of the post in your page, also for search engines, quote them in `fallback`. Leave out the class `twitter-tweet` there, because X replaces every element that has it.
+- The component keeps 225 pixels free, the height of a short post. For a longer one set the height that it has in your page, for example `style="min-height: 465px"`.
+- `react-tweet` has the same `id`, `fallback` and `onError`. It draws the post itself from data of X, while this component shows the official embed. `components`, `apiUrl` and `fetchOptions` are not available.
+
 ## Google Maps Embed
 
 `GoogleMapsEmbed` renders a [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map) iframe, which loads lazily by default.
@@ -1456,14 +1489,12 @@ The browser reports a booking, so a visitor can make one up. For anything that c
 ```svelte
 <script>
   import Script from 'svelte-third-parties/script';
-
-  let post;
 </script>
 
-<div bind:this={post}>
-  <blockquote class="twitter-tweet"><a href="https://twitter.com/jack/status/20">A post on X</a></blockquote>
-</div>
-<Script src="https://platform.twitter.com/widgets.js" trigger="idle" onReady={() => window.twttr.widgets.load(post)} />
+<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/ID/">
+  <a href="https://www.instagram.com/p/ID/">A post on Instagram</a>
+</blockquote>
+<Script src="https://www.instagram.com/embed.js" trigger="idle" onReady={() => window.instgrm.Embeds.process()} />
 ```
 
 | Prop       | Type                                 | Description                                                                                                                |
@@ -1485,7 +1516,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -1505,6 +1536,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `VimeoEmbed`                                                                                            | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
 | `VimeoEmbed`                                                                                            | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
 | `VimeoEmbed`                                                                                            | `connect-src`                                         | `https://vimeo.com`                                                                                         |
+| `Tweet`                                                                                                 | `script-src`, `frame-src`                             | `https://platform.twitter.com`                                                                              |
 | `VimeoEmbed` with `events` or `getPlayer()`                                                             | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
 | `GoogleMapsEmbed`                                                                                       | `frame-src`                                           | `https://www.google.com`                                                                                    |
 | `Map`                                                                                                   | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
