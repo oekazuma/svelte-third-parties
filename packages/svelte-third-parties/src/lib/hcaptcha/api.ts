@@ -52,6 +52,6 @@ export async function loadHCaptcha({ reCaptchaCompat, nonce }: HCaptchaOptions):
     throw new Error('script-error');
   }
   // hCaptcha works before it calls `onload`, but writes a warning to the console. A script of the page does not call it.
-  if (isOnPage(url)) await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  if (isOnPage(url)) await (ready = Promise.race([ready, new Promise<void>((resolve) => setTimeout(resolve, 3000))]));
   return scope.hcaptcha!;
 }

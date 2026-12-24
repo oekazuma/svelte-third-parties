@@ -124,7 +124,12 @@ export function requestSingle(
       if (!hasRun()) for (const script of existing) script.remove();
     }
     if (!hasRun()) await requestScript(url, attributes);
-    if (!hasRun()) throw new Error(`svelte-third-parties: ${url.href} did not run`);
+    if (!hasRun()) {
+      // For example when something else has answered in place of the vendor. The next call loads it again.
+      loads.delete(url.href);
+      for (const script of document.querySelectorAll(selector)) script.remove();
+      throw new Error(`svelte-third-parties: ${url.href} did not run`);
+    }
   })();
   singles.set(selector, load);
   // So that the next call tries again

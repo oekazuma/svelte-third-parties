@@ -427,6 +427,18 @@ test('reports that the script is blocked and tries again, also from the callback
   await expect(scripts(page)).toHaveCount(1);
 });
 
+test('loads the script again when it has loaded but did not work', async ({ page }) => {
+  await page.route(`${API}*`, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }), { times: 1 });
+  await page.goto('/hcaptchaInvisible');
+  await click(page, 'Send');
+  await expect
+    .poll(async () => (await log(page)).toSorted())
+    .toEqual(['error script-error', 'first failed: Error: script-error']);
+  await expect(scripts(page)).toHaveCount(0);
+  await click(page, 'Send');
+  await expect.poll(() => last(page)).toBe('first token1 key1');
+});
+
 test('answers a call that starts in a handler with a token of its own', async ({ page }) => {
   await page.goto('/hcaptchaInvisible');
   await click(page, 'Send again from the callback');
