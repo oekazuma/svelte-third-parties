@@ -139,6 +139,8 @@ test('keeps room for the checkbox and loads it near the viewport', async ({ page
     ['158px', '138px']
   ]);
   await expect(page.locator('#captcha')).toHaveClass(/(^| )mine( |$)/);
+  // daisyUI draws a box around everything with this class
+  await expect(page.locator('#captcha')).not.toHaveClass(/(^| )checkbox( |$)/);
   await expect(scripts(page)).toHaveCount(0);
 
   await show(page);
@@ -280,6 +282,13 @@ test('gives a new token each time, and loads at once when the page needs one', a
   await expect.poll(() => log(page)).toEqual(['verify token1', 'verify token2', 'first token2 key2']);
   expect((await widget(page, 'widget0')).data).toBe('first');
   await expect(scripts(page)).toHaveCount(1);
+});
+
+test('does not run an effect of the page again', async ({ page }) => {
+  await page.goto('/hcaptchaInvisible?effect');
+  await expect.poll(() => log(page)).toEqual(['verify token1', 'effect token1 key1']);
+  await page.waitForTimeout(200);
+  expect(await log(page)).toHaveLength(2);
 });
 
 test('waits for the visitor when it has a trigger', async ({ page }) => {

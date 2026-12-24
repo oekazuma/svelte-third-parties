@@ -101,7 +101,8 @@
   }
 
   async function load() {
-    if (loading || api) return;
+    // An effect of the page that starts a check must not run again when the script has loaded
+    if (loading || untrack(() => api)) return;
     loading = true;
     try {
       const result = await loadHCaptcha({ reCaptchaCompat, nonce }).finally(() => (loading = false));
@@ -251,13 +252,13 @@
   bind:this={element}
   {...rest}
   class={className}
-  class:checkbox={size !== 'invisible'}
+  class:hcaptcha-checkbox={size !== 'invisible'}
   class:compact={size === 'compact'}
 ></div>
 
 <style>
   /* The size of the widget, so that the page does not move when it appears */
-  .checkbox {
+  .hcaptcha-checkbox {
     min-width: 302px;
     height: 76px;
   }

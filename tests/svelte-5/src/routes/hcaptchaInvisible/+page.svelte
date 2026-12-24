@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { page } from '$app/state';
   import { HCaptcha } from 'svelte-third-parties/hcaptcha';
 
   let log = $state<string[]>([]);
@@ -23,6 +24,10 @@
     again = false;
     send('again');
   }
+
+  $effect(() => {
+    if (page.url.searchParams.has('effect') && hcaptcha) send('effect');
+  });
 
   async function removeAndSend() {
     const target = hcaptcha;
