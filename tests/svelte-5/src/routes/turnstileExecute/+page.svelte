@@ -40,6 +40,7 @@
     id="captcha"
     onSuccess={(token) => log.push(`success ${token}`)}
     onError={(error) => log.push(`error ${error}`)}
+    onWidgetLoad={() => page.url.searchParams.has('atOnce') && send()}
   />
 {/if}
 

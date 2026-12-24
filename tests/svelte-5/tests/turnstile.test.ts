@@ -6,7 +6,7 @@ type Event = 'expired' | 'error' | 'timeout' | 'before-interactive' | 'after-int
 interface StandIn {
   hold: boolean;
   fake: {
-    widgets: Map<string, { options: Record<string, unknown> }>;
+    widgets: Map<string, { options: Record<string, unknown>; checks: number }>;
     answer: (id: string) => void;
     fire: (id: string, event: Event, value?: string) => unknown;
   };
@@ -30,6 +30,7 @@ const api = `(() => {
     widget.options.callback(widget.input.value, false);
   };
   const start = (id) => {
+    find(id).checks++;
     if (!window.hold) find(id).timer = setTimeout(answer, 50, id);
   };
   window.turnstile = {
@@ -44,7 +45,7 @@ const api = `(() => {
       box.dataset.widget = id;
       box.append(input);
       container.append(box);
-      widgets.set(id, { options, box, input, expired: false });
+      widgets.set(id, { options, box, input, expired: false, checks: 0 });
       if (options.execution !== 'execute') start(id);
       return id;
     },
@@ -283,6 +284,12 @@ test('gives each token to one call only', async ({ page }) => {
   await page.goto('/turnstileExecute?trigger');
   await click(page, 'Send twice');
   await expect.poll(() => log(page)).toEqual(['Error: turnstile-replaced', 'success token1', 'answer token1']);
+});
+
+test('starts one check for a call as soon as the widget is there', async ({ page }) => {
+  await page.goto('/turnstileExecute?atOnce');
+  await expect.poll(() => log(page)).toEqual(['success token1', 'answer token1']);
+  expect(await page.evaluate(() => (window as unknown as StandIn).fake.widgets.get('widget0')!.checks)).toBe(1);
 });
 
 test('ends a call that the page takes back', async ({ page }) => {

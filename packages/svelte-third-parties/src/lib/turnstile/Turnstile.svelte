@@ -163,7 +163,8 @@
       const drawn = id;
       widget = { id, turnstile };
       onWidgetLoad?.(id);
-      if (pending) start();
+      // The page may have called `execute` in its handler
+      if (pending && !executed) start();
 
       return () => {
         try {
@@ -202,8 +203,8 @@
 
   /**
    * The token, as soon as there is one. The promise rejects after `timeout` milliseconds, when the script fails to
-   * load, when a later call of `execute` takes the place of this one or `reset` ends it, and with `retry: 'never'` also
-   * when the check fails.
+   * load, when `reset` or a later call of `execute` ends the call of `execute` that it waits for, and with
+   * `retry: 'never'` also when the check fails.
    */
   export async function getResponsePromise(timeout = 30_000): Promise<string> {
     const token = getResponse();
