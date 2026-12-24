@@ -2,7 +2,7 @@
 
 **English** | [日本語](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.ja.md)
 
-Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, interactive Google Maps and reCAPTCHA efficiently, keeping your Svelte and SvelteKit apps fast.
+Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, interactive Google Maps, reCAPTCHA and Calendly efficiently, keeping your Svelte and SvelteKit apps fast.
 
 ## Set up with an AI agent
 
@@ -13,10 +13,10 @@ Set up svelte-third-parties in this project.
 
 1. Install `svelte-third-parties` with the project's package manager.
 2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
-3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, reCAPTCHA and other services I need, and for any ID or key you cannot find in the project.
+3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, reCAPTCHA, Calendly and other services I need, and for any ID or key you cannot find in the project.
 ```
 
-The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha` or `react-google-recaptcha-v3`.
+The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3` or `react-calendly`.
 
 To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
 
@@ -913,6 +913,116 @@ With `bind:this` you can call `executeAsync()`, `execute()`, which only reports 
 | The callbacks in `container.parameters`                                      | The promise of `executeRecaptcha()`                                |
 | `async`, `defer`, `appendTo`, `id` and `onLoadCallbackName` in `scriptProps` | Not available. The script never blocks the page                    |
 
+## Calendly
+
+`InlineWidget` shows your [Calendly](https://calendly.com) booking page inside of your page. It needs no script from Calendly, and the booking page loads when it comes near the viewport.
+
+```svelte
+<script>
+  import { InlineWidget } from 'svelte-third-parties/calendly';
+
+  let { data } = $props();
+</script>
+
+<InlineWidget
+  url="https://calendly.com/your-name/30min"
+  prefill={{ name: data.user.name, email: data.user.email }}
+  style="height: 700px"
+/>
+```
+
+All components for Calendly take these props:
+
+| Prop             | Type           | Description                                                                                                                                         |
+| ---------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`            | `string`       | Required. The `https` URL of your scheduling page or of an event type.                                                                              |
+| `prefill`        | `Prefill`      | What Calendly fills in: `name`, `firstName`, `lastName`, `email`, `guests`, `customAnswers` (`a1` to `a10`), `location` and `date`.                 |
+| `pageSettings`   | `PageSettings` | `hideEventTypeDetails`, `hideLandingPageDetails`, `hideGdprBanner`, `backgroundColor`, `textColor` and `primaryColor`. Colors need a paid plan.     |
+| `utm`            | `Utm`          | Campaign of the booking: `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `utmTerm` and `salesforce_uuid`. Default: those of your page's URL. |
+| `iframeTitle`    | `string`       | Title of the iframe. Default: `Calendly Scheduling Page`.                                                                                           |
+| `LoadingSpinner` | `Component`    | Component to show until the booking page has loaded.                                                                                                |
+
+`InlineWidget` also takes `class` and `style` for the element around the booking page, which is 630 pixels high by default.
+
+- Names, email addresses, guests and answers go to Calendly in a message, so they do not appear in the URL of the iframe. When they change, for example after a login, the open booking page takes them over. A value that you remove stays in the open form, because Calendly ignores empty ones.
+- `location`, which can be a phone number, and `date` are part of the URL. A change of them loads the booking page again.
+- `hideGdprBanner` also hides the choice of cookies from your visitors.
+- To set the height to that of the content, use `onPageHeightResize`, see [Calendly events](#calendly-events). While the booking page loads, it reports heights of a few pixels too.
+
+### Popups
+
+`PopupButton` is a button that opens the booking page in a popup. `PopupWidget` is one that floats in the corner of the window. Nothing loads before the click:
+
+```svelte
+<script>
+  import { PopupButton, PopupWidget } from 'svelte-third-parties/calendly';
+</script>
+
+<PopupButton url="https://calendly.com/your-name/30min" text="Book a call" class="button" />
+<PopupWidget url="https://calendly.com/your-name/30min" text="Talk to us" color="#0b5cff" />
+```
+
+| Prop        | Component     | Type      | Description                                                                                        |
+| ----------- | ------------- | --------- | -------------------------------------------------------------------------------------------------- |
+| `text`      | Both          | `string`  | Text of the button. Required for `PopupButton`. Default of `PopupWidget`: `Schedule time with me`. |
+| `color`     | `PopupWidget` | `string`  | Color of the button. Default: `#00a2ff`.                                                           |
+| `textColor` | `PopupWidget` | `string`  | Color of the text. Default: `#ffffff`.                                                             |
+| `branding`  | `PopupWidget` | `boolean` | Adds "powered by Calendly".                                                                        |
+
+`PopupButton` passes other attributes, such as `class` and `disabled`, to the button. It runs your `onclick` too, for example to send an event to your analytics.
+
+To open the popup from an element of your own, use `PopupModal`:
+
+```svelte
+<script>
+  import { PopupModal } from 'svelte-third-parties/calendly';
+
+  let open = $state(false);
+</script>
+
+<button onclick={() => (open = true)}>Book a call</button>
+<PopupModal url="https://calendly.com/your-name/30min" bind:open />
+```
+
+`onModalClose` runs when the visitor closes the popup. The Escape key, a click outside and the button in the corner do so.
+
+### Calendly events
+
+`useCalendlyEventListener` runs your handlers for the events of all booking pages in the page. Call it at the top level of a component:
+
+```svelte
+<script>
+  import { InlineWidget, useCalendlyEventListener } from 'svelte-third-parties/calendly';
+
+  useCalendlyEventListener({
+    onEventScheduled: (event) => console.log(event.data.payload.invitee.uri)
+  });
+</script>
+
+<InlineWidget url="https://calendly.com/your-name/30min" />
+```
+
+| Handler                 | Runs when                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `onProfilePageViewed`   | The visitor sees the list of your event types.                                                 |
+| `onEventTypeViewed`     | The visitor sees an event type.                                                                |
+| `onDateAndTimeSelected` | The visitor has chosen a date and a time.                                                      |
+| `onEventScheduled`      | The booking is made. `event.data.payload` has the `uri` of the `event` and of the `invitee`.   |
+| `onPageHeightResize`    | The height of the booking page changes. `event.data.payload.height` is a string like `1200px`. |
+
+The browser reports a booking, so a visitor can make one up. For anything that counts, such as access to a product, use the [webhooks](https://developer.calendly.com/docs/api-guides/receive-data-from-scheduled-events-in-real-time-with-webhook-subscriptions) of Calendly on your server.
+
+### Migrating from `react-calendly`
+
+| React                                  | Svelte                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------- |
+| `import { … } from 'react-calendly'`   | `import { … } from 'svelte-third-parties/calendly'`                             |
+| `styles={{ height: '700px' }}`         | `style="height: 700px"`                                                         |
+| `className`                            | `class`. On `InlineWidget` it keeps the default size unless your class sets one |
+| `rootElement`                          | Not needed                                                                      |
+| `open={isOpen}` with `onModalClose`    | The same, or `bind:open={isOpen}`                                               |
+| Name, addresses and answers in the URL | Sent in a message                                                               |
+
 ## Other scripts
 
 `Script` loads the script of a service that has no component here, such as a chat widget, another analytics tool or an embedded post. It works like [`next/script`](https://nextjs.org/docs/app/api-reference/components/script).
@@ -949,41 +1059,42 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA` and `GoogleReCaptchaProvider` add their scripts from the client, so they do nothing on pages with `csr = false`.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA` and `GoogleReCaptchaProvider` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
 They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these seven components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
-| Component                                       | Directive                | Source                                                                                                      |
-| ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `GoogleTagManager`, `GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                                                                          |
-| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                                                              |
-| `MetaPixel`                                     | `img-src`, `connect-src` | `https://www.facebook.com`                                                                                  |
-| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                                                              |
-| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
-| `Script`                                        | `script-src`             | The host of `src`                                                                                           |
-| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                                                                   |
-| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
-| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
-| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                                                                  |
-| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
-| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                                                                         |
-| `VimeoEmbed` with `events` or `getPlayer()`     | `script-src`             | `https://player.vimeo.com`                                                                                  |
-| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                                                                    |
-| `Map`                                           | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
-| `Map`                                           | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
-| `Map`                                           | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
-| `Map`                                           | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
-| `Map`                                           | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
-| `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
-| `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
-| `Map` as a vector map                           | `script-src`             | `'wasm-unsafe-eval'`                                                                                        |
-| `StaticMap`                                     | `img-src`                | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`          | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`          | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`          | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
-| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
+| Component                                                                                               | Directive                | Source                                                                                                      |
+| ------------------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics`                                                                   | `script-src`             | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                                                                             | `script-src`             | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                                                                             | `img-src`, `connect-src` | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                                                                           | `script-src`             | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                                                                           | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                                                                                | `script-src`             | The host of `src`                                                                                           |
+| `YouTubeEmbed`                                                                                          | `script-src`             | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                                                                          | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                                                                          | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                                                                            | `frame-src`              | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                                                                            | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                                                                            | `connect-src`            | `https://vimeo.com`                                                                                         |
+| `VimeoEmbed` with `events` or `getPlayer()`                                                             | `script-src`             | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                                                                                       | `frame-src`              | `https://www.google.com`                                                                                    |
+| `Map`                                                                                                   | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                                                                                   | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                                                                                   | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                                                                                   | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                                                                                   | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                                                                                   | `frame-src`              | `https://*.google.com`                                                                                      |
+| `Map`                                                                                                   | `worker-src`             | `blob:`                                                                                                     |
+| `Map` as a vector map                                                                                   | `script-src`             | `'wasm-unsafe-eval'`                                                                                        |
+| `StaticMap`                                                                                             | `img-src`                | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
+| `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                              | `frame-src`              | `https://calendly.com`                                                                                      |
+| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
 
 A map is a vector map with `renderingType="VECTOR"`, or when its map ID says so. Without `'wasm-unsafe-eval'` it has no labels, such as the names of places, also when you use `'strict-dynamic'`. The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) lists `'unsafe-eval'` for `Map`, which allows more than the map uses. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
 

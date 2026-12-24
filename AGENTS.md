@@ -34,7 +34,7 @@ cd tests/svelte-5 && vp exec playwright test --project=chromium        # one bro
 
 ## Library architecture
 
-Each vendor has its own entry point: `svelte-third-parties/google`, `/google-maps`, `/google-recaptcha`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`, `google-maps` those of `@vis.gl/react-google-maps`, and `google-recaptcha` those of `react-google-recaptcha` and `react-google-recaptcha-v3`. `/script` has `Script` for every other service, which mirrors `next/script`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
+Each vendor has its own entry point: `svelte-third-parties/calendly`, `/google`, `/google-maps`, `/google-recaptcha`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`, `google-maps` those of `@vis.gl/react-google-maps`, `google-recaptcha` those of `react-google-recaptcha` and `react-google-recaptcha-v3`, and `calendly` those of `react-calendly`. `/script` has `Script` for every other service, which mirrors `next/script`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
 
 ### Behaviors that are easy to break
 
@@ -69,6 +69,10 @@ Each vendor has its own entry point: `svelte-third-parties/google`, `/google-map
 - Google adds the reCAPTCHA challenge to the end of `body` and leaves it there. `removeChallenge` finds it by the name of its iframe, `c-…` for the widget `a-…`.
 - `GoogleReCaptchaProvider` draws an invisible widget and calls `execute` with its number, not with the key. `execute` with the key needs `render=KEY` in the URL, which would be a second script on pages that also use `ReCAPTCHA`.
 - The public test key of Google works for the checkbox and the invisible type, but it never shows a challenge and is no score key: `execute` with an action gives one token, and after that empty ones. A key that gives a score answers every call, also several at once. To check that, create a test key for `localhost` in Google Cloud and put it into `tests/svelte-5/.env.local`.
+- Calendly ignores the `calendly.prefill` message unless `embed_domain` in the URL is the host of the page around it, and until it has sent `event_type_viewed`. The iframe is therefore created in the browser. The alternative, the values in the URL, would put names and email addresses there. Only `location` and `date` are in it, because the message of Calendly's own script has no fields for them.
+- In popups `embed_type` has to be `PopupText` or `PopupWidget`. With `Inline` Calendly does not report the Escape key, which only the iframe gets.
+- The `<dialog>` of `PopupModal` stays in the page while it is closed, because only `close()` gives the focus back to the button. Removing the element does not.
+- For checks with the real Calendly use its demo page `https://calendly.com/calendly-demo`, and never complete a booking.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 
 ## Agent skill

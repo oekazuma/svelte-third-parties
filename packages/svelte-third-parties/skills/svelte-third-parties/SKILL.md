@@ -1,12 +1,13 @@
 ---
 name: svelte-third-parties
-description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, Google reCAPTCHA and the scripts of other services, and send events with it. Use when asked to add analytics, a tag manager, a Meta (Facebook) or TikTok pixel, a YouTube or Vimeo video, a map, reCAPTCHA or another third-party script to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha` or `react-google-recaptcha-v3` from Next.js or React.
+description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, Google reCAPTCHA, Calendly and the scripts of other services, and send events with it. Use when asked to add analytics, a tag manager, a Meta (Facebook) or TikTok pixel, a YouTube or Vimeo video, a map, reCAPTCHA, a Calendly booking page or another third-party script to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3` or `react-calendly` from Next.js or React.
 ---
 
 # svelte-third-parties
 
 | Import from                             | Exports                                                                                                                                                                                                     |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `svelte-third-parties/calendly`         | `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`, `useCalendlyEventListener`                                                                                                                      |
 | `svelte-third-parties/google`           | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent`                                                                                    |
 | `svelte-third-parties/google-maps`      | `APIProvider`, `Map`, `AdvancedMarker`, `Pin`, `InfoWindow`, `Circle`, `Polygon`, `Polyline`, `Rectangle`, `MapControl`, `MarkerClusterer`, `ControlPosition`, `useMap`, `StaticMap`, `createStaticMapsUrl` |
 | `svelte-third-parties/google-recaptcha` | `ReCAPTCHA`, `GoogleReCaptchaProvider`, `GoogleReCaptcha`, `useGoogleReCaptcha`                                                                                                                             |
@@ -20,7 +21,7 @@ The README of the package (`node_modules/svelte-third-parties/README.md`) lists 
 ## 1. Look at the project
 
 - `package.json`: the package needs Svelte 5 and Vite. On Svelte 4, stop and tell the user. SvelteKit (`@sveltejs/kit`) is optional.
-- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `player.vimeo.com`, `google.com/maps/embed`, `maps.googleapis.com/maps/api/js`, `google.com/recaptcha`, `grecaptcha`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@next/third-parties` and `next/script`. Reuse the IDs and keys you find.
+- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `player.vimeo.com`, `google.com/maps/embed`, `maps.googleapis.com/maps/api/js`, `google.com/recaptcha`, `grecaptcha`, `calendly.com`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `react-calendly`, `@next/third-parties` and `next/script`. Reuse the IDs and keys you find.
 
 Set up only what the user asked for. If they did not say, ask which of the services they need. Never make up an ID or a key: ask for one you cannot find. Measurement IDs, container IDs, pixel IDs, Maps API keys and reCAPTCHA site keys are all visible to visitors, so they are not secrets. Write them inline, unless the project, or the app you port, keeps them in environment variables:
 
@@ -154,7 +155,26 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 - Do not disable the button while `executeAsync()` waits, because Google does not tell when the visitor closes the challenge.
 - `window.recaptchaOptions` becomes the props `enterprise`, `useRecaptchaNet` and `nonce`. The sections "Migrating from `react-google-recaptcha`" and "Migrating from `react-google-recaptcha-v3`" of the README list the rest. Remove the script tag that the component replaces.
 
-## 6. Other services
+## 6. Calendly
+
+`InlineWidget`, `PopupButton`, `PopupWidget` and `PopupModal` from `svelte-third-parties/calendly` show a Calendly booking page. They need no script from Calendly.
+
+| Hand-written                                                   | Replacement                                                                                    |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `<div class="calendly-inline-widget" data-url="URL">`          | `<InlineWidget url="URL" />`                                                                   |
+| `Calendly.initInlineWidget({ url, prefill, utm })`             | `<InlineWidget {url} {prefill} {utm} />`                                                       |
+| A link or a button that calls `Calendly.initPopupWidget(…)`    | `<PopupButton url="URL" text="…" />`, or `PopupModal` for an element that has to stay as it is |
+| `Calendly.initBadgeWidget({ url, text, color, … })`            | `<PopupWidget url="URL" text="…" color="…" />`                                                 |
+| A `message` listener for `calendly.event_scheduled` and others | `useCalendlyEventListener({ onEventScheduled })`                                               |
+
+- On pages with `export const csr = false` the components show no booking page. Leave the existing embed and its script there, and tell the user.
+- Remove `widget.js` and `widget.css` from `assets.calendly.com` when nothing else uses them.
+- Carry over the parameters of the URL, such as `hide_gdpr_banner=1`: leave them in `url`, or use `pageSettings`. Carry over the height: the default is 630 pixels.
+- `data-resize="true"` has no counterpart. Set a height that fits, or follow `onPageHeightResize`.
+- When the page already knows the visitor, for example after a login, offer `prefill`. Do not add it without asking, because it sends personal data to Calendly.
+- `react-calendly` has the same names. The section "Migrating from `react-calendly`" of the README lists what changes.
+
+## 7. Other services
 
 For a service without a component of its own, use `Script`. Never use it for the script of a service that has one: that component then skips its setup, the consent defaults included. Place it in the root layout when every page needs it, else in the page that does.
 
@@ -172,11 +192,11 @@ For a service without a component of its own, use `Script`. Never use it for the
 - When the service has a package on npm that the project already uses, keep that.
 - Do not replace scripts that the user did not mention.
 
-## 7. Content Security Policy
+## 8. Content Security Policy
 
 Only when the project sets one (`csp` in `svelte.config.js` or in the `sveltekit()` options of `vite.config`, a `Content-Security-Policy` header in `hooks.server`, the hosting config or a `<meta>` tag): add the sources from the table in the "Rendering and Content Security Policy" section of the README, for the components you used. With `'strict-dynamic'` in `script-src`, the scripts of Google Analytics, Google Tag Manager, the pixels, `Script`, `Map` and `ReCAPTCHA` need neither a `script-src` source nor a nonce. A vector map still needs `'wasm-unsafe-eval'`. Do not add a policy to a project that has none.
 
-## 8. Port from Next.js
+## 9. Port from Next.js
 
 The components, functions and props of `@next/third-parties/google` have the same names. Change the import to `svelte-third-parties/google`, then:
 
@@ -186,7 +206,7 @@ The components, functions and props of `@next/third-parties/google` have the sam
 | The same components in one page                                      | That page's `+page.svelte`                                                                                                                                                                   |
 | `onClick={() => sendGAEvent(…)}`                                     | `onclick={() => sendGAEvent(…)}`                                                                                                                                                             |
 | `'use client'`                                                       | Nothing                                                                                                                                                                                      |
-| `nonce={nonce}`                                                      | Nothing, see step 7. When the old app sets a policy (`middleware.ts`, `proxy.ts`, `next.config`, the hosting config), tell the user which sources it will need                               |
+| `nonce={nonce}`                                                      | Nothing, see step 8. When the old app sets a policy (`middleware.ts`, `proxy.ts`, `next.config`, the hosting config), tell the user which sources it will need                               |
 | `process.env.NEXT_PUBLIC_…`                                          | A public environment variable, see step 1                                                                                                                                                    |
 | CSS that selects `[data-ntpc="YouTubeEmbed"]` or `"GoogleMapsEmbed"` | `style` or `class` on the component, because there is no wrapper element. The class must be in global CSS: a component's `<style>` does not reach into another component                     |
 | `window.dataLayer.push(…)`                                           | `sendGTMEvent(…)`, or `sendGTMEvent(…, 'dataLayer')` when the app has more than one data layer. Without a name, the event goes to the layer of the `GoogleTagManager` that was rendered last |
@@ -205,8 +225,8 @@ When the script belongs to a service that has a component here, such as gtag.js 
 
 The components of `@vis.gl/react-google-maps` have the same names in `svelte-third-parties/google-maps`. The section "Migrating from `@vis.gl/react-google-maps`" of the README lists what changes.
 
-## 9. Check
+## 10. Check
 
 1. Run the project's type check and build. Report an error that has nothing to do with your change instead of fixing it.
-2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A filled data layer is not enough: it is there even when the browser blocks the script. For the pixels, look for one request to `https://connect.facebook.net/en_US/fbevents.js`, or to `events.js` for each TikTok pixel, and for the page view, a request to `https://www.facebook.com/tr/` or `https://analytics.tiktok.com/api/v2/pixel`. With denied consent there must be no page view until the visitor agrees. A `YouTubeEmbed` shows its poster and starts to play on click. So does a `VimeoEmbed`, whose thumbnail appears only after a request to `https://vimeo.com/api/oembed.json`. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. A `Map` with one shows its `placeholder` again or a dialog, and the console names the reason. `ReCAPTCHA` with a wrong key shows an error in the widget and runs `onErrored`. Do not tick its checkbox or solve a challenge yourself: ask the user to send the form once. `GoogleReCaptchaProvider` shows its badge in the corner of the window also with a wrong key, so ask for a token and look at the answer of the server. Without a browser, look for `<lite-youtube`, the link to `vimeo.com` and the Maps `src` in the HTML that the server renders. The scripts of Google Analytics, Google Tag Manager, the pixels, `Script`, `Map` and reCAPTCHA are never in that HTML.
+2. Start the app and open a page in a browser, if you can. For Google Analytics and Google Tag Manager, the script (from `https://www.googletagmanager.com`, or from `gaScriptUrl` or `gtmScriptUrl` when it is set) must be requested once for each ID, with `trigger` only after its condition is met, and load without an error, `window.google_tag_manager` must exist, and the console must show no Content Security Policy error. A filled data layer is not enough: it is there even when the browser blocks the script. For the pixels, look for one request to `https://connect.facebook.net/en_US/fbevents.js`, or to `events.js` for each TikTok pixel, and for the page view, a request to `https://www.facebook.com/tr/` or `https://analytics.tiktok.com/api/v2/pixel`. With denied consent there must be no page view until the visitor agrees. A `YouTubeEmbed` shows its poster and starts to play on click. So does a `VimeoEmbed`, whose thumbnail appears only after a request to `https://vimeo.com/api/oembed.json`. A `GoogleMapsEmbed` with a wrong or restricted key shows an error inside the iframe. A `Map` with one shows its `placeholder` again or a dialog, and the console names the reason. `ReCAPTCHA` with a wrong key shows an error in the widget and runs `onErrored`. Do not tick its checkbox or solve a challenge yourself: ask the user to send the form once. `GoogleReCaptchaProvider` shows its badge in the corner of the window also with a wrong key, so ask for a token and look at the answer of the server. Without a browser, look for `<lite-youtube`, the link to `vimeo.com` and the Maps `src` in the HTML that the server renders. The scripts of Google Analytics, Google Tag Manager, the pixels, `Script`, `Map` and reCAPTCHA are never in that HTML. An `InlineWidget` shows the booking page once you scroll to it, and a popup after a click. Never complete a booking yourself: ask the user to make a test booking.
 3. Tell the user what you added and replaced, what you left as it was and why, and what only they can do: the Enhanced Measurement setting, restricting the Maps API key to the site, and the domains of the reCAPTCHA key.

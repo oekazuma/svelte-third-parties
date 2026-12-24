@@ -9,7 +9,7 @@
 
 [English](README.md) | **日本語**
 
-Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、マーカーや図形も置ける Google マップ、reCAPTCHA を効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
+Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、マーカーや図形も置ける Google マップ、reCAPTCHA、Calendly を効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
 
 - Google タグマネージャー
 - Google アナリティクス
@@ -21,6 +21,7 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 - マーカー、クラスター、情報ウィンドウ、図形、独自のボタンを置ける、操作できる Google マップ
 - 画像で表示する Google マップ
 - Google reCAPTCHA（チェック欄、非表示型、点数で判定する型）
+- Calendly の予約ページ（埋め込み、ポップアップ）
 - そのほかのスクリプト（`next/script` と同じように使えるコンポーネント）
 
 ## AI エージェントでセットアップする
@@ -32,10 +33,10 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、reCAPTCHA、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、reCAPTCHA、Calendly、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
-手書きのスニペットの置き換えと、`@next/third-parties`、`next/script`、`@vis.gl/react-google-maps`、`react-google-recaptcha`、`react-google-recaptcha-v3` を使ったコードの移植も、エージェントが行います。
+手書きのスニペットの置き換えと、`@next/third-parties`、`next/script`、`@vis.gl/react-google-maps`、`react-google-recaptcha`、`react-google-recaptcha-v3`、`react-calendly` を使ったコードの移植も、エージェントが行います。
 
 あとでイベントを追加するときなどのために、スキルをプロジェクトに残したい場合は `npx skills add oekazuma/svelte-third-parties` を実行してください。pnpm 12.11 以降では、代わりに [`pnpm approve`](https://pnpm.io/agent-skills) を使うと、パッケージに同梱のスキルがリンクされます。
 

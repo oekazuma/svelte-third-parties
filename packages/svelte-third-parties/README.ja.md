@@ -2,7 +2,7 @@
 
 [English](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.md) | **日本語**
 
-Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、マーカーや図形も置ける Google マップ、reCAPTCHA を効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
+Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、マーカーや図形も置ける Google マップ、reCAPTCHA、Calendly を効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
 
 ## AI エージェントでセットアップする
 
@@ -13,10 +13,10 @@ Google アナリティクス、Google タグマネージャー、Meta ピクセ�
 
 1. プロジェクトで使っているパッケージマネージャーで `svelte-third-parties` をインストールする。
 2. `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` を読み、その手順に従う。ファイルがなければ、代わりに https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md を読む。
-3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、reCAPTCHA、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
+3. Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、YouTube、Vimeo、Google マップ、reCAPTCHA、Calendly、そのほかのサービスのどれが必要かを私に聞く。プロジェクト内で見つからない ID やキーも私に聞く。
 ```
 
-手書きのスニペットの置き換えと、`@next/third-parties`、`next/script`、`@vis.gl/react-google-maps`、`react-google-recaptcha`、`react-google-recaptcha-v3` を使ったコードの移植も、エージェントが行います。
+手書きのスニペットの置き換えと、`@next/third-parties`、`next/script`、`@vis.gl/react-google-maps`、`react-google-recaptcha`、`react-google-recaptcha-v3`、`react-calendly` を使ったコードの移植も、エージェントが行います。
 
 あとでイベントを追加するときなどのために、スキルをプロジェクトに残したい場合は `npx skills add oekazuma/svelte-third-parties` を実行してください。pnpm 12.11 以降では、代わりに [`pnpm approve`](https://pnpm.io/agent-skills) を使うと、パッケージに同梱のスキルがリンクされます。
 
@@ -913,6 +913,116 @@ if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalys
 | `container.parameters` のコールバック                                      | `executeRecaptcha()` の Promise                              |
 | `scriptProps` の `async`、`defer`、`appendTo`、`id`、`onLoadCallbackName`  | ありません。スクリプトがページの表示を止めることはありません |
 
+## Calendly
+
+`InlineWidget` は、[Calendly](https://calendly.com) の予約ページを自分のページの中に表示します。Calendly のスクリプトは使いません。予約ページは、表示領域に近づいたときに読み込まれます。
+
+```svelte
+<script>
+  import { InlineWidget } from 'svelte-third-parties/calendly';
+
+  let { data } = $props();
+</script>
+
+<InlineWidget
+  url="https://calendly.com/your-name/30min"
+  prefill={{ name: data.user.name, email: data.user.email }}
+  style="height: 700px"
+/>
+```
+
+Calendly 用のコンポーネントには、共通して次の prop があります。
+
+| Prop             | 型             | 説明                                                                                                                                                     |
+| ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`            | `string`       | 必須。予約ページかイベントタイプの `https` の URL。                                                                                                      |
+| `prefill`        | `Prefill`      | あらかじめ入力しておく内容。`name`、`firstName`、`lastName`、`email`、`guests`、`customAnswers`（`a1` から `a10`）、`location`、`date`。                 |
+| `pageSettings`   | `PageSettings` | `hideEventTypeDetails`、`hideLandingPageDetails`、`hideGdprBanner`、`backgroundColor`、`textColor`、`primaryColor`。色の変更には有料プランが必要です。   |
+| `utm`            | `Utm`          | 予約に記録するキャンペーン。`utmSource`、`utmMedium`、`utmCampaign`、`utmContent`、`utmTerm`、`salesforce_uuid`。デフォルトは、自分のページの URL の値。 |
+| `iframeTitle`    | `string`       | iframe のタイトル。デフォルトは `Calendly Scheduling Page`。                                                                                             |
+| `LoadingSpinner` | `Component`    | 予約ページが読み込まれるまで表示するコンポーネント。                                                                                                     |
+
+`InlineWidget` には、予約ページを囲む要素のための `class` と `style` もあります。高さのデフォルトは 630 ピクセルです。
+
+- 氏名、メールアドレス、同席者、質問への回答は、メッセージで Calendly に渡します。iframe の URL には含まれません。ログイン後などに値が変わると、表示中の予約ページにも反映されます。ただし、Calendly は空の値を無視するため、消した値は表示中の入力欄に残ります。
+- 電話番号のこともある `location` と、`date` は、URL に含まれます。この 2 つが変わると、予約ページは読み込み直されます。
+- `hideGdprBanner` を使うと、訪問者は Cookie を選べなくなります。
+- 内容に合わせて高さを変えるには、`onPageHeightResize` を使ってください。[Calendly のイベント](#calendly-のイベント)で説明しています。予約ページの読み込み中は、数ピクセルの高さも届きます。
+
+### ポップアップ
+
+`PopupButton` は、予約ページをポップアップで開くボタンです。`PopupWidget` は、ウィンドウの隅に浮かぶボタンです。どちらも、クリックするまで何も読み込みません。
+
+```svelte
+<script>
+  import { PopupButton, PopupWidget } from 'svelte-third-parties/calendly';
+</script>
+
+<PopupButton url="https://calendly.com/your-name/30min" text="予約する" class="button" />
+<PopupWidget url="https://calendly.com/your-name/30min" text="相談する" color="#0b5cff" />
+```
+
+| Prop        | コンポーネント | 型        | 説明                                                                                         |
+| ----------- | -------------- | --------- | -------------------------------------------------------------------------------------------- |
+| `text`      | 両方           | `string`  | ボタンの文字。`PopupButton` では必須。`PopupWidget` のデフォルトは `Schedule time with me`。 |
+| `color`     | `PopupWidget`  | `string`  | ボタンの色。デフォルトは `#00a2ff`。                                                         |
+| `textColor` | `PopupWidget`  | `string`  | 文字の色。デフォルトは `#ffffff`。                                                           |
+| `branding`  | `PopupWidget`  | `boolean` | 「powered by Calendly」を加えます。                                                          |
+
+`PopupButton` は、`class` や `disabled` などのほかの属性をボタンに渡します。`onclick` も実行するので、アクセス解析へのイベントの送信などに使えます。
+
+自分で用意した要素からポップアップを開くには、`PopupModal` を使います。
+
+```svelte
+<script>
+  import { PopupModal } from 'svelte-third-parties/calendly';
+
+  let open = $state(false);
+</script>
+
+<button onclick={() => (open = true)}>予約する</button>
+<PopupModal url="https://calendly.com/your-name/30min" bind:open />
+```
+
+訪問者がポップアップを閉じると、`onModalClose` が実行されます。閉じる方法は、Esc キー、外側のクリック、隅のボタンの 3 つです。
+
+### Calendly のイベント
+
+`useCalendlyEventListener` は、ページ内のすべての予約ページのイベントについて、ハンドラーを実行します。コンポーネントのトップレベルで呼び出してください。
+
+```svelte
+<script>
+  import { InlineWidget, useCalendlyEventListener } from 'svelte-third-parties/calendly';
+
+  useCalendlyEventListener({
+    onEventScheduled: (event) => console.log(event.data.payload.invitee.uri)
+  });
+</script>
+
+<InlineWidget url="https://calendly.com/your-name/30min" />
+```
+
+| ハンドラー              | 実行されるとき                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| `onProfilePageViewed`   | イベントタイプの一覧が表示されたとき。                                                       |
+| `onEventTypeViewed`     | イベントタイプが表示されたとき。                                                             |
+| `onDateAndTimeSelected` | 日時が選ばれたとき。                                                                         |
+| `onEventScheduled`      | 予約が完了したとき。`event.data.payload` に、`event` と `invitee` の `uri` が入ります。      |
+| `onPageHeightResize`    | 予約ページの高さが変わったとき。`event.data.payload.height` は `1200px` のような文字列です。 |
+
+予約の完了はブラウザが知らせるので、訪問者が偽ることもできます。商品の利用権を渡すなど、確かさが必要な処理には、サーバーで Calendly の [Webhook](https://developer.calendly.com/docs/api-guides/receive-data-from-scheduled-events-in-real-time-with-webhook-subscriptions) を使ってください。
+
+### `react-calendly` からの移行
+
+| React                                | Svelte                                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `import { … } from 'react-calendly'` | `import { … } from 'svelte-third-parties/calendly'`                                          |
+| `styles={{ height: '700px' }}`       | `style="height: 700px"`                                                                      |
+| `className`                          | `class`。`InlineWidget` では、クラスで大きさを指定しないかぎり、デフォルトの大きさのままです |
+| `rootElement`                        | 不要                                                                                         |
+| `open={isOpen}` と `onModalClose`    | 同じ。`bind:open={isOpen}` も使えます                                                        |
+| URL に載る氏名、メールアドレス、回答 | メッセージで渡します                                                                         |
+
 ## そのほかのスクリプト
 
 `Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャット、ほかのアクセス解析、投稿の埋め込みなどに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
@@ -949,41 +1059,42 @@ if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalys
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
 インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 7 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
-| コンポーネント                                  | ディレクティブ           | ソース                                                                                                      |
-| ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `GoogleTagManager`、`GoogleAnalytics`           | `script-src`             | `https://www.googletagmanager.com`                                                                          |
-| `MetaPixel`                                     | `script-src`             | `https://connect.facebook.net`                                                                              |
-| `MetaPixel`                                     | `img-src`、`connect-src` | `https://www.facebook.com`                                                                                  |
-| `TikTokPixel`                                   | `script-src`             | `https://analytics.tiktok.com`                                                                              |
-| `TikTokPixel`                                   | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
-| `Script`                                        | `script-src`             | `src` のホスト                                                                                              |
-| `YouTubeEmbed`                                  | `script-src`             | `https://www.youtube.com`                                                                                   |
-| `YouTubeEmbed`                                  | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
-| `YouTubeEmbed`                                  | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
-| `VimeoEmbed`                                    | `frame-src`              | `https://player.vimeo.com`                                                                                  |
-| `VimeoEmbed`                                    | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
-| `VimeoEmbed`                                    | `connect-src`            | `https://vimeo.com`                                                                                         |
-| `events` か `getPlayer()` を使う `VimeoEmbed`   | `script-src`             | `https://player.vimeo.com`                                                                                  |
-| `GoogleMapsEmbed`                               | `frame-src`              | `https://www.google.com`                                                                                    |
-| `Map`                                           | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
-| `Map`                                           | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
-| `Map`                                           | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
-| `Map`                                           | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
-| `Map`                                           | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
-| `Map`                                           | `frame-src`              | `https://*.google.com`                                                                                      |
-| `Map`                                           | `worker-src`             | `blob:`                                                                                                     |
-| `Map` のベクター地図                            | `script-src`             | `'wasm-unsafe-eval'`                                                                                        |
-| `StaticMap`                                     | `img-src`                | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`          | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`          | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`          | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
-| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
+| コンポーネント                                                                                             | ディレクティブ           | ソース                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`、`GoogleAnalytics`                                                                      | `script-src`             | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                                                                                | `script-src`             | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                                                                                | `img-src`、`connect-src` | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                                                                              | `script-src`             | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                                                                              | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                                                                                   | `script-src`             | `src` のホスト                                                                                              |
+| `YouTubeEmbed`                                                                                             | `script-src`             | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                                                                             | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                                                                             | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                                                                               | `frame-src`              | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                                                                               | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                                                                               | `connect-src`            | `https://vimeo.com`                                                                                         |
+| `events` か `getPlayer()` を使う `VimeoEmbed`                                                              | `script-src`             | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                                                                                          | `frame-src`              | `https://www.google.com`                                                                                    |
+| `Map`                                                                                                      | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                                                                                      | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                                                                                      | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                                                                                      | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                                                                                      | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                                                                                      | `frame-src`              | `https://*.google.com`                                                                                      |
+| `Map`                                                                                                      | `worker-src`             | `blob:`                                                                                                     |
+| `Map` のベクター地図                                                                                       | `script-src`             | `'wasm-unsafe-eval'`                                                                                        |
+| `StaticMap`                                                                                                | `img-src`                | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
+| `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`              | `https://calendly.com`                                                                                      |
+| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
 
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
