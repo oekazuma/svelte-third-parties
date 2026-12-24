@@ -158,7 +158,7 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 
 `HCaptcha` from `svelte-third-parties/hcaptcha` works in the same way for hCaptcha: a checkbox, or with `size="invisible"` a call of `execute({ async: true })`. Read the "hCaptcha" section of the README. The token goes to the server as `h-captcha-response`, and what is said above about the check on the server, the secret key and using a token once holds here too, with `resetCaptcha()` in place of `reset()`.
 
-- Set `reCaptchaCompat={true}` only when the server reads `g-recaptcha-response` and has to stay as it is. reCAPTCHA then stops working on the same page.
+- Set `reCaptchaCompat={true}` only when the server reads `g-recaptcha-response`, or other code of the project uses hCaptcha through `window.grecaptcha`, and that has to stay as it is. Search for both. reCAPTCHA then stops working on the same page.
 - hCaptcha does not accept the user's own key on `localhost`. The README has the test keys. When the project uses them, tell the user to replace both before the release.
 - With `size="invisible"` hCaptcha asks for a notice on the page, with links to its privacy policy and its terms. Offer to add it.
 - Do not change a form from one service to the other unless the user asks for it.

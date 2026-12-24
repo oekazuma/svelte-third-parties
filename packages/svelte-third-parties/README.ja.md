@@ -1092,7 +1092,7 @@ hCaptcha は、[`localhost` では自分のキーを受け付けません](https
 | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `import HCaptcha from '@hcaptcha/react-hcaptcha'`                                                                                | `import { HCaptcha } from 'svelte-third-parties/hcaptcha'`                         |
 | `ref={captchaRef}` と `captchaRef.current.execute()`                                                                             | `bind:this={hcaptcha}` と `hcaptcha.execute()`                                     |
-| `reCaptchaCompat` を指定せず、サーバーで `g-recaptcha-response` を読むコード                                                     | `reCaptchaCompat={true}`。既定値が `false` のため                                  |
+| `reCaptchaCompat` を指定せず、サーバーで `g-recaptcha-response` を読むか、hCaptcha を `window.grecaptcha` として使うコード       | `reCaptchaCompat={true}`。既定値が `false` のため                                  |
 | `disabled={!ready}` と `const { ready, token } = useHCaptcha()`                                                                  | `const captcha = useHCaptcha()` の `captcha.token`。`ready` を待つ必要はありません |
 | `removeCaptcha()` と `renderCaptcha()`                                                                                           | コンポーネントを囲む `{#if}`                                                       |
 | `loadAsync`、`scriptLocation`、`cleanup`、`sentry`、`userJourneys`                                                               | 不要                                                                               |

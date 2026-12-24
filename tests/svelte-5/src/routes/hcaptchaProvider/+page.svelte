@@ -4,10 +4,11 @@
   import HCaptchaForm from '../../lib/HCaptchaForm.svelte';
 
   let log = $state<string[]>([]);
+  let sitekey = $state('key');
 </script>
 
 <HCaptchaProvider
-  sitekey="key"
+  {sitekey}
   size="invisible"
   rqdata="data"
   trigger={page.url.searchParams.has('trigger') ? 'interaction' : undefined}
@@ -16,5 +17,7 @@
 >
   <HCaptchaForm log={(entry) => log.push(entry)} atOnce={page.url.searchParams.has('atOnce')} />
 </HCaptchaProvider>
+
+<button onclick={() => (sitekey = sitekey ? '' : 'key')}>Toggle key</button>
 
 <output>{log.join(', ')}</output>

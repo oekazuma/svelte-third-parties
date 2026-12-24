@@ -21,8 +21,11 @@
   let ready = $state(false);
   let token = $state<string | null>(null);
   let error = $state<string | null>(null);
+  let latest: object;
 
   function fail(code: string) {
+    // The widget is also gone when hCaptcha does not accept a new `sitekey`
+    ready = captcha?.isReady() ?? false;
     token = null;
     error = code;
     onError?.(code);
@@ -51,6 +54,7 @@
       return error;
     },
     async executeInstance(config) {
+      const call = (latest = {});
       if (token) resetInstance();
       error = null;
       const data = config?.rqdata ?? rqdata;
@@ -60,8 +64,8 @@
         return (await captcha!.execute({ async: true, ...(data && { rqdata: data }) })).response;
       } catch (reason) {
         const code = reason instanceof Error ? reason.message : String(reason);
-        // The widget has reported most failures already
-        if (error !== code) fail(code);
+        // The widget has reported most failures already, and a later call is no failure
+        if (latest === call && error !== code) fail(code);
       }
     },
     resetInstance

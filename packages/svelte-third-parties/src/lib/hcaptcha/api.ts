@@ -44,7 +44,17 @@ let loading: Promise<HCaptchaApi> | undefined;
 
 async function load({ reCaptchaCompat, nonce }: HCaptchaOptions) {
   const existing = document.querySelector<HTMLScriptElement>('script[src*="hcaptcha.com/1/api.js"]');
-  if (existing) await requestScript(new URL(existing.src), {}).catch(() => {});
+  if (existing) {
+    await requestScript(new URL(existing.src), {}).catch(() => {});
+    // The page may have added it after its own `load` event. There is no event any more when it has failed before.
+    if (!scope.hcaptcha) {
+      await new Promise<unknown>((resolve) => {
+        existing.addEventListener('load', resolve);
+        existing.addEventListener('error', resolve);
+        setTimeout(resolve, 3000);
+      });
+    }
+  }
 
   if (!scope.hcaptcha) {
     const url = new URL('https://js.hcaptcha.com/1/api.js?render=explicit&onload=svelteThirdPartiesHCaptcha');

@@ -79,18 +79,20 @@
   let data: object | undefined;
   /** The call that waits for the widget. */
   let queued: (() => void) | undefined;
-  /** Ends the latest call with a promise. hCaptcha leaves the promise open when it drops a call. */
-  let reject: ((error: Error) => void) | undefined;
+  /** The latest call with a promise. hCaptcha leaves the promise open when it drops a call. */
+  let latest: { resolve: (answer: ExecuteResponse) => void; reject: (reason: unknown) => void } | undefined;
 
   // As text, because all props count as changed when the page spreads a new object with the same values
   const parameters = $derived(JSON.stringify({ sitekey, size, theme, tabindex, hl: languageOverride }));
   const container = $derived(challengeContainer);
 
-  function cancel(reason: string) {
+  function end(reason: unknown) {
     queued = undefined;
-    reject?.(new Error(reason));
-    reject = undefined;
+    latest?.reject(reason);
+    latest = undefined;
   }
+
+  const cancel = (reason: string) => end(new Error(reason));
 
   // The call ends before the page hears of it, because the page may start the next one in its handler
   function fail(code: string) {
@@ -129,24 +131,39 @@
         onExpire?.();
       }
 
-      // hCaptcha throws when it is asked about a widget that is gone
-      const live = (run: (code: string) => void) => (code: string) => {
-        if (widget === id) run(code);
-      };
+      // After a callback hCaptcha settles the latest promise. When the page starts a call in its handler, that one
+      // would get the old answer, so the handlers wait until hCaptcha is done, and the former call ends before them.
+      // hCaptcha also throws when it is asked about a widget that is gone.
+      const live = (run: (code: string) => void) => (code: string) =>
+        queueMicrotask(() => {
+          if (widget === id) run(code);
+        });
       const id = hcaptcha.render(element, {
         ...options,
-        callback: live((token) => onVerify?.(token, hcaptcha.getRespKey(id!))),
+        callback: live((token) => {
+          const key = hcaptcha.getRespKey(id!);
+          latest?.resolve({ response: token, key });
+          latest = undefined;
+          onVerify?.(token, key);
+        }),
         'expired-callback': live(() => {
           hcaptcha.reset(id!);
           onExpire?.();
         }),
         'error-callback': live((code) => {
           hcaptcha.reset(id!);
+          end(code);
           onError?.(code);
         }),
         'open-callback': live(() => onOpen?.()),
-        'close-callback': live(() => onClose?.()),
-        'chalexpired-callback': live(() => onChalExpired?.())
+        'close-callback': live(() => {
+          end('challenge-closed');
+          onClose?.();
+        }),
+        'chalexpired-callback': live(() => {
+          end('challenge-expired');
+          onChalExpired?.();
+        })
       });
       refused = id === undefined;
       if (id === undefined) return fail('invalid-configuration');
@@ -180,9 +197,9 @@
   export function execute(options?: ExecuteOptions): Promise<ExecuteResponse> | void {
     cancel('hcaptcha-execute-replaced');
     if (!options?.async) return start(() => api!.execute(widget!, options));
-    return new Promise((resolve, end) => {
-      reject = end;
-      start(() => api!.execute(widget!, options)!.then(resolve, end));
+    return new Promise((resolve, reject) => {
+      latest = { resolve, reject };
+      start(() => api!.execute(widget!, options)!.then(resolve, reject));
     });
   }
 

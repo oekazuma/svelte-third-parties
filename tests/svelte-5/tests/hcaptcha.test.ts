@@ -31,13 +31,19 @@ const api = `(() => {
   const answer = (id) => {
     const widget = find(id);
     set(widget, 'token' + ++tokens, 'key' + tokens);
-    widget.options.callback(widget.response);
-    widget.promise?.resolve({ response: widget.response, key: widget.key });
+    const { response, key } = widget;
+    widget.options.callback(response);
+    settle(widget, 'resolve', { response, key });
+  };
+  // Ends the latest promise, also one that a call in the callback has made
+  const settle = (widget, how, value) => {
+    widget.promise?.[how](value);
+    widget.promise = undefined;
   };
   const end = (code, event) => (id) => {
-    const { options, promise } = find(id);
-    options[event](code);
-    promise?.reject(code);
+    const widget = find(id);
+    widget.options[event](code);
+    settle(widget, 'reject', code);
   };
   window.hcaptcha = {
     render(container, options) {
@@ -236,6 +242,32 @@ test('uses the script that the page already has', async ({ page }) => {
   await expect(scripts(page)).toHaveAttribute('src', API);
 });
 
+for (const [name, answer] of [
+  ['waits for a script that the page adds late', 'fulfill'],
+  ['loads its own script when that of the page fails', 'abort']
+] as const) {
+  test(name, async ({ page }) => {
+    const late = `${API}?late`;
+    let respond = () => {};
+    const held = new Promise<void>((resolve) => (respond = resolve));
+    await page.route(late, async (route) => {
+      await held;
+      if (answer === 'abort') await route.abort();
+      else await route.fulfill({ contentType: 'text/javascript', body: api });
+    });
+    await page.goto('/hcaptcha');
+    await page.evaluate((src) => {
+      document.head.append(Object.assign(document.createElement('script'), { src }));
+    }, late);
+    await page.locator('#captcha').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
+    await expect(scripts(page)).toHaveCount(1);
+    respond();
+    await expect(frame(page)).toHaveCount(1);
+    await expect(scripts(page)).toHaveCount(answer === 'abort' ? 2 : 1);
+  });
+}
+
 test('gives a new token each time, and loads at once when the page needs one', async ({ page }) => {
   await page.goto('/hcaptchaInvisible');
   await page.waitForTimeout(200);
@@ -323,6 +355,30 @@ test('reports that the script is blocked and tries again, also from the callback
   await expect(scripts(page)).toHaveCount(1);
 });
 
+test('answers a call that starts in a handler with a token of its own', async ({ page }) => {
+  await page.goto('/hcaptchaInvisible');
+  await click(page, 'Send again from the callback');
+  await expect
+    .poll(() => log(page))
+    .toEqual(['verify token1', 'first token1 key1', 'verify token2', 'again token2 key2']);
+
+  await hold(page, true);
+  for (const [index, [action, code]] of (
+    [
+      ['fail', 'network-error'],
+      ['close', 'challenge-closed'],
+      ['expireChallenge', 'challenge-expired']
+    ] as const
+  ).entries()) {
+    const before = (await log(page)).length;
+    await click(page, 'Send again from the callback');
+    await fake(page, action, 'widget0');
+    await expect.poll(async () => (await log(page)).slice(before)).toContain(`first failed: ${code}`);
+    await fake(page, 'answer', 'widget0');
+    await expect.poll(() => last(page)).toBe(`again token${index + 3} key${index + 3}`);
+  }
+});
+
 test('gives the token to a component inside of the provider', async ({ page }) => {
   await page.goto('/hcaptchaProvider');
   await expect(page.locator('p')).toHaveText('key | true | null | null');
@@ -344,6 +400,22 @@ test('gives the token to a component inside of the provider', async ({ page }) =
 test('gives the token to a component that asks for it as soon as it appears', async ({ page }) => {
   await page.goto('/hcaptchaProvider?atOnce');
   await expect.poll(() => log(page)).toEqual(['verify token1', 'answer token1']);
+});
+
+test('does not report a call of the provider that another one has replaced', async ({ page }) => {
+  await page.goto('/hcaptchaProvider');
+  await expect(page.locator('p')).toHaveText('key | true | null | null');
+  await click(page, 'Send twice');
+  await expect.poll(() => log(page)).toEqual(['answer undefined', 'verify token1', 'answer token1']);
+});
+
+test('tells when the widget of the provider is gone', async ({ page }) => {
+  await page.goto('/hcaptchaProvider');
+  await expect(page.locator('p')).toHaveText('key | true | null | null');
+  await click(page, 'Toggle key');
+  await expect(page.locator('p')).toHaveText('| false | null | invalid-configuration');
+  await click(page, 'Toggle key');
+  await expect(page.locator('p')).toHaveText('key | true | null | invalid-configuration');
 });
 
 test('reports a failure of the provider once, and waits for the script', async ({ page }) => {

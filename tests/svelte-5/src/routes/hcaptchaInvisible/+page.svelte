@@ -18,6 +18,12 @@
     }
   }
 
+  function sendAgain() {
+    if (!again) return;
+    again = false;
+    send('again');
+  }
+
   async function removeAndSend() {
     const target = hcaptcha;
     shown = false;
@@ -32,13 +38,16 @@
     {sitekey}
     size="invisible"
     trigger="interaction"
-    onVerify={(token) => log.push(`verify ${token}`)}
+    onVerify={(token) => {
+      log.push(`verify ${token}`);
+      sendAgain();
+    }}
     onError={(error) => {
       log.push(`error ${error}`);
-      if (!again) return;
-      again = false;
-      send('again');
+      sendAgain();
     }}
+    onClose={sendAgain}
+    onChalExpired={sendAgain}
   />
 {/if}
 
