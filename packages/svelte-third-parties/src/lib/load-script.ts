@@ -89,6 +89,59 @@ export function requestScript(url: URL, attributes: Record<string, unknown>): Pr
   return load;
 }
 
+const singles = new Map<string, Promise<void>>();
+
+/**
+ * Loads a script that a page may run only once. When the page has added one itself, whatever its URL, that one is used,
+ * unless it fails. One with `integrity` has no replacement, because the page wants only the code that it has checked.
+ */
+export function requestSingle(
+  selector: string,
+  hasRun: () => boolean,
+  url: URL,
+  attributes: Record<string, unknown>
+): Promise<void> {
+  const known = singles.get(selector);
+  if (known) return known;
+
+  const load = (async () => {
+    const existing = Array.from(document.querySelectorAll<HTMLScriptElement>(selector));
+    const pinned = existing.some((script) => script.integrity);
+    if (existing.length && !hasRun()) {
+      const ends = existing.map(
+        (script) =>
+          new Promise<unknown>((resolve) => {
+            script.addEventListener('load', resolve);
+            script.addEventListener('error', resolve);
+          })
+      );
+      // There is no event any more when it has failed before, and the page does not finish loading without it
+      const limit = new Promise<unknown>((resolve) => {
+        // A slow one that is pinned gets more time, because nothing else takes its place
+        if (document.readyState === 'complete') setTimeout(resolve, pinned ? 10_000 : 3000);
+        else window.addEventListener('load', resolve, { once: true });
+      });
+      await Promise.race([Promise.all(ends), limit]);
+      if (!hasRun()) {
+        if (pinned) throw new Error('svelte-third-parties: a pinned script failed');
+        // `requestScript` adds no script while the page has one with the same URL. A slow one still runs.
+        for (const script of existing) script.remove();
+      }
+    }
+    if (!hasRun()) await requestScript(url, attributes);
+    if (!hasRun()) {
+      // For example when something else has answered in place of the vendor. The next call loads it again.
+      loads.delete(url.href);
+      document.querySelector(`script[src="${url.href}"]`)?.remove();
+      throw new Error(`svelte-third-parties: ${url.href} did not run`);
+    }
+  })();
+  singles.set(selector, load);
+  // So that the next call tries again
+  load.catch(() => singles.delete(selector));
+  return load;
+}
+
 const initialized = new Set<string>();
 
 /**

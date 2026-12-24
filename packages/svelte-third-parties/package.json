@@ -91,6 +91,10 @@
     "./vimeo": {
       "types": "./dist/vimeo/index.d.ts",
       "svelte": "./dist/vimeo/index.js"
+    },
+    "./x": {
+      "types": "./dist/x/index.d.ts",
+      "svelte": "./dist/x/index.js"
     }
   },
   "files": [
