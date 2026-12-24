@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
@@ -442,7 +443,10 @@ test('reports that the script is blocked and tries again, also from the callback
 });
 
 test('loads nothing in place of a script that the page has pinned', async ({ page }) => {
-  await page.route(`${API}?pinned`, (route) => route.abort());
+  await page.route(`${API}?pinned`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.abort();
+  });
   await page.goto('/hcaptchaInvisible');
   await page.evaluate(
     (src) =>
@@ -453,6 +457,29 @@ test('loads nothing in place of a script that the page has pinned', async ({ pag
   await expect
     .poll(async () => (await log(page)).toSorted())
     .toEqual(['error script-error', 'first failed: Error: script-error']);
+  await expect(scripts(page)).toHaveCount(1);
+});
+
+test('waits for a pinned script that is slow', async ({ page }) => {
+  await page.route(`${API}?pinned`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3500));
+    await route.fulfill({
+      contentType: 'text/javascript',
+      headers: { 'access-control-allow-origin': '*' },
+      body: api
+    });
+  });
+  await page.goto('/hcaptchaInvisible');
+  await page.evaluate(
+    ([src, integrity]) =>
+      document.head.append(
+        Object.assign(document.createElement('script'), { src, integrity, crossOrigin: 'anonymous' })
+      ),
+    [`${API}?pinned`, `sha384-${createHash('sha384').update(api).digest('base64')}`]
+  );
+  await click(page, 'Send');
+  await expect.poll(() => last(page), { timeout: 10_000 }).toBe('first token1 key1');
+  expect(await log(page)).toEqual(['verify token1', 'first token1 key1']);
   await expect(scripts(page)).toHaveCount(1);
 });
 

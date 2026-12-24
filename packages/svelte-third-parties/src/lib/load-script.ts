@@ -106,6 +106,7 @@ export function requestSingle(
 
   const load = (async () => {
     const existing = Array.from(document.querySelectorAll<HTMLScriptElement>(selector));
+    const pinned = existing.some((script) => script.integrity);
     if (existing.length && !hasRun()) {
       const ends = existing.map(
         (script) =>
@@ -116,13 +117,13 @@ export function requestSingle(
       );
       // There is no event any more when it has failed before, and the page does not finish loading without it
       const limit = new Promise<unknown>((resolve) => {
-        if (document.readyState === 'complete') setTimeout(resolve, 3000);
+        // A slow one that is pinned gets more time, because nothing else takes its place
+        if (document.readyState === 'complete') setTimeout(resolve, pinned ? 10_000 : 3000);
         else window.addEventListener('load', resolve, { once: true });
       });
       await Promise.race([Promise.all(ends), limit]);
       if (!hasRun()) {
-        if (existing.some((script) => script.integrity))
-          throw new Error('svelte-third-parties: a pinned script failed');
+        if (pinned) throw new Error('svelte-third-parties: a pinned script failed');
         // `requestScript` adds no script while the page has one with the same URL. A slow one still runs.
         for (const script of existing) script.remove();
       }
