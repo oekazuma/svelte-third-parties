@@ -201,7 +201,7 @@ To use more than one pixel, render a component for each. Events go to all of the
 
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Script`](#other-scripts) the [invisible `ReCAPTCHA`](#without-a-checkbox) and [`GoogleReCaptchaProvider`](#with-a-score) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score) and the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -913,6 +913,191 @@ With `bind:this` you can call `executeAsync()`, `execute()`, which only reports 
 | The callbacks in `container.parameters`                                      | The promise of `executeRecaptcha()`                                |
 | `async`, `defer`, `appendTo`, `id` and `onLoadCallbackName` in `scriptProps` | Not available. The script never blocks the page                    |
 
+## hCaptcha
+
+`HCaptcha` protects a form with the checkbox of [hCaptcha](https://www.hcaptcha.com), or without one. It has the name and the props of [`@hcaptcha/react-hcaptcha`](https://github.com/hCaptcha/react-hcaptcha).
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { HCaptcha } from 'svelte-third-parties/hcaptcha';
+
+  let hcaptcha;
+  let token = $state('');
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      hcaptcha?.resetCaptcha();
+      token = '';
+    }}
+>
+  <input name="email" type="email" required />
+  <HCaptcha
+    bind:this={hcaptcha}
+    sitekey="XYZ"
+    onVerify={(value) => (token = value)}
+    onExpire={() => (token = '')}
+    onError={() => (token = '')}
+  />
+  <button disabled={!token}>Send</button>
+</form>
+```
+
+The widget adds the token to the form as `h-captcha-response`. A token means nothing until your server has checked it, which works once and within two minutes. That is why the example calls `resetCaptcha()` after each answer.
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { HCAPTCHA_SECRET } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch('https://api.hcaptcha.com/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({
+        secret: HCAPTCHA_SECRET,
+        sitekey: 'XYZ',
+        response: String(data.get('h-captcha-response'))
+      })
+    });
+    const { success } = await response.json();
+    if (!success) return fail(400, { captcha: false });
+    // The visitor passed
+  }
+};
+```
+
+Keep the secret key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare the variable in `src/env.ts`. In SvelteKit 2, import it from `$env/static/private`.
+
+hCaptcha [does not accept your own key on `localhost`](https://docs.hcaptcha.com/#local-development). During development use its test key `10000000-ffff-ffff-ffff-000000000001` with the secret key `0x0000000000000000000000000000000000000000`. It gives a token without a challenge and protects nothing.
+
+The checkbox loads when it comes near the viewport. Its place is kept free, so the page does not move.
+
+### hCaptcha without a checkbox
+
+With `size="invisible"` the visitor sees only a challenge, and only when hCaptcha asks for one. Call `execute({ async: true })` when the form is sent:
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      const { response } = await hcaptcha.execute({ async: true });
+      formData.set('h-captcha-response', response);
+    } catch {
+      cancel(); // Tell the visitor that the check failed
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>Send</button>
+  <HCaptcha bind:this={hcaptcha} sitekey="XYZ" size="invisible" />
+</form>
+```
+
+- `execute()` loads the script when that has not happened yet, and gives a new token each time. The promise rejects when the check fails, when the visitor closes the challenge (`challenge-closed`), when a later call takes its place and when the component is removed.
+- The script loads during hydration. [`trigger`](#load-the-scripts-later) delays it.
+- hCaptcha asks you to [name it on the page](https://docs.hcaptcha.com/invisible), with links to its privacy policy and its terms.
+- When something blocks only a part of hCaptcha, it does not tell the page, and the promise stays open.
+
+To ask for a token from another component, put `HCaptchaProvider` around both:
+
+```svelte
+<!-- +layout.svelte -->
+<script>
+  import { HCaptchaProvider } from 'svelte-third-parties/hcaptcha';
+
+  let { children } = $props();
+</script>
+
+<HCaptchaProvider sitekey="XYZ" size="invisible">
+  {@render children()}
+</HCaptchaProvider>
+```
+
+```svelte
+<!-- Send.svelte -->
+<script>
+  import { useHCaptcha } from 'svelte-third-parties/hcaptcha';
+
+  const captcha = useHCaptcha();
+
+  async function send() {
+    const token = await captcha.executeInstance();
+    if (token) {
+      // Send it to your server
+    }
+  }
+</script>
+
+<button onclick={send}>Send</button>
+{#if captcha.error}<p>Please try again.</p>{/if}
+```
+
+### `HCaptcha`
+
+| Prop                                 | Type                                    | Description                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sitekey`                            | `string`                                | Required. Your site key, which is public.                                                                                                                                                                                                                                                                          |
+| `onVerify`                           | `(token: string, ekey: string) => void` | Runs with the token and the ID of the challenge.                                                                                                                                                                                                                                                                   |
+| `onExpire`                           | `() => void`                            | Runs when the token has expired, and when a changed prop draws the widget again and the token is gone.                                                                                                                                                                                                             |
+| `onError`                            | `(error: string) => void`               | Runs with a [code of hCaptcha](https://docs.hcaptcha.com/configuration#error-codes), with `script-error` when the script fails to load, for example because of a content blocker, and with `invalid-configuration` when hCaptcha does not accept a prop, such as a `sitekey` that is no key.                       |
+| `size`                               | `'normal' \| 'compact' \| 'invisible'`  | Default: `normal`.                                                                                                                                                                                                                                                                                                 |
+| `theme`                              | `'light' \| 'dark' \| 'contrast'`       | Default: `light`.                                                                                                                                                                                                                                                                                                  |
+| `languageOverride`                   | `string`                                | [Language code](https://docs.hcaptcha.com/languages). By default hCaptcha uses the language of the browser.                                                                                                                                                                                                        |
+| `tabindex`                           | `number`                                | The `tabindex` of the widget and the challenge.                                                                                                                                                                                                                                                                    |
+| `challenge-container`                | `string \| HTMLElement`                 | Element, or its `id`, that shows the challenge in place of the popup.                                                                                                                                                                                                                                              |
+| `onLoad`                             | `() => void`                            | Runs once, when hCaptcha has loaded and the widget is there.                                                                                                                                                                                                                                                       |
+| `onReady`                            | `() => void`                            | Runs each time the widget has been drawn.                                                                                                                                                                                                                                                                          |
+| `onOpen`, `onClose`, `onChalExpired` | `() => void`                            | Run when the challenge opens, when the visitor closes it, and when the visitor did not answer in time.                                                                                                                                                                                                             |
+| `reCaptchaCompat`                    | `boolean`                               | Lets hCaptcha replace `window.grecaptcha` and add the token as `g-recaptcha-response` too. New reCAPTCHA widgets then do not appear on the page. Use the same value everywhere in the app. A script of hCaptcha that the page loads itself decides for all of them, so give it the same setting. Default: `false`. |
+| `trigger`                            | `'idle' \| 'interaction'`               | Loads the script of the invisible type later, see [Load the scripts later](#load-the-scripts-later). `execute()` does not wait for it.                                                                                                                                                                             |
+| `nonce`                              | `string`                                | Nonce for the script element.                                                                                                                                                                                                                                                                                      |
+
+Other attributes, such as `class`, are passed to the element around the widget.
+
+With `bind:this` you can call `execute()`, `resetCaptcha()`, `getResponse()`, `getRespKey()`, `isReady()`, `close()` and `setData()`. Without `async: true`, `execute()` only reports to `onVerify`. `setData()` and the `rqdata` option of `execute()` are for hCaptcha Enterprise.
+
+### `HCaptchaProvider`
+
+It takes `sitekey`, `size`, `theme`, `languageOverride`, `reCaptchaCompat`, `trigger` and `nonce` from [`HCaptcha`](#hcaptcha-1), and these props:
+
+| Prop       | Type                      | Description                                                                              |
+| ---------- | ------------------------- | ---------------------------------------------------------------------------------------- |
+| `onVerify` | `(token: string) => void` | Runs with each token.                                                                    |
+| `onError`  | `(error: string) => void` | Runs with the reason when there is no token, also when the visitor closes the challenge. |
+| `rqdata`   | `string`                  | Data for hCaptcha Enterprise.                                                            |
+
+Call `useHCaptcha()` during the initialization of a component inside of the provider. It returns an object:
+
+| Property                       | Description                                                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `executeInstance({ rqdata }?)` | Resolves with a new token, and with `undefined` when there is none. It loads the script when that has not happened yet. |
+| `resetInstance()`              | Clears the token.                                                                                                       |
+| `token`                        | The token, or `null`.                                                                                                   |
+| `error`                        | The reason of the latest failure, or `null`.                                                                            |
+| `ready`                        | Whether the widget is there.                                                                                            |
+| `sitekey`                      | The site key.                                                                                                           |
+
+Read `token`, `error` and `ready` from the object. When you destructure them, they no longer change.
+
+### Migrating from `@hcaptcha/react-hcaptcha`
+
+| React                                                                                                                         | Svelte                                                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import HCaptcha from '@hcaptcha/react-hcaptcha'`                                                                             | `import { HCaptcha } from 'svelte-third-parties/hcaptcha'`                                                                                                                                            |
+| `ref={captchaRef}` and `captchaRef.current.execute()`                                                                         | `bind:this={hcaptcha}` and `hcaptcha.execute()`                                                                                                                                                       |
+| No `reCaptchaCompat`, and a server that reads `g-recaptcha-response`, or code that uses hCaptcha as `window.grecaptcha`       | `reCaptchaCompat={true}` for every `HCaptcha`, because the default is `false` here. It fills in the field of the form. A handler that sets the token itself has to use the name that the server reads |
+| `disabled={!ready}` and `const { ready, token } = useHCaptcha()`                                                              | `captcha.token` of `const captcha = useHCaptcha()`. There is no need to wait for `ready`                                                                                                              |
+| `removeCaptcha()` and `renderCaptcha()`                                                                                       | `{#if}` around the component                                                                                                                                                                          |
+| `loadAsync`, `scriptLocation`, `cleanup`, `sentry`, `userJourneys`                                                            | Not needed                                                                                                                                                                                            |
+| `custom` with a theme object, `endpoint`, `apihost`, `assethost`, `imghost`, `reportapi`, `host`, `scriptSource`, `secureApi` | Not available                                                                                                                                                                                         |
+
 ## Calendly
 
 `InlineWidget` shows your [Calendly](https://calendly.com) booking page inside of your page. It needs no script from Calendly, and the booking page loads when it comes near the viewport.
@@ -1059,42 +1244,43 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA` and `GoogleReCaptchaProvider` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha` and `HCaptchaProvider` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
-They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these seven components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
+They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
-| Component                                                                                               | Directive                | Source                                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `GoogleTagManager`, `GoogleAnalytics`                                                                   | `script-src`             | `https://www.googletagmanager.com`                                                                          |
-| `MetaPixel`                                                                                             | `script-src`             | `https://connect.facebook.net`                                                                              |
-| `MetaPixel`                                                                                             | `img-src`, `connect-src` | `https://www.facebook.com`                                                                                  |
-| `TikTokPixel`                                                                                           | `script-src`             | `https://analytics.tiktok.com`                                                                              |
-| `TikTokPixel`                                                                                           | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
-| `Script`                                                                                                | `script-src`             | The host of `src`                                                                                           |
-| `YouTubeEmbed`                                                                                          | `script-src`             | `https://www.youtube.com`                                                                                   |
-| `YouTubeEmbed`                                                                                          | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
-| `YouTubeEmbed`                                                                                          | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
-| `VimeoEmbed`                                                                                            | `frame-src`              | `https://player.vimeo.com`                                                                                  |
-| `VimeoEmbed`                                                                                            | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
-| `VimeoEmbed`                                                                                            | `connect-src`            | `https://vimeo.com`                                                                                         |
-| `VimeoEmbed` with `events` or `getPlayer()`                                                             | `script-src`             | `https://player.vimeo.com`                                                                                  |
-| `GoogleMapsEmbed`                                                                                       | `frame-src`              | `https://www.google.com`                                                                                    |
-| `Map`                                                                                                   | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
-| `Map`                                                                                                   | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
-| `Map`                                                                                                   | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
-| `Map`                                                                                                   | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
-| `Map`                                                                                                   | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
-| `Map`                                                                                                   | `frame-src`              | `https://*.google.com`                                                                                      |
-| `Map`                                                                                                   | `worker-src`             | `blob:`                                                                                                     |
-| `Map` as a vector map                                                                                   | `script-src`             | `'wasm-unsafe-eval'`                                                                                        |
-| `StaticMap`                                                                                             | `img-src`                | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
-| `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                              | `frame-src`              | `https://calendly.com`                                                                                      |
-| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
+| Component                                                                                               | Directive                                             | Source                                                                                                      |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics`                                                                   | `script-src`                                          | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                                                                             | `script-src`                                          | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                                                                             | `img-src`, `connect-src`                              | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                                                                           | `script-src`                                          | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                                                                           | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                                                                                | `script-src`                                          | The host of `src`                                                                                           |
+| `YouTubeEmbed`                                                                                          | `script-src`                                          | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                                                                          | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                                                                          | `img-src`                                             | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                                                                            | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                                                                            | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                                                                            | `connect-src`                                         | `https://vimeo.com`                                                                                         |
+| `VimeoEmbed` with `events` or `getPlayer()`                                                             | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                                                                                       | `frame-src`                                           | `https://www.google.com`                                                                                    |
+| `Map`                                                                                                   | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                                                                                   | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                                                                                   | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                                                                                   | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                                                                                   | `font-src`                                            | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                                                                                   | `frame-src`                                           | `https://*.google.com`                                                                                      |
+| `Map`                                                                                                   | `worker-src`                                          | `blob:`                                                                                                     |
+| `Map` as a vector map                                                                                   | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                        |
+| `StaticMap`                                                                                             | `img-src`                                             | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
+| `HCaptcha`, `HCaptchaProvider`                                                                          | `script-src`, `frame-src`, `style-src`, `connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
+| `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                              | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 A map is a vector map with `renderingType="VECTOR"`, or when its map ID says so. Without `'wasm-unsafe-eval'` it has no labels, such as the names of places, also when you use `'strict-dynamic'`. The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) lists `'unsafe-eval'` for `Map`, which allows more than the map uses. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
 

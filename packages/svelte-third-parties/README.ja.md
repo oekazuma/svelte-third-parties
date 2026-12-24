@@ -201,7 +201,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -913,6 +913,191 @@ if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalys
 | `container.parameters` のコールバック                                      | `executeRecaptcha()` の Promise                              |
 | `scriptProps` の `async`、`defer`、`appendTo`、`id`、`onLoadCallbackName`  | ありません。スクリプトがページの表示を止めることはありません |
 
+## hCaptcha
+
+`HCaptcha` は、[hCaptcha](https://www.hcaptcha.com) のチェック欄でフォームを保護します。チェック欄のない非表示型も使えます。名前と prop は [`@hcaptcha/react-hcaptcha`](https://github.com/hCaptcha/react-hcaptcha) と同じです。
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { HCaptcha } from 'svelte-third-parties/hcaptcha';
+
+  let hcaptcha;
+  let token = $state('');
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      hcaptcha?.resetCaptcha();
+      token = '';
+    }}
+>
+  <input name="email" type="email" required />
+  <HCaptcha
+    bind:this={hcaptcha}
+    sitekey="XYZ"
+    onVerify={(value) => (token = value)}
+    onExpire={() => (token = '')}
+    onError={() => (token = '')}
+  />
+  <button disabled={!token}>送信</button>
+</form>
+```
+
+トークンは、`h-captcha-response` という名前でフォームに追加されます。トークンは、サーバーで確かめて初めて意味を持ちます。確かめられるのは 2 分以内に 1 回だけです。そのため、この例では返事を受け取るたびに `resetCaptcha()` を呼んでいます。
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { HCAPTCHA_SECRET } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch('https://api.hcaptcha.com/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({
+        secret: HCAPTCHA_SECRET,
+        sitekey: 'XYZ',
+        response: String(data.get('h-captcha-response'))
+      })
+    });
+    const { success } = await response.json();
+    if (!success) return fail(400, { captcha: false });
+    // 確認できた訪問者だけがここに進む
+  }
+};
+```
+
+シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。
+
+hCaptcha は、[`localhost` では自分のキーを受け付けません](https://docs.hcaptcha.com/#local-development)。開発中は、テスト用のサイトキー `10000000-ffff-ffff-ffff-000000000001` とシークレットキー `0x0000000000000000000000000000000000000000` を使ってください。このキーは確認の画面を出さずにトークンを返すので、フォームは保護されません。
+
+チェック欄は、画面に近づいたときに読み込まれます。場所は先に確保されるので、ページの表示はずれません。
+
+### hCaptcha のチェック欄を出さない場合
+
+`size="invisible"` にすると、hCaptcha が必要と判断したときだけ確認の画面が出ます。フォームを送信するときに `execute({ async: true })` を呼んでください。
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      const { response } = await hcaptcha.execute({ async: true });
+      formData.set('h-captcha-response', response);
+    } catch {
+      cancel(); // 確認に失敗したことを訪問者に伝える
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>送信</button>
+  <HCaptcha bind:this={hcaptcha} sitekey="XYZ" size="invisible" />
+</form>
+```
+
+- `execute()` は、スクリプトがまだなければ読み込み、毎回新しいトークンを返します。確認に失敗したとき、訪問者が確認の画面を閉じたとき（`challenge-closed`）、次の呼び出しと入れ替わったとき、コンポーネントがなくなったときはエラーになります。
+- スクリプトはハイドレーション中に読み込まれます。[`trigger`](#スクリプトの読み込みを遅らせる) で遅らせることもできます。
+- hCaptcha は、保護に使っていることを[ページに書く](https://docs.hcaptcha.com/invisible)よう求めています。プライバシーポリシーと利用規約へのリンクも必要です。
+- hCaptcha の一部だけがブロックされると、ページには何も知らされず、待っている Promise は終わりません。
+
+別のコンポーネントからトークンを受け取るには、`HCaptchaProvider` で全体を囲みます。
+
+```svelte
+<!-- +layout.svelte -->
+<script>
+  import { HCaptchaProvider } from 'svelte-third-parties/hcaptcha';
+
+  let { children } = $props();
+</script>
+
+<HCaptchaProvider sitekey="XYZ" size="invisible">
+  {@render children()}
+</HCaptchaProvider>
+```
+
+```svelte
+<!-- Send.svelte -->
+<script>
+  import { useHCaptcha } from 'svelte-third-parties/hcaptcha';
+
+  const captcha = useHCaptcha();
+
+  async function send() {
+    const token = await captcha.executeInstance();
+    if (token) {
+      // サーバーに送る
+    }
+  }
+</script>
+
+<button onclick={send}>送信</button>
+{#if captcha.error}<p>もう一度お試しください。</p>{/if}
+```
+
+### `HCaptcha`
+
+| Prop                                 | 型                                      | 説明                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sitekey`                            | `string`                                | 必須。公開してよいサイトキー。                                                                                                                                                                                                                                                                                                        |
+| `onVerify`                           | `(token: string, ekey: string) => void` | トークンと、確認ごとの ID を受け取ります。                                                                                                                                                                                                                                                                                            |
+| `onExpire`                           | `() => void`                            | トークンの期限が切れたときと、prop の変更で表示を作り直してトークンが消えたときに呼ばれます。                                                                                                                                                                                                                                         |
+| `onError`                            | `(error: string) => void`               | [hCaptcha のエラーコード](https://docs.hcaptcha.com/configuration#error-codes)を受け取ります。コンテンツブロッカーなどで読み込みに失敗したときは `script-error`、`sitekey` の形式が違うなど、hCaptcha が prop を受け付けないときは `invalid-configuration` です。                                                                     |
+| `size`                               | `'normal' \| 'compact' \| 'invisible'`  | 既定値は `normal`。                                                                                                                                                                                                                                                                                                                   |
+| `theme`                              | `'light' \| 'dark' \| 'contrast'`       | 既定値は `light`。                                                                                                                                                                                                                                                                                                                    |
+| `languageOverride`                   | `string`                                | [言語コード](https://docs.hcaptcha.com/languages)。指定しなければ、hCaptcha がブラウザの言語を使います。                                                                                                                                                                                                                              |
+| `tabindex`                           | `number`                                | チェック欄と確認の画面の `tabindex`。                                                                                                                                                                                                                                                                                                 |
+| `challenge-container`                | `string \| HTMLElement`                 | 確認の画面をポップアップではなく中に表示する要素か、その `id`。                                                                                                                                                                                                                                                                       |
+| `onLoad`                             | `() => void`                            | hCaptcha の読み込みと表示が終わったときに、1 回だけ呼ばれます。                                                                                                                                                                                                                                                                       |
+| `onReady`                            | `() => void`                            | 表示を作るたびに呼ばれます。                                                                                                                                                                                                                                                                                                          |
+| `onOpen`、`onClose`、`onChalExpired` | `() => void`                            | 確認の画面が開いたとき、訪問者が閉じたとき、時間内に答えなかったときに呼ばれます。                                                                                                                                                                                                                                                    |
+| `reCaptchaCompat`                    | `boolean`                               | `window.grecaptcha` を hCaptcha のものに置き換え、トークンを `g-recaptcha-response` という名前でも追加します。そのページでは、新しい reCAPTCHA が表示されなくなります。アプリ全体で同じ値にしてください。ページが自分で hCaptcha のスクリプトを読み込む場合は、そちらの指定が使われるので、同じ設定にしてください。既定値は `false`。 |
+| `trigger`                            | `'idle' \| 'interaction'`               | 非表示型のスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。`execute()` を呼ぶと、待たずに読み込みます。                                                                                                                                                                       |
+| `nonce`                              | `string`                                | script 要素に付ける nonce。                                                                                                                                                                                                                                                                                                           |
+
+`class` など、そのほかの属性は外側の要素に渡されます。
+
+`bind:this` で受け取ると、`execute()`、`resetCaptcha()`、`getResponse()`、`getRespKey()`、`isReady()`、`close()`、`setData()` を呼べます。`async: true` を付けない `execute()` の結果は、`onVerify` だけに届きます。`setData()` と、`execute()` の `rqdata` は hCaptcha Enterprise 用です。
+
+### `HCaptchaProvider`
+
+[`HCaptcha`](#hcaptcha-1) と同じ `sitekey`、`size`、`theme`、`languageOverride`、`reCaptchaCompat`、`trigger`、`nonce` のほかに、次の prop があります。
+
+| Prop       | 型                        | 説明                                                                                       |
+| ---------- | ------------------------- | ------------------------------------------------------------------------------------------ |
+| `onVerify` | `(token: string) => void` | トークンを受け取ります。                                                                   |
+| `onError`  | `(error: string) => void` | トークンを受け取れなかった理由を受け取ります。訪問者が確認の画面を閉じたときも呼ばれます。 |
+| `rqdata`   | `string`                  | hCaptcha Enterprise 用のデータ。                                                           |
+
+`useHCaptcha()` は、プロバイダーの中にあるコンポーネントの初期化中に呼んでください。次のオブジェクトを返します。
+
+| プロパティ                     | 説明                                                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `executeInstance({ rqdata }?)` | 新しいトークンを返します。受け取れなかったときは `undefined` です。スクリプトがまだなければ読み込みます。 |
+| `resetInstance()`              | トークンを消します。                                                                                      |
+| `token`                        | トークン。なければ `null`。                                                                               |
+| `error`                        | 最後に失敗した理由。なければ `null`。                                                                     |
+| `ready`                        | 表示の準備が終わっているか。                                                                              |
+| `sitekey`                      | サイトキー。                                                                                              |
+
+`token`、`error`、`ready` はオブジェクトから読んでください。分割代入で取り出すと、値が変わっても反映されません。
+
+### `@hcaptcha/react-hcaptcha` からの移行
+
+| React                                                                                                                            | Svelte                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import HCaptcha from '@hcaptcha/react-hcaptcha'`                                                                                | `import { HCaptcha } from 'svelte-third-parties/hcaptcha'`                                                                                                                                   |
+| `ref={captchaRef}` と `captchaRef.current.execute()`                                                                             | `bind:this={hcaptcha}` と `hcaptcha.execute()`                                                                                                                                               |
+| `reCaptchaCompat` を指定せず、サーバーで `g-recaptcha-response` を読むか、hCaptcha を `window.grecaptcha` として使うコード       | すべての `HCaptcha` に `reCaptchaCompat={true}`。既定値が `false` のため。この指定が入力するのは、フォームの欄です。送信処理でトークンを自分で入れる場合は、サーバーが読む名前にしてください |
+| `disabled={!ready}` と `const { ready, token } = useHCaptcha()`                                                                  | `const captcha = useHCaptcha()` の `captcha.token`。`ready` を待つ必要はありません                                                                                                           |
+| `removeCaptcha()` と `renderCaptcha()`                                                                                           | コンポーネントを囲む `{#if}`                                                                                                                                                                 |
+| `loadAsync`、`scriptLocation`、`cleanup`、`sentry`、`userJourneys`                                                               | 不要                                                                                                                                                                                         |
+| テーマのオブジェクトと `custom`、`endpoint`、`apihost`、`assethost`、`imghost`、`reportapi`、`host`、`scriptSource`、`secureApi` | ありません                                                                                                                                                                                   |
+
 ## Calendly
 
 `InlineWidget` は、[Calendly](https://calendly.com) の予約ページを自分のページの中に表示します。Calendly のスクリプトは使いません。予約ページは、表示領域に近づいたときに読み込まれます。
@@ -1059,42 +1244,43 @@ Calendly 用のコンポーネントには、共通して次の prop があり�
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
-インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 7 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
+インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、これらのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
-| コンポーネント                                                                                             | ディレクティブ           | ソース                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `GoogleTagManager`、`GoogleAnalytics`                                                                      | `script-src`             | `https://www.googletagmanager.com`                                                                          |
-| `MetaPixel`                                                                                                | `script-src`             | `https://connect.facebook.net`                                                                              |
-| `MetaPixel`                                                                                                | `img-src`、`connect-src` | `https://www.facebook.com`                                                                                  |
-| `TikTokPixel`                                                                                              | `script-src`             | `https://analytics.tiktok.com`                                                                              |
-| `TikTokPixel`                                                                                              | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
-| `Script`                                                                                                   | `script-src`             | `src` のホスト                                                                                              |
-| `YouTubeEmbed`                                                                                             | `script-src`             | `https://www.youtube.com`                                                                                   |
-| `YouTubeEmbed`                                                                                             | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
-| `YouTubeEmbed`                                                                                             | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
-| `VimeoEmbed`                                                                                               | `frame-src`              | `https://player.vimeo.com`                                                                                  |
-| `VimeoEmbed`                                                                                               | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
-| `VimeoEmbed`                                                                                               | `connect-src`            | `https://vimeo.com`                                                                                         |
-| `events` か `getPlayer()` を使う `VimeoEmbed`                                                              | `script-src`             | `https://player.vimeo.com`                                                                                  |
-| `GoogleMapsEmbed`                                                                                          | `frame-src`              | `https://www.google.com`                                                                                    |
-| `Map`                                                                                                      | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
-| `Map`                                                                                                      | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
-| `Map`                                                                                                      | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
-| `Map`                                                                                                      | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
-| `Map`                                                                                                      | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
-| `Map`                                                                                                      | `frame-src`              | `https://*.google.com`                                                                                      |
-| `Map`                                                                                                      | `worker-src`             | `blob:`                                                                                                     |
-| `Map` のベクター地図                                                                                       | `script-src`             | `'wasm-unsafe-eval'`                                                                                        |
-| `StaticMap`                                                                                                | `img-src`                | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
-| `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`              | `https://calendly.com`                                                                                      |
-| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
+| コンポーネント                                                                                             | ディレクティブ                                        | ソース                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`、`GoogleAnalytics`                                                                      | `script-src`                                          | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                                                                                | `script-src`                                          | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                                                                                | `img-src`、`connect-src`                              | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                                                                              | `script-src`                                          | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                                                                              | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                                                                                   | `script-src`                                          | `src` のホスト                                                                                              |
+| `YouTubeEmbed`                                                                                             | `script-src`                                          | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                                                                             | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                                                                             | `img-src`                                             | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                                                                               | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                                                                               | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                                                                               | `connect-src`                                         | `https://vimeo.com`                                                                                         |
+| `events` か `getPlayer()` を使う `VimeoEmbed`                                                              | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                                                                                          | `frame-src`                                           | `https://www.google.com`                                                                                    |
+| `Map`                                                                                                      | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                                                                                      | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                                                                                      | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                                                                                      | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                                                                                      | `font-src`                                            | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                                                                                      | `frame-src`                                           | `https://*.google.com`                                                                                      |
+| `Map`                                                                                                      | `worker-src`                                          | `blob:`                                                                                                     |
+| `Map` のベクター地図                                                                                       | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                        |
+| `StaticMap`                                                                                                | `img-src`                                             | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
+| `HCaptcha`、`HCaptchaProvider`                                                                             | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
+| `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
