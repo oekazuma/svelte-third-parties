@@ -12,6 +12,7 @@
     "google-tag-manager",
     "google-maps",
     "recaptcha",
+    "hcaptcha",
     "calendly",
     "youtube-embed",
     "vimeo-embed",
@@ -75,6 +76,10 @@
     "./google-recaptcha": {
       "types": "./dist/google-recaptcha/index.d.ts",
       "svelte": "./dist/google-recaptcha/index.js"
+    },
+    "./hcaptcha": {
+      "types": "./dist/hcaptcha/index.d.ts",
+      "svelte": "./dist/hcaptcha/index.js"
     },
     "./meta": {
       "types": "./dist/meta/index.d.ts",
