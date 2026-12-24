@@ -9,7 +9,7 @@
 
 **English** | [日本語](README.ja.md)
 
-Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, interactive Google Maps and reCAPTCHA efficiently, keeping your Svelte and SvelteKit apps fast.
+Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, interactive Google Maps, reCAPTCHA and Calendly efficiently, keeping your Svelte and SvelteKit apps fast.
 
 - Google Tag Manager
 - Google Analytics
@@ -21,6 +21,7 @@ Easy-to-add components that load Google Analytics, Tag Manager, Meta Pixel, TikT
 - Interactive Google Maps with markers, clusters, info windows, shapes and your own controls
 - Google Maps as an image
 - Google reCAPTCHA, as a checkbox, invisible or with a score
+- Calendly booking pages, inline or in a popup
 - Any other script, with a component like `next/script`
 
 ## Set up with an AI agent
@@ -32,10 +33,10 @@ Set up svelte-third-parties in this project.
 
 1. Install `svelte-third-parties` with the project's package manager.
 2. Read `node_modules/svelte-third-parties/skills/svelte-third-parties/SKILL.md` and follow it. If the file is missing, read https://raw.githubusercontent.com/oekazuma/svelte-third-parties/main/packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md instead.
-3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, reCAPTCHA and other services I need, and for any ID or key you cannot find in the project.
+3. Ask me which of Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, reCAPTCHA, Calendly and other services I need, and for any ID or key you cannot find in the project.
 ```
 
-The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha` or `react-google-recaptcha-v3`.
+The agent also replaces snippets that you wrote by hand, and ports code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3` or `react-calendly`.
 
 To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
 
