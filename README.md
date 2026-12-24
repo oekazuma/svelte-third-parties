@@ -14,7 +14,7 @@ Easy-to-add components that load third-party services such as Google Analytics, 
 - Analytics and ads: Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel
 - Videos: YouTube, Vimeo
 - Google Maps, as an embed, an image or an interactive map
-- Forms and bookings: Google reCAPTCHA, hCaptcha, Calendly
+- Forms and bookings: Google reCAPTCHA, hCaptcha, Calendly, Cal.com
 - Any other script, with a component like `next/script`
 
 ## Set up with an AI agent
