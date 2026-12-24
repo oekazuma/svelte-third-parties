@@ -201,7 +201,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -913,6 +913,331 @@ if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalys
 | `container.parameters` のコールバック                                      | `executeRecaptcha()` の Promise                              |
 | `scriptProps` の `async`、`defer`、`appendTo`、`id`、`onLoadCallbackName`  | ありません。スクリプトがページの表示を止めることはありません |
 
+## hCaptcha
+
+`HCaptcha` は、[hCaptcha](https://www.hcaptcha.com) のチェック欄でフォームを保護します。チェック欄のない非表示型も使えます。名前と prop は [`@hcaptcha/react-hcaptcha`](https://github.com/hCaptcha/react-hcaptcha) と同じです。
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { HCaptcha } from 'svelte-third-parties/hcaptcha';
+
+  let hcaptcha;
+  let token = $state('');
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      hcaptcha?.resetCaptcha();
+      token = '';
+    }}
+>
+  <input name="email" type="email" required />
+  <HCaptcha
+    bind:this={hcaptcha}
+    sitekey="XYZ"
+    onVerify={(value) => (token = value)}
+    onExpire={() => (token = '')}
+    onError={() => (token = '')}
+  />
+  <button disabled={!token}>送信</button>
+</form>
+```
+
+トークンは、`h-captcha-response` という名前でフォームに追加されます。トークンは、サーバーで確かめて初めて意味を持ちます。確かめられるのは 2 分以内に 1 回だけです。そのため、この例では返事を受け取るたびに `resetCaptcha()` を呼んでいます。
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { HCAPTCHA_SECRET } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch('https://api.hcaptcha.com/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({
+        secret: HCAPTCHA_SECRET,
+        sitekey: 'XYZ',
+        response: String(data.get('h-captcha-response'))
+      })
+    });
+    const { success } = await response.json();
+    if (!success) return fail(400, { captcha: false });
+    // 確認できた訪問者だけがここに進む
+  }
+};
+```
+
+シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。
+
+hCaptcha は、[`localhost` では自分のキーを受け付けません](https://docs.hcaptcha.com/#local-development)。開発中は、テスト用のサイトキー `10000000-ffff-ffff-ffff-000000000001` とシークレットキー `0x0000000000000000000000000000000000000000` を使ってください。このキーは確認の画面を出さずにトークンを返すので、フォームは保護されません。
+
+チェック欄は、画面に近づいたときに読み込まれます。場所は先に確保されるので、ページの表示はずれません。
+
+### hCaptcha のチェック欄を出さない場合
+
+`size="invisible"` にすると、hCaptcha が必要と判断したときだけ確認の画面が出ます。フォームを送信するときに `execute({ async: true })` を呼んでください。
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      const { response } = await hcaptcha.execute({ async: true });
+      formData.set('h-captcha-response', response);
+    } catch {
+      cancel(); // 確認に失敗したことを訪問者に伝える
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>送信</button>
+  <HCaptcha bind:this={hcaptcha} sitekey="XYZ" size="invisible" />
+</form>
+```
+
+- `execute()` は、スクリプトがまだなければ読み込み、毎回新しいトークンを返します。確認に失敗したとき、訪問者が確認の画面を閉じたとき（`challenge-closed`）、次の呼び出しと入れ替わったとき、コンポーネントがなくなったときはエラーになります。
+- スクリプトはハイドレーション中に読み込まれます。[`trigger`](#スクリプトの読み込みを遅らせる) で遅らせることもできます。
+- hCaptcha は、保護に使っていることを[ページに書く](https://docs.hcaptcha.com/invisible)よう求めています。プライバシーポリシーと利用規約へのリンクも必要です。
+- hCaptcha の一部だけがブロックされると、ページには何も知らされず、待っている Promise は終わりません。
+
+別のコンポーネントからトークンを受け取るには、`HCaptchaProvider` で全体を囲みます。
+
+```svelte
+<!-- +layout.svelte -->
+<script>
+  import { HCaptchaProvider } from 'svelte-third-parties/hcaptcha';
+
+  let { children } = $props();
+</script>
+
+<HCaptchaProvider sitekey="XYZ" size="invisible">
+  {@render children()}
+</HCaptchaProvider>
+```
+
+```svelte
+<!-- Send.svelte -->
+<script>
+  import { useHCaptcha } from 'svelte-third-parties/hcaptcha';
+
+  const captcha = useHCaptcha();
+
+  async function send() {
+    const token = await captcha.executeInstance();
+    if (token) {
+      // サーバーに送る
+    }
+  }
+</script>
+
+<button onclick={send}>送信</button>
+{#if captcha.error}<p>もう一度お試しください。</p>{/if}
+```
+
+### `HCaptcha`
+
+| Prop                                 | 型                                      | 説明                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sitekey`                            | `string`                                | 必須。公開してよいサイトキー。                                                                                                                                                                                                                                                                                                        |
+| `onVerify`                           | `(token: string, ekey: string) => void` | トークンと、確認ごとの ID を受け取ります。                                                                                                                                                                                                                                                                                            |
+| `onExpire`                           | `() => void`                            | トークンの期限が切れたときと、prop の変更で表示を作り直してトークンが消えたときに呼ばれます。                                                                                                                                                                                                                                         |
+| `onError`                            | `(error: string) => void`               | [hCaptcha のエラーコード](https://docs.hcaptcha.com/configuration#error-codes)を受け取ります。コンテンツブロッカーなどで読み込みに失敗したときは `script-error`、`sitekey` の形式が違うなど、hCaptcha が prop を受け付けないときは `invalid-configuration` です。                                                                     |
+| `size`                               | `'normal' \| 'compact' \| 'invisible'`  | 既定値は `normal`。                                                                                                                                                                                                                                                                                                                   |
+| `theme`                              | `'light' \| 'dark' \| 'contrast'`       | 既定値は `light`。                                                                                                                                                                                                                                                                                                                    |
+| `languageOverride`                   | `string`                                | [言語コード](https://docs.hcaptcha.com/languages)。指定しなければ、hCaptcha がブラウザの言語を使います。                                                                                                                                                                                                                              |
+| `tabindex`                           | `number`                                | チェック欄と確認の画面の `tabindex`。                                                                                                                                                                                                                                                                                                 |
+| `challenge-container`                | `string \| HTMLElement`                 | 確認の画面をポップアップではなく中に表示する要素か、その `id`。                                                                                                                                                                                                                                                                       |
+| `onLoad`                             | `() => void`                            | hCaptcha の読み込みと表示が終わったときに、1 回だけ呼ばれます。                                                                                                                                                                                                                                                                       |
+| `onReady`                            | `() => void`                            | 表示を作るたびに呼ばれます。                                                                                                                                                                                                                                                                                                          |
+| `onOpen`、`onClose`、`onChalExpired` | `() => void`                            | 確認の画面が開いたとき、訪問者が閉じたとき、時間内に答えなかったときに呼ばれます。                                                                                                                                                                                                                                                    |
+| `reCaptchaCompat`                    | `boolean`                               | `window.grecaptcha` を hCaptcha のものに置き換え、トークンを `g-recaptcha-response` という名前でも追加します。そのページでは、新しい reCAPTCHA が表示されなくなります。アプリ全体で同じ値にしてください。ページが自分で hCaptcha のスクリプトを読み込む場合は、そちらの指定が使われるので、同じ設定にしてください。既定値は `false`。 |
+| `trigger`                            | `'idle' \| 'interaction'`               | 非表示型のスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。`execute()` を呼ぶと、待たずに読み込みます。                                                                                                                                                                       |
+| `nonce`                              | `string`                                | script 要素に付ける nonce。                                                                                                                                                                                                                                                                                                           |
+
+`class` など、そのほかの属性は外側の要素に渡されます。
+
+`bind:this` で受け取ると、`execute()`、`resetCaptcha()`、`getResponse()`、`getRespKey()`、`isReady()`、`close()`、`setData()` を呼べます。`async: true` を付けない `execute()` の結果は、`onVerify` だけに届きます。`setData()` と、`execute()` の `rqdata` は hCaptcha Enterprise 用です。
+
+### `HCaptchaProvider`
+
+[`HCaptcha`](#hcaptcha-1) と同じ `sitekey`、`size`、`theme`、`languageOverride`、`reCaptchaCompat`、`trigger`、`nonce` のほかに、次の prop があります。
+
+| Prop       | 型                        | 説明                                                                                       |
+| ---------- | ------------------------- | ------------------------------------------------------------------------------------------ |
+| `onVerify` | `(token: string) => void` | トークンを受け取ります。                                                                   |
+| `onError`  | `(error: string) => void` | トークンを受け取れなかった理由を受け取ります。訪問者が確認の画面を閉じたときも呼ばれます。 |
+| `rqdata`   | `string`                  | hCaptcha Enterprise 用のデータ。                                                           |
+
+`useHCaptcha()` は、プロバイダーの中にあるコンポーネントの初期化中に呼んでください。次のオブジェクトを返します。
+
+| プロパティ                     | 説明                                                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `executeInstance({ rqdata }?)` | 新しいトークンを返します。受け取れなかったときは `undefined` です。スクリプトがまだなければ読み込みます。 |
+| `resetInstance()`              | トークンを消します。                                                                                      |
+| `token`                        | トークン。なければ `null`。                                                                               |
+| `error`                        | 最後に失敗した理由。なければ `null`。                                                                     |
+| `ready`                        | 表示の準備が終わっているか。                                                                              |
+| `sitekey`                      | サイトキー。                                                                                              |
+
+`token`、`error`、`ready` はオブジェクトから読んでください。分割代入で取り出すと、値が変わっても反映されません。
+
+### `@hcaptcha/react-hcaptcha` からの移行
+
+| React                                                                                                                            | Svelte                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import HCaptcha from '@hcaptcha/react-hcaptcha'`                                                                                | `import { HCaptcha } from 'svelte-third-parties/hcaptcha'`                                                                                                                                   |
+| `ref={captchaRef}` と `captchaRef.current.execute()`                                                                             | `bind:this={hcaptcha}` と `hcaptcha.execute()`                                                                                                                                               |
+| `reCaptchaCompat` を指定せず、サーバーで `g-recaptcha-response` を読むか、hCaptcha を `window.grecaptcha` として使うコード       | すべての `HCaptcha` に `reCaptchaCompat={true}`。既定値が `false` のため。この指定が入力するのは、フォームの欄です。送信処理でトークンを自分で入れる場合は、サーバーが読む名前にしてください |
+| `disabled={!ready}` と `const { ready, token } = useHCaptcha()`                                                                  | `const captcha = useHCaptcha()` の `captcha.token`。`ready` を待つ必要はありません                                                                                                           |
+| `removeCaptcha()` と `renderCaptcha()`                                                                                           | コンポーネントを囲む `{#if}`                                                                                                                                                                 |
+| `loadAsync`、`scriptLocation`、`cleanup`、`sentry`、`userJourneys`                                                               | 不要                                                                                                                                                                                         |
+| テーマのオブジェクトと `custom`、`endpoint`、`apihost`、`assethost`、`imghost`、`reportapi`、`host`、`scriptSource`、`secureApi` | ありません                                                                                                                                                                                   |
+
+## Cloudflare Turnstile
+
+`Turnstile` は、[Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/) でフォームを保護します。訪問者に操作を求めることはほとんどありません。名前と prop は [`@marsidev/react-turnstile`](https://github.com/marsidev/react-turnstile) と同じです。
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { Turnstile } from 'svelte-third-parties/turnstile';
+
+  let turnstile;
+  let token = $state('');
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      turnstile?.reset();
+      token = '';
+    }}
+>
+  <input name="email" type="email" required />
+  <Turnstile
+    bind:this={turnstile}
+    siteKey="XYZ"
+    onSuccess={(value) => (token = value)}
+    onExpire={() => (token = '')}
+    onError={() => (token = '')}
+  />
+  <button disabled={!token}>送信</button>
+</form>
+```
+
+トークンは、`cf-turnstile-response` という名前でフォームに追加されます。トークンは、サーバーで確かめて初めて意味を持ちます。確かめられるのは 5 分以内に 1 回だけです。そのため、この例では返事を受け取るたびに `reset()` を呼んでいます。
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { TURNSTILE_SECRET } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({
+        secret: TURNSTILE_SECRET,
+        response: String(data.get('cf-turnstile-response'))
+      })
+    });
+    const { success } = await response.json();
+    if (!success) return fail(400, { captcha: false });
+    // 確認できた訪問者だけがここに進む
+  }
+};
+```
+
+シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。
+
+開発中は、[Cloudflare のテスト用キー](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)を使ってください。`localhost` でも動きます。サイトキー `1x00000000000000000000AA` とシークレットキー `1x0000000000000000000000000000000AA` の組み合わせは必ず成功するので、フォームは保護されません。
+
+ウィジェットは、画面に近づいたときに読み込まれます。場所は先に確保されるので、ページの表示はずれません。
+
+### Turnstile のウィジェットを出さない場合
+
+`execution: 'execute'` にすると、フォームを送信するときなど、呼び出したときに確認が始まります。`appearance: 'interaction-only'` は、訪問者の操作が必要なときだけウィジェットを出します。非表示型のサイトキーでは、代わりに `size: 'invisible'` を指定してください。
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      turnstile.execute();
+      formData.set('cf-turnstile-response', await turnstile.getResponsePromise());
+    } catch {
+      cancel(); // 確認に失敗したことを訪問者に伝える
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>送信</button>
+  <Turnstile bind:this={turnstile} siteKey="XYZ" options={{ execution: 'execute', appearance: 'interaction-only' }} />
+</form>
+```
+
+- `execute()` は、スクリプトがまだなければ読み込みます。トークンは呼ぶたびに新しくなります。答えを待っている間にもう一度呼ぶと、前の呼び出しは `turnstile-replaced` のエラーになります。`reset()` を呼ぶと `turnstile-reset` のエラーになります。
+- `getResponsePromise()` は、30 秒たってもトークンがないとき、スクリプトを読み込めなかったとき、コンポーネントがなくなったときにエラーになります。それまでの間、失敗した確認は Cloudflare が繰り返します。`retry: 'never'` を指定すると、失敗した時点でエラーになります。
+- スクリプトはハイドレーション中に読み込まれます。[`trigger`](#スクリプトの読み込みを遅らせる) で遅らせることもできます。
+
+`execution: 'execute'` を付けない場合、確認はページの読み込み時に始まります。トークンは、ウィジェットを出す場合と同じように使ってください。
+
+### `Turnstile`
+
+| Prop                                        | 型                                                       | 説明                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `siteKey`                                   | `string`                                                 | 必須。公開してよいサイトキー。                                                                                                                                                                                                                                                                                |
+| `options`                                   | `TurnstileOptions`                                       | 次の表を見てください。                                                                                                                                                                                                                                                                                        |
+| `onSuccess`                                 | `(token: string, preClearanceObtained: boolean) => void` | トークンを受け取ります。                                                                                                                                                                                                                                                                                      |
+| `onExpire`                                  | `() => void`                                             | トークンの期限が切れたときと、設定の変更で表示を作り直してトークンが消えたときに呼ばれます。                                                                                                                                                                                                                  |
+| `onError`                                   | `(error: string) => void`                                | [Cloudflare のエラーコード](https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/)を受け取ります。コンテンツブロッカーなどで読み込みに失敗したときは `script-error`、Cloudflare が設定を受け付けないときはその説明です。`true` を返すと、コードはコンソールに出ません。 |
+| `onTimeout`                                 | `() => void`                                             | 訪問者が時間内に答えなかったときに呼ばれます。                                                                                                                                                                                                                                                                |
+| `onBeforeInteractive`、`onAfterInteractive` | `() => void`                                             | 訪問者の操作が必要になる前と、操作が終わった後に呼ばれます。                                                                                                                                                                                                                                                  |
+| `onUnsupported`                             | `() => void`                                             | Turnstile がブラウザに対応していないときに呼ばれます。                                                                                                                                                                                                                                                        |
+| `onWidgetLoad`                              | `(id: string) => void`                                   | 表示を作るたびに呼ばれます。                                                                                                                                                                                                                                                                                  |
+| `trigger`                                   | `'idle' \| 'interaction'`                                | 見えないウィジェットのスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。`execute()` を呼ぶと、待たずに読み込みます。                                                                                                                                   |
+| `nonce`                                     | `string`                                                 | script 要素に付ける nonce。                                                                                                                                                                                                                                                                                   |
+
+`class` など、そのほかの属性は外側の要素に渡されます。
+
+`options` には、[Cloudflare の設定](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/)をキャメルケースで書きます。
+
+| 設定                                                                     | 説明                                                                                                                                   |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `size`                                                                   | `normal`、`flexible`（横幅いっぱい）、`compact`、`invisible`。既定値は `normal`。                                                      |
+| `theme`                                                                  | `auto`、`light`、`dark`。既定値は `auto`。                                                                                             |
+| `language`                                                               | [言語コード](https://developers.cloudflare.com/turnstile/reference/supported-languages/)。指定しなければ、ブラウザの言語が使われます。 |
+| `appearance`                                                             | `always`、`interaction-only`、`execute`。既定値は `always`。                                                                           |
+| `execution`                                                              | `render`、`execute`。`execute` だけを指定すると、待っている間もウィジェットが見えます。既定値は `render`。                             |
+| `action`、`cData`                                                        | 確認の結果と一緒にサーバーへ返される文字列。                                                                                           |
+| `responseField`、`responseFieldName`                                     | トークンをフォームに追加するかどうかと、その名前。                                                                                     |
+| `refreshExpired`、`refreshTimeout`                                       | トークンの期限が切れたときと、確認に答えがなかったときの動作。`auto`、`manual`、`never`。                                              |
+| `retry`、`retryInterval`                                                 | `auto` か `never` と、やり直すまでのミリ秒。                                                                                           |
+| `tabIndex`、`feedbackEnabled`、`offlabelShowPrivacy`、`offlabelShowHelp` | Cloudflare の説明のとおりです。                                                                                                        |
+
+`bind:this` で受け取ると、`execute()`、`reset()`、`getResponse()`、`getResponsePromise(timeout)`、`isExpired()` を呼べます。
+
+### `@marsidev/react-turnstile` からの移行
+
+| React                                                                                  | Svelte                                                           |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `import { Turnstile } from '@marsidev/react-turnstile'`                                | `import { Turnstile } from 'svelte-third-parties/turnstile'`     |
+| `ref={ref}` と `ref.current?.reset()`                                                  | `bind:this={turnstile}` と `turnstile?.reset()`                  |
+| `scriptOptions={{ nonce }}`                                                            | `nonce`                                                          |
+| `scriptOptions={{ onError }}`                                                          | `onError`。`script-error` を受け取ります                         |
+| `getResponsePromise(timeout, retry)`                                                   | `getResponsePromise(timeout)`。確かめる間隔の指定は不要          |
+| `remove()` と `render()`                                                               | コンポーネントを囲む `{#if}`                                     |
+| `injectScript`、`onLoadScript`、`rerenderOnCallbackChange`、そのほかの `scriptOptions` | 不要                                                             |
+| `as`、`scriptOptions.region`                                                           | ありません。知らない prop は要素の属性になるので、消してください |
+
 ## Calendly
 
 `InlineWidget` は、[Calendly](https://calendly.com) の予約ページを自分のページの中に表示します。Calendly のスクリプトは使いません。予約ページは、表示領域に近づいたときに読み込まれます。
@@ -1023,6 +1348,107 @@ Calendly 用のコンポーネントには、共通して次の prop があり�
 | `open={isOpen}` と `onModalClose`    | 同じ。`bind:open={isOpen}` も使えます                                                        |
 | URL に載る氏名、メールアドレス、回答 | メッセージで渡します                                                                         |
 
+## Cal.com
+
+`Cal` は、[Cal.com](https://cal.com) の予約ページを自分のページの中に表示します。Cal.com のスクリプトと予約ページは、表示領域に近づいたときに読み込まれます。
+
+```svelte
+<script>
+  import { Cal } from 'svelte-third-parties/cal';
+</script>
+
+<Cal
+  calLink="your-name/30min"
+  config={{ layout: 'month_view' }}
+  ui={{ cssVarsPerTheme: { light: { 'cal-brand': '#0b5cff' }, dark: { 'cal-brand': '#7aa7ff' } } }}
+/>
+```
+
+| Prop         | 型                          | 説明                                                                                                                                                                                                        |
+| ------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `calLink`    | `string`                    | 必須。リンクの `cal.com/` より後ろの部分。                                                                                                                                                                  |
+| `config`     | `CalConfig`                 | `layout`（`month_view`、`week_view`、`column_view`）、`theme`（`light`、`dark`、`auto`）と、`name`、`email`、`notes`、`guests` など、あらかじめ入力しておく内容。変わると、予約ページは読み込み直されます。 |
+| `ui`         | `CalUi`                     | 予約ページを表示したまま変えられる見た目。`theme`、`layout`、`hideEventTypeDetails`、`cssVarsPerTheme`。                                                                                                    |
+| `onEvent`    | `(event: CalEvent) => void` | 予約ページでの出来事を受け取ります。[Cal.com のイベント](#calcom-のイベント)を見てください。                                                                                                                |
+| `onError`    | `(error: Error) => void`    | コンテンツブロッカーなどで、スクリプトの読み込みに失敗したときに実行されます。代わりに予約ページへのリンクを表示してください。                                                                              |
+| `namespace`  | `string`                    | [`getCalApi`](#ポップアップとそのほかの命令) で使う、この予約ページの名前。                                                                                                                                 |
+| `calOrigin`  | `string`                    | 自分で運用する Cal.com のオリジン。例は `https://cal.example.com`。                                                                                                                                         |
+| `embedJsUrl` | `string`                    | 自分で運用する Cal.com の `embed.js` の URL。1 ページで使えるのは 1 つだけで、最初に読み込まれたものがすべての予約ページに使われます。                                                                      |
+| `initConfig` | `object`                    | Cal.com の `debug` と `uiDebug`。                                                                                                                                                                           |
+| `nonce`      | `string`                    | スクリプト要素に付ける CSP の nonce。                                                                                                                                                                       |
+
+`class` や `style` などのほかの属性は、予約ページを囲む要素に渡されます。
+
+- `config` の値は、氏名やメールアドレスも含めて iframe の URL に入ります。Cal.com がそこから読み取るためです。
+- 予約ページの高さは内容に合わせて変わります。広い画面では約 570 ピクセルで、コンポーネントがこの高さを確保します。スマートフォンでは 2,000 ピクセルを超えます。枠の中でスクロールさせるには、`style="height: 700px; overflow: auto"` を指定してください。
+
+### ポップアップとそのほかの命令
+
+`getCalApi` はスクリプトを読み込み、[Cal.com の命令](https://cal.com/help/embedding/embed-instructions)を受け取る関数を返します。`modal` を使うと、予約ページがポップアップで開きます。
+
+```svelte
+<script>
+  import { getCalApi } from 'svelte-third-parties/cal';
+
+  async function book() {
+    try {
+      const cal = await getCalApi({ namespace: 'popup' });
+      cal('modal', { calLink: 'your-name/30min' });
+    } catch {
+      location.href = 'https://cal.com/your-name/30min';
+    }
+  }
+</script>
+
+<button onclick={book}>予約する</button>
+```
+
+この例では、クリックするまで何も読み込みません。`onMount` で `getCalApi` を呼ぶと、ページと一緒に読み込まれます。その後は、Cal.com の `data-cal-link` 属性も使えます。`floatingButton` は、ウィンドウの隅にボタンを追加します。ボタンはどのページに移っても残るので、ルートレイアウトで 1 回だけ追加してください。
+
+```js
+onMount(async () => {
+  const cal = await getCalApi();
+  cal('floatingButton', { calLink: 'your-name/30min', buttonText: '予約する' });
+});
+```
+
+`getCalApi` には `namespace`、`embedJsUrl`、`nonce` を指定できます。スクリプトの読み込みに失敗すると reject され、次に呼んだときに読み込み直します。イベントハンドラー、`onMount`、`$effect` など、ブラウザで動く場所で呼んでください。
+
+1 つの名前空間で同時に表示できる予約ページは 1 つです。イベントと見た目は、同じ名前空間にあるものすべてに共通します。`namespace` を指定しない場合、ページ内の 2 つ目の `Cal` には専用の名前空間が割り当てられます。ただし、Cal.com のスニペットや `cal('inline', …)` で追加した予約ページは数に入りません。同じ名前空間では `Cal` が空のままになるので、どちらかに `namespace` を指定してください。複数あるうちの 1 つに `getCalApi` を使うときは `namespace` を指定し、ポップアップには別の名前を付けてください。
+
+### Cal.com のイベント
+
+```svelte
+<Cal
+  calLink="your-name/30min"
+  onEvent={(event) => {
+    if (event.type === 'bookingSuccessfulV2') console.log(event.data.uid);
+  }}
+/>
+```
+
+| `event.type`                    | 実行されるとき                                                                               |
+| ------------------------------- | -------------------------------------------------------------------------------------------- |
+| `linkReady`                     | 予約ページが読み込まれたとき。                                                               |
+| `linkFailed`                    | リンクが存在しないなどの理由で、表示できないとき。理由は `event.data.code` に入ります。      |
+| `bookingSuccessfulV2`           | 予約が完了したとき。`event.data` に `uid`、`status`、`startTime`、`endTime` などが入ります。 |
+| `rescheduleBookingSuccessfulV2` | 予約の日時が変更されたとき。                                                                 |
+| `bookingCancelled`              | 予約が取り消されたとき。                                                                     |
+
+すべてのイベントは [Cal.com の説明](https://cal.com/help/embedding/embed-events)にあります。ポップアップのイベントは、`getCalApi` が返す関数で `cal('on', { action: 'bookingSuccessfulV2', callback })` と書いて受け取ります。内容は `detail` に入ります。
+
+予約の完了はブラウザが知らせるので、訪問者が偽ることもできます。商品の利用権を渡すなど、確かさが必要な処理には、サーバーで Cal.com の [Webhook](https://cal.com/help/webhooks) を使ってください。
+
+### `@calcom/embed-react` からの移行
+
+| React                                                           | Svelte                                                                                                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import Cal, { getCalApi } from '@calcom/embed-react'`          | `import { Cal, getCalApi } from 'svelte-third-parties/cal'`                                                                                                |
+| `useEffect` の中の `getCalApi` と `cal('ui', …)`                | `ui` prop。スクリプトは表示領域に近づくまで読み込まれません。`onMount` で `getCalApi` を呼ぶ書き方も使えますが、ページと一緒に読み込まれます               |
+| `cal('on', { action, callback })`                               | 同じ。`onEvent` prop も使えます。`onEvent` は `event.detail` の内容をすべてのイベントについて受け取るので、[`type` を確かめて](#calcom-のイベント)ください |
+| `style={{ width: '100%', height: '100%', overflow: 'scroll' }}` | 不要                                                                                                                                                       |
+| `className`                                                     | `class`                                                                                                                                                    |
+
 ## そのほかのスクリプト
 
 `Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャット、ほかのアクセス解析、投稿の埋め込みなどに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
@@ -1059,46 +1485,50 @@ Calendly 用のコンポーネントには、共通して次の prop があり�
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
-インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、この 7 つのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
+インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、これらのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
-| コンポーネント                                                                                             | ディレクティブ           | ソース                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `GoogleTagManager`、`GoogleAnalytics`                                                                      | `script-src`             | `https://www.googletagmanager.com`                                                                          |
-| `MetaPixel`                                                                                                | `script-src`             | `https://connect.facebook.net`                                                                              |
-| `MetaPixel`                                                                                                | `img-src`、`connect-src` | `https://www.facebook.com`                                                                                  |
-| `TikTokPixel`                                                                                              | `script-src`             | `https://analytics.tiktok.com`                                                                              |
-| `TikTokPixel`                                                                                              | `connect-src`            | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
-| `Script`                                                                                                   | `script-src`             | `src` のホスト                                                                                              |
-| `YouTubeEmbed`                                                                                             | `script-src`             | `https://www.youtube.com`                                                                                   |
-| `YouTubeEmbed`                                                                                             | `frame-src`              | `https://www.youtube-nocookie.com`                                                                          |
-| `YouTubeEmbed`                                                                                             | `img-src`                | `https://i.ytimg.com data:`                                                                                 |
-| `VimeoEmbed`                                                                                               | `frame-src`              | `https://player.vimeo.com`                                                                                  |
-| `VimeoEmbed`                                                                                               | `img-src`                | `https://i.vimeocdn.com`                                                                                    |
-| `VimeoEmbed`                                                                                               | `connect-src`            | `https://vimeo.com`                                                                                         |
-| `events` か `getPlayer()` を使う `VimeoEmbed`                                                              | `script-src`             | `https://player.vimeo.com`                                                                                  |
-| `GoogleMapsEmbed`                                                                                          | `frame-src`              | `https://www.google.com`                                                                                    |
-| `Map`                                                                                                      | `script-src`             | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
-| `Map`                                                                                                      | `img-src`                | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
-| `Map`                                                                                                      | `connect-src`            | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
-| `Map`                                                                                                      | `style-src`              | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
-| `Map`                                                                                                      | `font-src`               | `https://fonts.gstatic.com`                                                                                 |
-| `Map`                                                                                                      | `frame-src`              | `https://*.google.com`                                                                                      |
-| `Map`                                                                                                      | `worker-src`             | `blob:`                                                                                                     |
-| `Map` のベクター地図                                                                                       | `script-src`             | `'wasm-unsafe-eval'`                                                                                        |
-| `StaticMap`                                                                                                | `img-src`                | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `script-src`             | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `frame-src`              | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`            | `https://www.google.com/recaptcha/`                                                                         |
-| `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`              | `https://calendly.com`                                                                                      |
-| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`         | `'unsafe-inline'`                                                                                           |
+| コンポーネント                                                                                             | ディレクティブ                                        | ソース                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`、`GoogleAnalytics`                                                                      | `script-src`                                          | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                                                                                | `script-src`                                          | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                                                                                | `img-src`、`connect-src`                              | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                                                                              | `script-src`                                          | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                                                                              | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                                                                                   | `script-src`                                          | `src` のホスト                                                                                              |
+| `YouTubeEmbed`                                                                                             | `script-src`                                          | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                                                                             | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                                                                             | `img-src`                                             | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                                                                               | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                                                                               | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                                                                               | `connect-src`                                         | `https://vimeo.com`                                                                                         |
+| `events` か `getPlayer()` を使う `VimeoEmbed`                                                              | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                                                                                          | `frame-src`                                           | `https://www.google.com`                                                                                    |
+| `Map`                                                                                                      | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                                                                                      | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                                                                                      | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                                                                                      | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                                                                                      | `font-src`                                            | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                                                                                      | `frame-src`                                           | `https://*.google.com`                                                                                      |
+| `Map`                                                                                                      | `worker-src`                                          | `blob:`                                                                                                     |
+| `Map` のベクター地図                                                                                       | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                        |
+| `StaticMap`                                                                                                | `img-src`                                             | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
+| `HCaptcha`、`HCaptchaProvider`                                                                             | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
+| `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `Turnstile`                                                                                                | `script-src`、`frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
+| `Cal`、`getCalApi`                                                                                         | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
+| `Cal`、`getCalApi`                                                                                         | `style-src`                                           | `'unsafe-inline'`                                                                                           |
+| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 
