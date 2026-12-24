@@ -201,7 +201,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -1098,6 +1098,146 @@ hCaptcha は、[`localhost` では自分のキーを受け付けません](https
 | `loadAsync`、`scriptLocation`、`cleanup`、`sentry`、`userJourneys`                                                               | 不要                                                                                                                                                                                         |
 | テーマのオブジェクトと `custom`、`endpoint`、`apihost`、`assethost`、`imghost`、`reportapi`、`host`、`scriptSource`、`secureApi` | ありません                                                                                                                                                                                   |
 
+## Cloudflare Turnstile
+
+`Turnstile` は、[Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/) でフォームを保護します。訪問者に操作を求めることはほとんどありません。名前と prop は [`@marsidev/react-turnstile`](https://github.com/marsidev/react-turnstile) と同じです。
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { Turnstile } from 'svelte-third-parties/turnstile';
+
+  let turnstile;
+  let token = $state('');
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      turnstile?.reset();
+      token = '';
+    }}
+>
+  <input name="email" type="email" required />
+  <Turnstile
+    bind:this={turnstile}
+    siteKey="XYZ"
+    onSuccess={(value) => (token = value)}
+    onExpire={() => (token = '')}
+    onError={() => (token = '')}
+  />
+  <button disabled={!token}>送信</button>
+</form>
+```
+
+トークンは、`cf-turnstile-response` という名前でフォームに追加されます。トークンは、サーバーで確かめて初めて意味を持ちます。確かめられるのは 5 分以内に 1 回だけです。そのため、この例では返事を受け取るたびに `reset()` を呼んでいます。
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { TURNSTILE_SECRET } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({
+        secret: TURNSTILE_SECRET,
+        response: String(data.get('cf-turnstile-response'))
+      })
+    });
+    const { success } = await response.json();
+    if (!success) return fail(400, { captcha: false });
+    // 確認できた訪問者だけがここに進む
+  }
+};
+```
+
+シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。
+
+開発中は、[Cloudflare のテスト用キー](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)を使ってください。`localhost` でも動きます。サイトキー `1x00000000000000000000AA` とシークレットキー `1x0000000000000000000000000000000AA` の組み合わせは必ず成功するので、フォームは保護されません。
+
+ウィジェットは、画面に近づいたときに読み込まれます。場所は先に確保されるので、ページの表示はずれません。
+
+### Turnstile のウィジェットを出さない場合
+
+`execution: 'execute'` にすると、フォームを送信するときなど、呼び出したときに確認が始まります。`appearance: 'interaction-only'` は、訪問者の操作が必要なときだけウィジェットを出します。非表示型のサイトキーでは、代わりに `size: 'invisible'` を指定してください。
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      turnstile.execute();
+      formData.set('cf-turnstile-response', await turnstile.getResponsePromise());
+    } catch {
+      cancel(); // 確認に失敗したことを訪問者に伝える
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>送信</button>
+  <Turnstile bind:this={turnstile} siteKey="XYZ" options={{ execution: 'execute', appearance: 'interaction-only' }} />
+</form>
+```
+
+- `execute()` は、スクリプトがまだなければ読み込みます。トークンは呼ぶたびに新しくなります。答えを待っている間にもう一度呼ぶと、前の呼び出しは `turnstile-replaced` のエラーになります。`reset()` を呼ぶと `turnstile-reset` のエラーになります。
+- `getResponsePromise()` は、30 秒たってもトークンがないとき、スクリプトを読み込めなかったとき、コンポーネントがなくなったときにエラーになります。それまでの間、失敗した確認は Cloudflare が繰り返します。`retry: 'never'` を指定すると、失敗した時点でエラーになります。
+- スクリプトはハイドレーション中に読み込まれます。[`trigger`](#スクリプトの読み込みを遅らせる) で遅らせることもできます。
+
+`execution: 'execute'` を付けない場合、確認はページの読み込み時に始まります。トークンは、ウィジェットを出す場合と同じように使ってください。
+
+### `Turnstile`
+
+| Prop                                        | 型                                                       | 説明                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `siteKey`                                   | `string`                                                 | 必須。公開してよいサイトキー。                                                                                                                                                                                                                                                                                |
+| `options`                                   | `TurnstileOptions`                                       | 次の表を見てください。                                                                                                                                                                                                                                                                                        |
+| `onSuccess`                                 | `(token: string, preClearanceObtained: boolean) => void` | トークンを受け取ります。                                                                                                                                                                                                                                                                                      |
+| `onExpire`                                  | `() => void`                                             | トークンの期限が切れたときと、設定の変更で表示を作り直してトークンが消えたときに呼ばれます。                                                                                                                                                                                                                  |
+| `onError`                                   | `(error: string) => void`                                | [Cloudflare のエラーコード](https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/)を受け取ります。コンテンツブロッカーなどで読み込みに失敗したときは `script-error`、Cloudflare が設定を受け付けないときはその説明です。`true` を返すと、コードはコンソールに出ません。 |
+| `onTimeout`                                 | `() => void`                                             | 訪問者が時間内に答えなかったときに呼ばれます。                                                                                                                                                                                                                                                                |
+| `onBeforeInteractive`、`onAfterInteractive` | `() => void`                                             | 訪問者の操作が必要になる前と、操作が終わった後に呼ばれます。                                                                                                                                                                                                                                                  |
+| `onUnsupported`                             | `() => void`                                             | Turnstile がブラウザに対応していないときに呼ばれます。                                                                                                                                                                                                                                                        |
+| `onWidgetLoad`                              | `(id: string) => void`                                   | 表示を作るたびに呼ばれます。                                                                                                                                                                                                                                                                                  |
+| `trigger`                                   | `'idle' \| 'interaction'`                                | 見えないウィジェットのスクリプトを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。`execute()` を呼ぶと、待たずに読み込みます。                                                                                                                                   |
+| `nonce`                                     | `string`                                                 | script 要素に付ける nonce。                                                                                                                                                                                                                                                                                   |
+
+`class` など、そのほかの属性は外側の要素に渡されます。
+
+`options` には、[Cloudflare の設定](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/)をキャメルケースで書きます。
+
+| 設定                                                                     | 説明                                                                                                                                   |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `size`                                                                   | `normal`、`flexible`（横幅いっぱい）、`compact`、`invisible`。既定値は `normal`。                                                      |
+| `theme`                                                                  | `auto`、`light`、`dark`。既定値は `auto`。                                                                                             |
+| `language`                                                               | [言語コード](https://developers.cloudflare.com/turnstile/reference/supported-languages/)。指定しなければ、ブラウザの言語が使われます。 |
+| `appearance`                                                             | `always`、`interaction-only`、`execute`。既定値は `always`。                                                                           |
+| `execution`                                                              | `render`、`execute`。`execute` だけを指定すると、待っている間もウィジェットが見えます。既定値は `render`。                             |
+| `action`、`cData`                                                        | 確認の結果と一緒にサーバーへ返される文字列。                                                                                           |
+| `responseField`、`responseFieldName`                                     | トークンをフォームに追加するかどうかと、その名前。                                                                                     |
+| `refreshExpired`、`refreshTimeout`                                       | トークンの期限が切れたときと、確認に答えがなかったときの動作。`auto`、`manual`、`never`。                                              |
+| `retry`、`retryInterval`                                                 | `auto` か `never` と、やり直すまでのミリ秒。                                                                                           |
+| `tabIndex`、`feedbackEnabled`、`offlabelShowPrivacy`、`offlabelShowHelp` | Cloudflare の説明のとおりです。                                                                                                        |
+
+`bind:this` で受け取ると、`execute()`、`reset()`、`getResponse()`、`getResponsePromise(timeout)`、`isExpired()` を呼べます。
+
+### `@marsidev/react-turnstile` からの移行
+
+| React                                                                                  | Svelte                                                           |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `import { Turnstile } from '@marsidev/react-turnstile'`                                | `import { Turnstile } from 'svelte-third-parties/turnstile'`     |
+| `ref={ref}` と `ref.current?.reset()`                                                  | `bind:this={turnstile}` と `turnstile?.reset()`                  |
+| `scriptOptions={{ nonce }}`                                                            | `nonce`                                                          |
+| `scriptOptions={{ onError }}`                                                          | `onError`。`script-error` を受け取ります                         |
+| `getResponsePromise(timeout, retry)`                                                   | `getResponsePromise(timeout)`。確かめる間隔の指定は不要          |
+| `remove()` と `render()`                                                               | コンポーネントを囲む `{#if}`                                     |
+| `injectScript`、`onLoadScript`、`rerenderOnCallbackChange`、そのほかの `scriptOptions` | 不要                                                             |
+| `as`、`scriptOptions.region`                                                           | ありません。知らない prop は要素の属性になるので、消してください |
+
 ## Calendly
 
 `InlineWidget` は、[Calendly](https://calendly.com) の予約ページを自分のページの中に表示します。Calendly のスクリプトは使いません。予約ページは、表示領域に近づいたときに読み込まれます。
@@ -1345,7 +1485,7 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -1381,6 +1521,7 @@ onMount(async () => {
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
 | `HCaptcha`、`HCaptchaProvider`                                                                             | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
 | `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `Turnstile`                                                                                                | `script-src`、`frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
 | `Cal`、`getCalApi`                                                                                         | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`、`getCalApi`                                                                                         | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
