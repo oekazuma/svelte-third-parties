@@ -89,6 +89,49 @@ export function requestScript(url: URL, attributes: Record<string, unknown>): Pr
   return load;
 }
 
+const singles = new Map<string, Promise<void>>();
+
+/**
+ * Loads a script that a page may run only once. When the page has added one itself, whatever its URL, that one is used,
+ * unless it fails.
+ */
+export function requestSingle(
+  selector: string,
+  hasRun: () => boolean,
+  url: URL,
+  attributes: Record<string, unknown>
+): Promise<void> {
+  const known = singles.get(selector);
+  if (known) return known;
+
+  const load = (async () => {
+    const existing = Array.from(document.querySelectorAll<HTMLScriptElement>(selector));
+    if (existing.length && !hasRun()) {
+      const ends = existing.map(
+        (script) =>
+          new Promise<unknown>((resolve) => {
+            script.addEventListener('load', resolve);
+            script.addEventListener('error', resolve);
+          })
+      );
+      // There is no event any more when it has failed before, and the page does not finish loading without it
+      const limit = new Promise<unknown>((resolve) => {
+        if (document.readyState === 'complete') setTimeout(resolve, 3000);
+        else window.addEventListener('load', resolve, { once: true });
+      });
+      await Promise.race([Promise.all(ends), limit]);
+      // `requestScript` adds no script while the page has one with the same URL. A slow one still runs.
+      if (!hasRun()) for (const script of existing) script.remove();
+    }
+    if (!hasRun()) await requestScript(url, attributes);
+    if (!hasRun()) throw new Error(`svelte-third-parties: ${url.href} did not run`);
+  })();
+  singles.set(selector, load);
+  // So that the next call tries again
+  load.catch(() => singles.delete(selector));
+  return load;
+}
+
 const initialized = new Set<string>();
 
 /**

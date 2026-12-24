@@ -150,12 +150,12 @@
           if (call === latest) latest = undefined;
           onVerify?.(token, key);
         }),
-        'expired-callback': live(() => {
-          hcaptcha.reset(id!);
+        'expired-callback': live((_, call) => {
+          if (call === latest) hcaptcha.reset(id!);
           onExpire?.();
         }),
         'error-callback': live((code, call) => {
-          hcaptcha.reset(id!);
+          if (call === latest) hcaptcha.reset(id!);
           end(code, call);
           onError?.(code);
         }),

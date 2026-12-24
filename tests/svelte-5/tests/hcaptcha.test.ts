@@ -244,6 +244,22 @@ test('uses the script that the page already has', async ({ page }) => {
   await expect(scripts(page)).toHaveAttribute('src', API);
 });
 
+test('does not wait for the rest of the page when hCaptcha is there', async ({ page }) => {
+  await page.route('**/slow.png', () => {});
+  await page.route('**/hcaptcha', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body: (await response.text())
+        .replace('<head>', `<head><script src="${API}"></script>`)
+        .replace('</body>', '<img src="/slow.png" alt="" /></body>')
+    });
+  });
+  await page.goto('/hcaptcha', { waitUntil: 'commit' });
+  await show(page);
+  expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+});
+
 for (const [name, answer] of [
   ['waits for a script that the page adds late', 'fulfill'],
   ['loads its own script when that of the page fails', 'abort']
@@ -263,12 +279,19 @@ for (const [name, answer] of [
       { times: 1 }
     );
     await page.goto('/hcaptcha');
+    if (answer === 'abort') {
+      await page.route(`${API}?first`, (route) => route.abort());
+      await page.evaluate(
+        (src) => void document.head.append(Object.assign(document.createElement('script'), { src })),
+        `${API}?first`
+      );
+    }
     await page.evaluate((src) => {
       document.head.append(Object.assign(document.createElement('script'), { src }));
     }, late);
     await page.locator('#captcha').scrollIntoViewIfNeeded();
     await page.waitForTimeout(200);
-    await expect(scripts(page)).toHaveCount(1);
+    await expect(frame(page)).toHaveCount(0);
     respond();
     await expect(frame(page)).toHaveCount(1);
     await expect(scripts(page)).toHaveCount(1);
@@ -354,6 +377,28 @@ test('does not end a call that starts right after another one has been closed', 
   await expect
     .poll(() => log(page))
     .toEqual(['first failed: Error: hcaptcha-closed', 'verify token1', 'second token1 key1']);
+});
+
+test('does not clear a call that starts right after an error', async ({ page }) => {
+  await page.goto('/hcaptchaInvisible');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await hold(page, true);
+  await click(page, 'Send');
+  await page.evaluate(() => {
+    const scope = window as unknown as StandIn;
+    scope.hold = false;
+    scope.fake.fail('widget0');
+    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Send')!.click();
+  });
+  await expect
+    .poll(() => log(page))
+    .toEqual([
+      'error network-error',
+      'first failed: Error: hcaptcha-execute-replaced',
+      'verify token1',
+      'first token1 key1'
+    ]);
 });
 
 test('fails without a key, and works once there is one', async ({ page }) => {

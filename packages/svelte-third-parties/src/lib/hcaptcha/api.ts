@@ -1,4 +1,4 @@
-import { requestScript } from '../load-script.js';
+import { isOnPage, requestSingle } from '../load-script.js';
 
 export interface ExecuteOptions {
   /** Returns a promise with the token. */
@@ -39,42 +39,19 @@ export interface HCaptchaOptions {
 
 const scope = globalThis as unknown as { hcaptcha?: HCaptchaApi; svelteThirdPartiesHCaptcha?: () => void };
 
+let ready: Promise<void> | undefined;
+
 /** hCaptcha allows one script per page, also when the options differ. */
-let loading: Promise<HCaptchaApi> | undefined;
-
-async function load({ reCaptchaCompat, nonce }: HCaptchaOptions) {
-  const existing = document.querySelector<HTMLScriptElement>('script[src*="hcaptcha.com/1/api.js"]');
-  if (existing) {
-    if (document.readyState !== 'complete') {
-      await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
-    }
-    // The page may have added it after its own `load` event. There is no event any more when it has failed before.
-    if (!scope.hcaptcha) {
-      await new Promise<unknown>((resolve) => {
-        existing.addEventListener('load', resolve);
-        existing.addEventListener('error', resolve);
-        setTimeout(resolve, 3000);
-      });
-    }
-    // `requestScript` adds no script while the page has one with the same URL
-    if (!scope.hcaptcha) existing.remove();
-  }
-
-  if (!scope.hcaptcha) {
-    const url = new URL('https://js.hcaptcha.com/1/api.js?render=explicit&onload=svelteThirdPartiesHCaptcha');
-    if (!reCaptchaCompat) url.searchParams.set('recaptchacompat', 'off');
-    // hCaptcha is ready some time after the `load` event
-    const ready = new Promise<void>((resolve) => (scope.svelteThirdPartiesHCaptcha = resolve));
-    await requestScript(url, { nonce });
-    await ready;
-  }
-  return scope.hcaptcha!;
-}
-
-export function loadHCaptcha(options: HCaptchaOptions): Promise<HCaptchaApi> {
-  loading ??= load(options).catch(() => {
-    loading = undefined;
+export async function loadHCaptcha({ reCaptchaCompat, nonce }: HCaptchaOptions): Promise<HCaptchaApi> {
+  const url = new URL('https://js.hcaptcha.com/1/api.js?render=explicit&onload=svelteThirdPartiesHCaptcha');
+  if (!reCaptchaCompat) url.searchParams.set('recaptchacompat', 'off');
+  ready ??= new Promise((resolve) => (scope.svelteThirdPartiesHCaptcha = resolve));
+  try {
+    await requestSingle('script[src*="hcaptcha.com/1/api.js"]', () => !!scope.hcaptcha, url, { nonce });
+  } catch {
     throw new Error('script-error');
-  });
-  return loading;
+  }
+  // hCaptcha works before it calls `onload`, but writes a warning to the console. A script of the page does not call it.
+  if (isOnPage(url)) await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  return scope.hcaptcha!;
 }
