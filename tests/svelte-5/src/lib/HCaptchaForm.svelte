@@ -1,9 +1,16 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { useHCaptcha } from 'svelte-third-parties/hcaptcha';
 
-  let { log }: { log: (entry: string) => void } = $props();
+  let { log, atOnce }: { log: (entry: string) => void; atOnce: boolean } = $props();
 
   const captcha = useHCaptcha();
+
+  onMount(async () => {
+    if (!atOnce) return;
+    captcha.resetInstance();
+    log(`answer ${await captcha.executeInstance()}`);
+  });
 </script>
 
 <p>{[captcha.sitekey, captcha.ready, String(captcha.token), String(captcha.error)].join(' | ')}</p>

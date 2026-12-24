@@ -36,8 +36,8 @@ const api = `(() => {
   };
   const end = (code, event) => (id) => {
     const { options, promise } = find(id);
-    promise?.reject(code);
     options[event](code);
+    promise?.reject(code);
   };
   window.hcaptcha = {
     render(container, options) {
@@ -339,6 +339,11 @@ test('gives the token to a component inside of the provider', async ({ page }) =
   await expect.poll(() => last(page)).toBe('answer token3');
   await fake(page, 'expire', 'widget0');
   await expect(page.locator('p')).toHaveText('key | true | null | null');
+});
+
+test('gives the token to a component that asks for it as soon as it appears', async ({ page }) => {
+  await page.goto('/hcaptchaProvider?atOnce');
+  await expect.poll(() => log(page)).toEqual(['verify token1', 'answer token1']);
 });
 
 test('reports a failure of the provider once, and waits for the script', async ({ page }) => {

@@ -14,7 +14,7 @@
   onVerify={(token) => log.push(`verify ${token}`)}
   onError={(error) => log.push(`error ${error}`)}
 >
-  <HCaptchaForm log={(entry) => log.push(entry)} />
+  <HCaptchaForm log={(entry) => log.push(entry)} atOnce={page.url.searchParams.has('atOnce')} />
 </HCaptchaProvider>
 
 <output>{log.join(', ')}</output>
