@@ -413,6 +413,39 @@ export async function load({ fetch }) {
 - SDK は `player.vimeo.com` から読み込まれます。読み込むのは `events` か `getPlayer()` を使ったときだけです。プレーヤーに型を付けるには `@vimeo/player` をインストールします。
 - コンテンツブロッカーが SDK を止めた場合も、動画は再生されます。ただし、イベントは届かず、`getPlayer()` は失敗します。
 
+## X の投稿
+
+`Tweet` は [X](https://x.com)（旧 Twitter）の投稿を表示します。サーバーは投稿へのリンクを描画します。X のスクリプトと投稿は、画面に近づいたときに読み込まれます。
+
+```svelte
+<script>
+  import { Tweet } from 'svelte-third-parties/x';
+</script>
+
+<Tweet id="20" theme="dark" />
+```
+
+| Prop           | 型                              | 説明                                                                                                     |
+| -------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `id`           | `string`                        | 必須。投稿の URL の末尾にある数字。数値では桁が足りないので、文字列で書きます。                          |
+| `theme`        | `'light' \| 'dark'`             | 既定値は `light`。                                                                                       |
+| `conversation` | `'none'`                        | 返信先の投稿を表示しません。                                                                             |
+| `cards`        | `'hidden'`                      | 写真、動画、リンクのプレビューを表示しません。                                                           |
+| `align`        | `'left' \| 'center' \| 'right'` | 親要素の中での位置。                                                                                     |
+| `width`        | `number`                        | 最大の幅。250 から 550 までのピクセル数。                                                                |
+| `lang`         | `string`                        | 投稿のまわりの文に使う[言語コード](https://docs.x.com/x-for-websites/supported-languages)。              |
+| `dnt`          | `boolean`                       | 閲覧をおすすめや広告の個人向け表示に使わないよう、X に求めます。既定値は `true`。                        |
+| `fallback`     | `Snippet`                       | リンクの代わりに表示する内容。                                                                           |
+| `onLoad`       | `() => void`                    | 投稿が表示されたときに呼ばれます。                                                                       |
+| `onError`      | `(error: Error) => void`        | コンテンツブロッカーなどで読み込みに失敗したときと、投稿が存在しないか公開されていないときに呼ばれます。 |
+| `nonce`        | `string`                        | script 要素に付ける nonce。                                                                              |
+
+そのほかの HTML 属性は、投稿を囲む要素に渡されます。
+
+- 投稿を表示できないときは、リンクが残ります。検索エンジンのためなどで投稿の文をページに残すには、`fallback` に引用してください。`twitter-tweet` クラスは付けないでください。X がそのクラスの要素をすべて置き換えるためです。
+- コンポーネントは、短い投稿の高さにあたる 225 ピクセルを確保します。長い投稿では、`style="min-height: 465px"` のように、ページで表示される高さを指定してください。
+- `id`、`fallback`、`onError` は `react-tweet` と同じです。`react-tweet` は X のデータから投稿を自分で描画しますが、このコンポーネントは公式の埋め込みを表示します。`components`、`apiUrl`、`fetchOptions` はありません。
+
 ## Google マップの埋め込み
 
 `GoogleMapsEmbed` は [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map) の iframe を描画します。既定では遅延読み込みになります。
@@ -1456,14 +1489,12 @@ onMount(async () => {
 ```svelte
 <script>
   import Script from 'svelte-third-parties/script';
-
-  let post;
 </script>
 
-<div bind:this={post}>
-  <blockquote class="twitter-tweet"><a href="https://twitter.com/jack/status/20">X の投稿</a></blockquote>
-</div>
-<Script src="https://platform.twitter.com/widgets.js" trigger="idle" onReady={() => window.twttr.widgets.load(post)} />
+<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/ID/">
+  <a href="https://www.instagram.com/p/ID/">Instagram の投稿</a>
+</blockquote>
+<Script src="https://www.instagram.com/embed.js" trigger="idle" onReady={() => window.instgrm.Embeds.process()} />
 ```
 
 | Prop       | 型                                   | 説明                                                                                                                          |
@@ -1485,7 +1516,7 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -1505,6 +1536,7 @@ onMount(async () => {
 | `VimeoEmbed`                                                                                               | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
 | `VimeoEmbed`                                                                                               | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
 | `VimeoEmbed`                                                                                               | `connect-src`                                         | `https://vimeo.com`                                                                                         |
+| `Tweet`                                                                                                    | `script-src`、`frame-src`                             | `https://platform.twitter.com`                                                                              |
 | `events` か `getPlayer()` を使う `VimeoEmbed`                                                              | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
 | `GoogleMapsEmbed`                                                                                          | `frame-src`                                           | `https://www.google.com`                                                                                    |
 | `Map`                                                                                                      | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |

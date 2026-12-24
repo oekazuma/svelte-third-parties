@@ -1,6 +1,6 @@
 ---
 name: svelte-third-parties
-description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, Google Maps, Google reCAPTCHA, hCaptcha, Cloudflare Turnstile, Calendly, Cal.com and the scripts of other services, and send events with it. Use when asked to add analytics, a tag manager, a Meta (Facebook) or TikTok pixel, a YouTube or Vimeo video, a map, reCAPTCHA, hCaptcha, Turnstile, a Calendly or Cal.com booking page or another third-party script to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `react-calendly` or `@calcom/embed-react` from Next.js or React.
+description: Set up svelte-third-parties, the Svelte components for Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, YouTube, Vimeo, X (Twitter) posts, Google Maps, Google reCAPTCHA, hCaptcha, Cloudflare Turnstile, Calendly, Cal.com and the scripts of other services, and send events with it. Use when asked to add analytics, a tag manager, a Meta (Facebook) or TikTok pixel, a YouTube or Vimeo video, a post of X (Twitter), a map, reCAPTCHA, hCaptcha, Turnstile, a Calendly or Cal.com booking page or another third-party script to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `react-calendly`, `@calcom/embed-react` or `react-tweet` from Next.js or React.
 ---
 
 # svelte-third-parties
@@ -24,7 +24,7 @@ The README of the package (`node_modules/svelte-third-parties/README.md`) lists 
 ## 1. Look at the project
 
 - `package.json`: the package needs Svelte 5 and Vite. On Svelte 4, stop and tell the user. SvelteKit (`@sveltejs/kit`) is optional.
-- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `player.vimeo.com`, `google.com/maps/embed`, `maps.googleapis.com/maps/api/js`, `google.com/recaptcha`, `grecaptcha`, `hcaptcha.com`, `h-captcha`, `challenges.cloudflare.com/turnstile`, `cf-turnstile`, `calendly.com`, `cal.com`, `data-cal-link`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `react-calendly`, `@calcom/embed-react`, `@next/third-parties` and `next/script`. Reuse the IDs and keys you find.
+- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `player.vimeo.com`, `platform.twitter.com`, `twitter-tweet`, `google.com/maps/embed`, `maps.googleapis.com/maps/api/js`, `google.com/recaptcha`, `grecaptcha`, `hcaptcha.com`, `h-captcha`, `challenges.cloudflare.com/turnstile`, `cf-turnstile`, `calendly.com`, `cal.com`, `data-cal-link`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `react-calendly`, `@calcom/embed-react`, `react-tweet`, `@next/third-parties` and `next/script`. Reuse the IDs and keys you find.
 
 Set up only what the user asked for. If they did not say, ask which of the services they need. Never make up an ID or a key: ask for one you cannot find. Measurement IDs, container IDs, pixel IDs, Maps API keys and the site keys of reCAPTCHA, hCaptcha and Turnstile are all visible to visitors, so they are not secrets. Write them inline, unless the project, or the app you port, keeps them in environment variables:
 
@@ -97,20 +97,22 @@ Render `<MetaPixel pixelId="…" />` or `<TikTokPixel pixelId="…" />` in the s
 - If the container in Google Tag Manager already loads the pixel, do not add the component.
 - When the app asks for consent, follow the "Consent for the pixels" section of the README, and ask the user for the default as in step 2. With denied consent the scripts still load and can set cookies, so use `{#if}` when nothing may be stored before the visitor agrees.
 
-## 4. YouTube, Vimeo and Google Maps
+## 4. YouTube, Vimeo, X and Google Maps
 
-| Existing iframe                                         | Component                                                     |
-| ------------------------------------------------------- | ------------------------------------------------------------- |
-| `https://www.youtube.com/embed/ID?start=10&rel=0`       | `<YouTubeEmbed videoid="ID" params="start=10&rel=0" />`       |
-| `https://player.vimeo.com/video/ID?h=HASH&loop=1`       | `<VimeoEmbed videoid="ID" params="h=HASH&loop=1" />`          |
-| `https://www.google.com/maps/embed/v1/MODE?key=KEY&q=…` | `<GoogleMapsEmbed apiKey="KEY" mode="MODE" q="…" />`          |
-| `https://www.google.com/maps/embed?pb=…`                | Leave it. It works without an API key and has no counterpart. |
+| Existing iframe                                                   | Component                                                     |
+| ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| `https://www.youtube.com/embed/ID?start=10&rel=0`                 | `<YouTubeEmbed videoid="ID" params="start=10&rel=0" />`       |
+| `https://player.vimeo.com/video/ID?h=HASH&loop=1`                 | `<VimeoEmbed videoid="ID" params="h=HASH&loop=1" />`          |
+| `<blockquote class="twitter-tweet">` with a link to `…/status/ID` | `<Tweet id="ID" />`                                           |
+| `https://www.google.com/maps/embed/v1/MODE?key=KEY&q=…`           | `<GoogleMapsEmbed apiKey="KEY" mode="MODE" q="…" />`          |
+| `https://www.google.com/maps/embed?pb=…`                          | Leave it. It works without an API key and has no counterpart. |
 
 - Decode the values of a URL before you pass them as props: `q=Eiffel+Tower` becomes `q="Eiffel Tower"`.
 - In `directions` mode the travel mode, `mode` in the URL, is the `travelMode` prop.
 - Carry over `width`, `height`, `title`, `class` and `style`. A `YouTubeEmbed` without sizes fills its container up to 720px in 16:9. For `YouTubeEmbed`, pass the title as `title`, which is shown over the poster, and as `playlabel`, which names the play button.
 - Some defaults differ from a plain iframe. `GoogleMapsEmbed` has no border and allows fullscreen: pass `style` or `allowfullscreen={false}` to change that. `YouTubeEmbed` allows fullscreen and plays from `youtube-nocookie.com`. Code that uses `YT.Player` needs the `events` prop for its event handlers, and the `js-api` prop with `getYTPlayer()` to control the video, see the README.
 - `VimeoEmbed` fills its container in 16:9 and adds `dnt=1`, which also stops the views from being counted in Vimeo's analytics. When the iframe you replace has no `dnt=1`, ask the user whether they need those numbers, and set `dnt=0` in `params` if they do. Pass the title as `title` and in `playlabel`, for example `playlabel="Play: Our product"`. Code that uses `Vimeo.Player` needs the `events` prop or `getPlayer()`, see the README. Leave an iframe with `background=1`: it plays by itself, without a click.
+- `Tweet` takes the `data-` attributes of the blockquote as props: `data-theme`, `data-conversation`, `data-cards`, `data-align`, `data-width`, `data-lang` and `data-dnt`. Remove the script `widgets.js` with the last blockquote. On pages with `export const csr = false` the component shows only a link: leave the blockquote and its script there, and tell the user. When the words of the post matter for the page, keep them in `fallback`, without the class `twitter-tweet`.
 - A playlist or a channel (`embed/videoseries`, `embed/live_stream`) has no video ID, so leave its iframe.
 
 For a map with markers, info windows or code of its own, use `svelte-third-parties/google-maps`. `GoogleMapsEmbed` is enough for a map that only shows a place, a route or a search.
