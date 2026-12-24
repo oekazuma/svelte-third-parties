@@ -186,14 +186,14 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 
 `Cal` from `svelte-third-parties/cal` shows a Cal.com booking page, and `getCalApi` gives the function for popups. Read the "Cal.com" section of the README.
 
-| Hand-written                                               | Replacement                                                                  |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| The snippet that defines `window.Cal` and loads `embed.js` | Nothing. The component and `getCalApi` load the script                       |
-| `Cal('inline', { elementOrSelector, calLink, config })`    | `<Cal calLink="…" {config} />`                                               |
-| `Cal('ui', {…})` for an inline embed                       | The `ui` prop                                                                |
-| `Cal('on', { action, callback })` for an inline embed      | The `onEvent` prop                                                           |
-| An element with `data-cal-link`                            | `onclick` with `getCalApi` and `modal`, which works from the first click on  |
-| `Cal('floatingButton', {…})`                               | The same instruction with `getCalApi` in `onMount`, once, in the root layout |
+| Hand-written                                               | Replacement                                                                                         |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| The snippet that defines `window.Cal` and loads `embed.js` | Nothing. The component and `getCalApi` load the script                                              |
+| `Cal('inline', { elementOrSelector, calLink, config })`    | `<Cal calLink="…" {config} />`                                                                      |
+| `Cal('ui', {…})` for an inline embed                       | The `ui` prop                                                                                       |
+| `Cal('on', { action, callback })` for an inline embed      | The `onEvent` prop, which gets `event.detail` of every event. Check that its `type` is the `action` |
+| An element with `data-cal-link`                            | `onclick` with `getCalApi` and `modal`, which works from the first click on                         |
+| `Cal('floatingButton', {…})`                               | The same instruction with `getCalApi` in `onMount`, once, in the root layout                        |
 
 - Keep the event type, the `namespace` and the `config` of the snippet. `Cal.config.forwardQueryParams` has no prop: when the snippet sets it, tell the user.
 - `config` with a name or an email address puts them into the URL of the iframe. Do not add them without asking.

@@ -1,8 +1,8 @@
 import { requestSingle } from '../load-script.js';
-import type { CalConfig, CalEvents, CalUi, EmbedEvent } from './types.js';
+import type { CalConfig, CalEvents, CalInit, CalUi, EmbedEvent } from './types.js';
 
 export interface CalOptions {
-  /** URL of `embed.js`, for a Cal.com of your own. */
+  /** URL of `embed.js`, for a Cal.com of your own. A page has only one, so the first that loads is used for all. */
   embedJsUrl?: string;
   /** CSP nonce for the script element. */
   nonce?: string;
@@ -10,6 +10,9 @@ export interface CalOptions {
 
 /** Takes the instructions of [Cal.com](https://cal.com/help/embedding/embed-instructions). */
 export interface CalApi {
+  (name: 'init', options: CalInit): void;
+  /** Cal.com ignores the instruction when `namespace` is not that of `getCalApi`. */
+  (name: 'init', namespace: string, options?: CalInit): void;
   (name: 'modal', options: { calLink: string; calOrigin?: string; config?: CalConfig }): void;
   (name: 'closeModal'): void;
   (

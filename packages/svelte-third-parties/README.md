@@ -1233,7 +1233,7 @@ The browser reports a booking, so a visitor can make one up. For anything that c
 | `onError`    | `(error: Error) => void`    | Runs when the script fails to load, for example because of a content blocker. Show a link to the booking page then.                                                                                          |
 | `namespace`  | `string`                    | Name of this booking page for [`getCalApi`](#popups-and-other-instructions).                                                                                                                                 |
 | `calOrigin`  | `string`                    | Origin of a Cal.com that you host yourself, for example `https://cal.example.com`.                                                                                                                           |
-| `embedJsUrl` | `string`                    | URL of its `embed.js`.                                                                                                                                                                                       |
+| `embedJsUrl` | `string`                    | URL of its `embed.js`. A page has only one, so the first that loads is used for every booking page.                                                                                                          |
 | `initConfig` | `object`                    | `debug` and `uiDebug` of Cal.com.                                                                                                                                                                            |
 | `nonce`      | `string`                    | CSP nonce for the script element.                                                                                                                                                                            |
 
@@ -1274,7 +1274,7 @@ onMount(async () => {
 
 `getCalApi` takes `namespace`, `embedJsUrl` and `nonce`. It rejects when the script fails to load, and the next call tries again. Call it in the browser only: in an event handler, `onMount` or `$effect`.
 
-A namespace holds one booking page at a time, and its events and its look belong to everything in it. Without a `namespace`, a second `Cal` in the page gets one of its own. Set it when you call `getCalApi` for one of several, and use a different one for popups.
+A namespace holds one booking page at a time, and its events and its look belong to everything in it. Without a `namespace`, a second `Cal` in the page gets one of its own. `Cal` does not see the booking pages that a snippet or `cal('inline', …)` adds, and stays empty in the same namespace, so give one of the two a `namespace`. Set it when you call `getCalApi` for one of several, and use a different one for popups.
 
 ### Cal.com events
 
@@ -1301,13 +1301,13 @@ The browser reports a booking, so a visitor can make one up. For anything that c
 
 ### Migrating from `@calcom/embed-react`
 
-| React                                                           | Svelte                                                                                                                         |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `import Cal, { getCalApi } from '@calcom/embed-react'`          | `import { Cal, getCalApi } from 'svelte-third-parties/cal'`                                                                    |
-| `useEffect` with `getCalApi` and `cal('ui', …)`                 | The `ui` prop, which leaves the script waiting for the viewport. `getCalApi` in `onMount` works too and loads it with the page |
-| `cal('on', { action, callback })`                               | The same, or the `onEvent` prop                                                                                                |
-| `style={{ width: '100%', height: '100%', overflow: 'scroll' }}` | Not needed                                                                                                                     |
-| `className`                                                     | `class`                                                                                                                        |
+| React                                                           | Svelte                                                                                                                                  |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `import Cal, { getCalApi } from '@calcom/embed-react'`          | `import { Cal, getCalApi } from 'svelte-third-parties/cal'`                                                                             |
+| `useEffect` with `getCalApi` and `cal('ui', …)`                 | The `ui` prop, which leaves the script waiting for the viewport. `getCalApi` in `onMount` works too and loads it with the page          |
+| `cal('on', { action, callback })`                               | The same, or the `onEvent` prop. It gets what the callback has in `event.detail`, for all events, so [check the `type`](#calcom-events) |
+| `style={{ width: '100%', height: '100%', overflow: 'scroll' }}` | Not needed                                                                                                                              |
+| `className`                                                     | `class`                                                                                                                                 |
 
 ## Other scripts
 
@@ -1387,7 +1387,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 
 A map is a vector map with `renderingType="VECTOR"`, or when its map ID says so. Without `'wasm-unsafe-eval'` it has no labels, such as the names of places, also when you use `'strict-dynamic'`. The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) lists `'unsafe-eval'` for `Map`, which allows more than the map uses. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
 
-If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 

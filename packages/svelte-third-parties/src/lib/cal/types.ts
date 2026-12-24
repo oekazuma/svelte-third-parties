@@ -5,8 +5,16 @@ type Layout = 'month_view' | 'week_view' | 'column_view';
 export interface CalConfig {
   theme?: Theme;
   layout?: Layout;
-  iframeAttrs?: { id: string };
+  /** Cal.com uses only the `id`. */
+  iframeAttrs?: Record<string, string> & { id?: string };
   [parameter: string]: string | string[] | Record<string, string> | undefined;
+}
+
+export interface CalInit {
+  origin?: string;
+  calOrigin?: string;
+  debug?: boolean;
+  uiDebug?: boolean;
 }
 
 export interface CalUi {
@@ -64,4 +72,14 @@ export type CalEvent<Type extends keyof CalEvents | '*' = '*'> = {
   [Name in keyof CalEvents]: { type: Name; namespace: string; fullType: string; data: CalEvents[Name] };
 }[Type extends keyof CalEvents ? Type : keyof CalEvents];
 
-export type EmbedEvent<Type extends keyof CalEvents | '*' = '*'> = CustomEvent<CalEvent<Type>>;
+/** Such as `__iframeReady`. Only a listener for `*` gets them. */
+interface InternalEvent {
+  type: `__${string}`;
+  namespace: string;
+  fullType: string;
+  data: Data;
+}
+
+export type EmbedEvent<Type extends keyof CalEvents | '*' = '*'> = CustomEvent<
+  CalEvent<Type> | (Type extends '*' ? InternalEvent : never)
+>;

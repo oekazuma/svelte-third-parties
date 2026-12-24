@@ -1233,7 +1233,7 @@ Calendly 用のコンポーネントには、共通して次の prop があり�
 | `onError`    | `(error: Error) => void`    | コンテンツブロッカーなどで、スクリプトの読み込みに失敗したときに実行されます。代わりに予約ページへのリンクを表示してください。                                                                              |
 | `namespace`  | `string`                    | [`getCalApi`](#ポップアップとそのほかの命令) で使う、この予約ページの名前。                                                                                                                                 |
 | `calOrigin`  | `string`                    | 自分で運用する Cal.com のオリジン。例は `https://cal.example.com`。                                                                                                                                         |
-| `embedJsUrl` | `string`                    | 自分で運用する Cal.com の `embed.js` の URL。                                                                                                                                                               |
+| `embedJsUrl` | `string`                    | 自分で運用する Cal.com の `embed.js` の URL。1 ページで使えるのは 1 つだけで、最初に読み込まれたものがすべての予約ページに使われます。                                                                      |
 | `initConfig` | `object`                    | Cal.com の `debug` と `uiDebug`。                                                                                                                                                                           |
 | `nonce`      | `string`                    | スクリプト要素に付ける CSP の nonce。                                                                                                                                                                       |
 
@@ -1274,7 +1274,7 @@ onMount(async () => {
 
 `getCalApi` には `namespace`、`embedJsUrl`、`nonce` を指定できます。スクリプトの読み込みに失敗すると reject され、次に呼んだときに読み込み直します。イベントハンドラー、`onMount`、`$effect` など、ブラウザで動く場所で呼んでください。
 
-1 つの名前空間で同時に表示できる予約ページは 1 つです。イベントと見た目は、同じ名前空間にあるものすべてに共通します。`namespace` を指定しない場合、ページ内の 2 つ目の `Cal` には専用の名前空間が割り当てられます。複数あるうちの 1 つに `getCalApi` を使うときは `namespace` を指定し、ポップアップには別の名前を付けてください。
+1 つの名前空間で同時に表示できる予約ページは 1 つです。イベントと見た目は、同じ名前空間にあるものすべてに共通します。`namespace` を指定しない場合、ページ内の 2 つ目の `Cal` には専用の名前空間が割り当てられます。ただし、Cal.com のスニペットや `cal('inline', …)` で追加した予約ページは数に入りません。同じ名前空間では `Cal` が空のままになるので、どちらかに `namespace` を指定してください。複数あるうちの 1 つに `getCalApi` を使うときは `namespace` を指定し、ポップアップには別の名前を付けてください。
 
 ### Cal.com のイベント
 
@@ -1301,13 +1301,13 @@ onMount(async () => {
 
 ### `@calcom/embed-react` からの移行
 
-| React                                                           | Svelte                                                                                                                                       |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import Cal, { getCalApi } from '@calcom/embed-react'`          | `import { Cal, getCalApi } from 'svelte-third-parties/cal'`                                                                                  |
-| `useEffect` の中の `getCalApi` と `cal('ui', …)`                | `ui` prop。スクリプトは表示領域に近づくまで読み込まれません。`onMount` で `getCalApi` を呼ぶ書き方も使えますが、ページと一緒に読み込まれます |
-| `cal('on', { action, callback })`                               | 同じ。`onEvent` prop も使えます                                                                                                              |
-| `style={{ width: '100%', height: '100%', overflow: 'scroll' }}` | 不要                                                                                                                                         |
-| `className`                                                     | `class`                                                                                                                                      |
+| React                                                           | Svelte                                                                                                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import Cal, { getCalApi } from '@calcom/embed-react'`          | `import { Cal, getCalApi } from 'svelte-third-parties/cal'`                                                                                                |
+| `useEffect` の中の `getCalApi` と `cal('ui', …)`                | `ui` prop。スクリプトは表示領域に近づくまで読み込まれません。`onMount` で `getCalApi` を呼ぶ書き方も使えますが、ページと一緒に読み込まれます               |
+| `cal('on', { action, callback })`                               | 同じ。`onEvent` prop も使えます。`onEvent` は `event.detail` の内容をすべてのイベントについて受け取るので、[`type` を確かめて](#calcom-のイベント)ください |
+| `style={{ width: '100%', height: '100%', overflow: 'scroll' }}` | 不要                                                                                                                                                       |
+| `className`                                                     | `class`                                                                                                                                                    |
 
 ## そのほかのスクリプト
 
@@ -1387,7 +1387,7 @@ onMount(async () => {
 
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 

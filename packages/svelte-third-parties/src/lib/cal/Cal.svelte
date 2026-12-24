@@ -78,8 +78,8 @@
       const all = {
         action: '*' as const,
         callback: ({ detail }: EmbedEvent) => {
-          if ((detail.type as string) === '__iframeReady') page = { api };
-          if (!detail.type.startsWith('__')) onEvent?.(detail);
+          if (detail.type === '__iframeReady') page = { api };
+          if (!detail.type.startsWith('__')) onEvent?.(detail as CalEvent);
         }
       };
       api('on', all);
