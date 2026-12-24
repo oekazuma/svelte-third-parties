@@ -86,13 +86,13 @@
   const parameters = $derived(JSON.stringify({ sitekey, size, theme, tabindex, hl: languageOverride }));
   const container = $derived(challengeContainer);
 
-  function end(reason: unknown) {
+  function end(reason: unknown, call: typeof latest) {
     queued = undefined;
-    latest?.reject(reason);
-    latest = undefined;
+    call?.reject(reason);
+    if (call === latest) latest = undefined;
   }
 
-  const cancel = (reason: string) => end(new Error(reason));
+  const cancel = (reason: string) => end(new Error(reason), latest);
 
   // The call ends before the page hears of it, because the page may start the next one in its handler
   function fail(code: string) {
@@ -134,35 +134,38 @@
 
       // After a callback hCaptcha settles the latest promise. When the page starts a call in its handler, that one
       // would get the old answer, so the handlers wait until hCaptcha is done, and the former call ends before them.
+      // They get the call that hCaptcha answers, because the page may have closed that one and started another since.
       // hCaptcha also throws when it is asked about a widget that is gone.
-      const live = (run: (code: string) => void) => (code: string) =>
+      const live = (run: (code: string, call: typeof latest) => void) => (code: string) => {
+        const call = latest;
         queueMicrotask(() => {
-          if (widget === id) run(code);
+          if (widget === id) run(code, call);
         });
+      };
       const id = hcaptcha.render(element, {
         ...options,
-        callback: live((token) => {
+        callback: live((token, call) => {
           const key = hcaptcha.getRespKey(id!);
-          latest?.resolve({ response: token, key });
-          latest = undefined;
+          call?.resolve({ response: token, key });
+          if (call === latest) latest = undefined;
           onVerify?.(token, key);
         }),
         'expired-callback': live(() => {
           hcaptcha.reset(id!);
           onExpire?.();
         }),
-        'error-callback': live((code) => {
+        'error-callback': live((code, call) => {
           hcaptcha.reset(id!);
-          end(code);
+          end(code, call);
           onError?.(code);
         }),
         'open-callback': live(() => onOpen?.()),
-        'close-callback': live(() => {
-          end('challenge-closed');
+        'close-callback': live((_, call) => {
+          end('challenge-closed', call);
           onClose?.();
         }),
-        'chalexpired-callback': live(() => {
-          end('challenge-expired');
+        'chalexpired-callback': live((_, call) => {
+          end('challenge-expired', call);
           onChalExpired?.();
         })
       });

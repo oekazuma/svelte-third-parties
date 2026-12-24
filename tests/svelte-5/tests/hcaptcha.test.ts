@@ -249,14 +249,19 @@ for (const [name, answer] of [
   ['loads its own script when that of the page fails', 'abort']
 ] as const) {
   test(name, async ({ page }) => {
-    const late = `${API}?late`;
+    // The same URL as that of the component, because the library must not take it for a script that has loaded
+    const late = `${API}?render=explicit&onload=svelteThirdPartiesHCaptcha&recaptchacompat=off`;
     let respond = () => {};
     const held = new Promise<void>((resolve) => (respond = resolve));
-    await page.route(late, async (route) => {
-      await held;
-      if (answer === 'abort') await route.abort();
-      else await route.fulfill({ contentType: 'text/javascript', body: api });
-    });
+    await page.route(
+      late,
+      async (route) => {
+        await held;
+        if (answer === 'abort') await route.abort();
+        else await route.fulfill({ contentType: 'text/javascript', body: api });
+      },
+      { times: 1 }
+    );
     await page.goto('/hcaptcha');
     await page.evaluate((src) => {
       document.head.append(Object.assign(document.createElement('script'), { src }));
@@ -266,7 +271,7 @@ for (const [name, answer] of [
     await expect(scripts(page)).toHaveCount(1);
     respond();
     await expect(frame(page)).toHaveCount(1);
-    await expect(scripts(page)).toHaveCount(answer === 'abort' ? 2 : 1);
+    await expect(scripts(page)).toHaveCount(1);
   });
 }
 
@@ -336,6 +341,19 @@ test('ends every call that can get no answer any more', async ({ page }) => {
   await expect.poll(() => last(page)).toMatch(/^first token/);
   await expect(scripts(page)).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test('does not end a call that starts right after another one has been closed', async ({ page }) => {
+  await page.goto('/hcaptchaInvisible');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await hold(page, true);
+  await click(page, 'Send');
+  await hold(page, false);
+  await click(page, 'Close and send');
+  await expect
+    .poll(() => log(page))
+    .toEqual(['first failed: Error: hcaptcha-closed', 'verify token1', 'second token1 key1']);
 });
 
 test('fails without a key, and works once there is one', async ({ page }) => {

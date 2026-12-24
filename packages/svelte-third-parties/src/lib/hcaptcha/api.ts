@@ -45,7 +45,9 @@ let loading: Promise<HCaptchaApi> | undefined;
 async function load({ reCaptchaCompat, nonce }: HCaptchaOptions) {
   const existing = document.querySelector<HTMLScriptElement>('script[src*="hcaptcha.com/1/api.js"]');
   if (existing) {
-    await requestScript(new URL(existing.src), {}).catch(() => {});
+    if (document.readyState !== 'complete') {
+      await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+    }
     // The page may have added it after its own `load` event. There is no event any more when it has failed before.
     if (!scope.hcaptcha) {
       await new Promise<unknown>((resolve) => {
@@ -54,6 +56,8 @@ async function load({ reCaptchaCompat, nonce }: HCaptchaOptions) {
         setTimeout(resolve, 3000);
       });
     }
+    // `requestScript` adds no script while the page has one with the same URL
+    if (!scope.hcaptcha) existing.remove();
   }
 
   if (!scope.hcaptcha) {

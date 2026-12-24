@@ -62,6 +62,7 @@
 <button onclick={() => hcaptcha?.execute()}>Execute</button>
 <button onclick={() => hcaptcha?.resetCaptcha()}>Reset</button>
 <button onclick={() => hcaptcha?.close()}>Close</button>
+<button onclick={() => (hcaptcha?.close(), send('second'))}>Close and send</button>
 <button onclick={() => hcaptcha?.setData({ rqdata: 'early' })}>Set data</button>
 <button onclick={() => (shown = !shown)}>Toggle</button>
 <button onclick={removeAndSend}>Remove and send</button>
