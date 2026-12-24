@@ -93,7 +93,7 @@ const singles = new Map<string, Promise<void>>();
 
 /**
  * Loads a script that a page may run only once. When the page has added one itself, whatever its URL, that one is used,
- * unless it fails.
+ * unless it fails. One with `integrity` has no replacement, because the page wants only the code that it has checked.
  */
 export function requestSingle(
   selector: string,
@@ -120,14 +120,18 @@ export function requestSingle(
         else window.addEventListener('load', resolve, { once: true });
       });
       await Promise.race([Promise.all(ends), limit]);
-      // `requestScript` adds no script while the page has one with the same URL. A slow one still runs.
-      if (!hasRun()) for (const script of existing) script.remove();
+      if (!hasRun()) {
+        if (existing.some((script) => script.integrity))
+          throw new Error('svelte-third-parties: a pinned script failed');
+        // `requestScript` adds no script while the page has one with the same URL. A slow one still runs.
+        for (const script of existing) script.remove();
+      }
     }
     if (!hasRun()) await requestScript(url, attributes);
     if (!hasRun()) {
       // For example when something else has answered in place of the vendor. The next call loads it again.
       loads.delete(url.href);
-      for (const script of document.querySelectorAll(selector)) script.remove();
+      document.querySelector(`script[src="${url.href}"]`)?.remove();
       throw new Error(`svelte-third-parties: ${url.href} did not run`);
     }
   })();

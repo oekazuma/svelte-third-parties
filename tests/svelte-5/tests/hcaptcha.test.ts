@@ -379,26 +379,40 @@ test('does not end a call that starts right after another one has been closed', 
     .toEqual(['first failed: Error: hcaptcha-closed', 'verify token1', 'second token1 key1']);
 });
 
+/** Lets hCaptcha report something in the same moment in which the visitor starts a call. */
+const during = (page: Page, order: ('fail' | 'expire' | 'Send' | 'Execute')[]) =>
+  page.evaluate((order) => {
+    const scope = window as unknown as StandIn;
+    scope.hold = false;
+    for (const step of order) {
+      if (step === 'fail' || step === 'expire') scope.fake[step]('widget0');
+      else [...document.querySelectorAll('button')].find((button) => button.textContent === step)!.click();
+    }
+  }, order);
+
 test('does not clear a call that starts right after an error', async ({ page }) => {
   await page.goto('/hcaptchaInvisible');
   await page.keyboard.press('Tab');
   await expect(page.locator('iframe')).toHaveCount(1);
   await hold(page, true);
   await click(page, 'Send');
-  await page.evaluate(() => {
-    const scope = window as unknown as StandIn;
-    scope.hold = false;
-    scope.fake.fail('widget0');
-    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Send')!.click();
-  });
+  await during(page, ['fail', 'Send']);
   await expect
     .poll(() => log(page))
-    .toEqual([
-      'error network-error',
-      'first failed: Error: hcaptcha-execute-replaced',
-      'verify token1',
-      'first token1 key1'
-    ]);
+    .toEqual(['first failed: Error: hcaptcha-execute-replaced', 'verify token1', 'first token1 key1']);
+
+  await hold(page, true);
+  await click(page, 'Execute');
+  await during(page, ['fail', 'Execute']);
+  await expect.poll(() => last(page)).toBe('verify token2');
+});
+
+test('does not clear a call when the former token expires', async ({ page }) => {
+  await page.goto('/hcaptchaInvisible');
+  await click(page, 'Send');
+  await expect.poll(() => last(page)).toBe('first token1 key1');
+  await during(page, ['Send', 'expire']);
+  await expect.poll(() => last(page)).toBe('first token2 key2');
 });
 
 test('fails without a key, and works once there is one', async ({ page }) => {
@@ -424,6 +438,21 @@ test('reports that the script is blocked and tries again, also from the callback
     .toEqual(['error script-error', 'first failed: Error: script-error']);
   await click(page, 'Send again from the callback');
   await expect.poll(() => last(page)).toBe('again token1 key1');
+  await expect(scripts(page)).toHaveCount(1);
+});
+
+test('loads nothing in place of a script that the page has pinned', async ({ page }) => {
+  await page.route(`${API}?pinned`, (route) => route.abort());
+  await page.goto('/hcaptchaInvisible');
+  await page.evaluate(
+    (src) =>
+      document.head.append(Object.assign(document.createElement('script'), { src, integrity: 'sha384-something' })),
+    `${API}?pinned`
+  );
+  await click(page, 'Send');
+  await expect
+    .poll(async () => (await log(page)).toSorted())
+    .toEqual(['error script-error', 'first failed: Error: script-error']);
   await expect(scripts(page)).toHaveCount(1);
 });
 

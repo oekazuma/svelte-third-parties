@@ -79,7 +79,7 @@
   let data: object | undefined;
   /** The call that waits for the widget. */
   let queued: (() => void) | undefined;
-  /** The latest call with a promise. hCaptcha leaves the promise open when it drops a call. */
+  /** The latest call, which has no answer yet. hCaptcha leaves its promise open when it drops a call. */
   let latest: { resolve: (answer: ExecuteResponse) => void; reject: (reason: unknown) => void } | undefined;
 
   // As text, because all props count as changed when the page spreads a new object with the same values
@@ -150,12 +150,15 @@
           if (call === latest) latest = undefined;
           onVerify?.(token, key);
         }),
-        'expired-callback': live((_, call) => {
-          if (call === latest) hcaptcha.reset(id!);
+        'expired-callback': live(() => {
+          // A reset would drop a call that is already on its way to the next token
+          if (!latest) hcaptcha.reset(id!);
           onExpire?.();
         }),
         'error-callback': live((code, call) => {
-          if (call === latest) hcaptcha.reset(id!);
+          // The page has already replaced the call that failed
+          if (call !== latest) return;
+          hcaptcha.reset(id!);
           end(code, call);
           onError?.(code);
         }),
@@ -200,7 +203,10 @@
   ): Options extends { async: true } ? Promise<ExecuteResponse> : void;
   export function execute(options?: ExecuteOptions): Promise<ExecuteResponse> | void {
     cancel('hcaptcha-execute-replaced');
-    if (!options?.async) return start(() => api!.execute(widget!, options));
+    if (!options?.async) {
+      latest = { resolve() {}, reject() {} };
+      return start(() => api!.execute(widget!, options));
+    }
     return new Promise((resolve, reject) => {
       latest = { resolve, reject };
       start(() => api!.execute(widget!, options)!.then(resolve, reject));
