@@ -201,7 +201,7 @@ To use more than one pixel, render a component for each. Events go to all of the
 
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score) and the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score) the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -1098,6 +1098,146 @@ Read `token`, `error` and `ready` from the object. When you destructure them, th
 | `loadAsync`, `scriptLocation`, `cleanup`, `sentry`, `userJourneys`                                                            | Not needed                                                                                                                                                                                            |
 | `custom` with a theme object, `endpoint`, `apihost`, `assethost`, `imghost`, `reportapi`, `host`, `scriptSource`, `secureApi` | Not available                                                                                                                                                                                         |
 
+## Cloudflare Turnstile
+
+`Turnstile` protects a form with [Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/), which hardly ever asks the visitor for anything. It has the name and the props of [`@marsidev/react-turnstile`](https://github.com/marsidev/react-turnstile).
+
+```svelte
+<script>
+  import { enhance } from '$app/forms';
+  import { Turnstile } from 'svelte-third-parties/turnstile';
+
+  let turnstile;
+  let token = $state('');
+</script>
+
+<form
+  method="POST"
+  use:enhance={() =>
+    async ({ update }) => {
+      await update();
+      turnstile?.reset();
+      token = '';
+    }}
+>
+  <input name="email" type="email" required />
+  <Turnstile
+    bind:this={turnstile}
+    siteKey="XYZ"
+    onSuccess={(value) => (token = value)}
+    onExpire={() => (token = '')}
+    onError={() => (token = '')}
+  />
+  <button disabled={!token}>Send</button>
+</form>
+```
+
+The widget adds the token to the form as `cf-turnstile-response`. A token means nothing until your server has checked it, which works once and within five minutes. That is why the example calls `reset()` after each answer.
+
+```js
+// +page.server.js
+import { fail } from '@sveltejs/kit';
+import { TURNSTILE_SECRET } from '$app/env/private';
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({
+        secret: TURNSTILE_SECRET,
+        response: String(data.get('cf-turnstile-response'))
+      })
+    });
+    const { success } = await response.json();
+    if (!success) return fail(400, { captcha: false });
+    // The visitor passed
+  }
+};
+```
+
+Keep the secret key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare the variable in `src/env.ts`. In SvelteKit 2, import it from `$env/static/private`.
+
+During development use the [test keys of Cloudflare](https://developers.cloudflare.com/turnstile/troubleshooting/testing/), which work on `localhost` too: the site key `1x00000000000000000000AA` with the secret key `1x0000000000000000000000000000000AA` always passes and protects nothing.
+
+The widget loads when it comes near the viewport. Its place is kept free, so the page does not move.
+
+### Turnstile without a visible widget
+
+With `execution: 'execute'` the check starts when you ask for it, for example when the form is sent. `appearance: 'interaction-only'` shows the widget only when the visitor has to do something. For a site key of the invisible type set `size: 'invisible'` in its place.
+
+```svelte
+<form
+  method="POST"
+  use:enhance={async ({ formData, cancel }) => {
+    try {
+      turnstile.execute();
+      formData.set('cf-turnstile-response', await turnstile.getResponsePromise());
+    } catch {
+      cancel(); // Tell the visitor that the check failed
+    }
+  }}
+>
+  <input name="email" type="email" required />
+  <button>Send</button>
+  <Turnstile bind:this={turnstile} siteKey="XYZ" options={{ execution: 'execute', appearance: 'interaction-only' }} />
+</form>
+```
+
+- `execute()` loads the script when that has not happened yet, and each call gets a new token. A call that comes before the answer takes the place of the former one, whose promise rejects with `turnstile-replaced`. After `reset()` it rejects with `turnstile-reset`.
+- `getResponsePromise()` rejects after 30 seconds without a token, when the script fails to load and when the component is removed. Cloudflare repeats a check that failed until then. With `retry: 'never'` the promise rejects at once.
+- The script loads during hydration. [`trigger`](#load-the-scripts-later) delays it.
+
+Without `execution: 'execute'` the check runs when the page loads. Use the token as with a visible widget then.
+
+### `Turnstile`
+
+| Prop                                        | Type                                                     | Description                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `siteKey`                                   | `string`                                                 | Required. Your site key, which is public.                                                                                                                                                                                                                                                                                                    |
+| `options`                                   | `TurnstileOptions`                                       | See below.                                                                                                                                                                                                                                                                                                                                   |
+| `onSuccess`                                 | `(token: string, preClearanceObtained: boolean) => void` | Runs with the token.                                                                                                                                                                                                                                                                                                                         |
+| `onExpire`                                  | `() => void`                                             | Runs when the token has expired, and when a changed option draws the widget again and the token is gone.                                                                                                                                                                                                                                     |
+| `onError`                                   | `(error: string) => void`                                | Runs with a [code of Cloudflare](https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/), with `script-error` when the script fails to load, for example because of a content blocker, and with a message when Cloudflare does not accept an option. Return `true` to keep the code out of the console. |
+| `onTimeout`                                 | `() => void`                                             | Runs when the visitor did not answer in time.                                                                                                                                                                                                                                                                                                |
+| `onBeforeInteractive`, `onAfterInteractive` | `() => void`                                             | Run before and after the visitor has to do something.                                                                                                                                                                                                                                                                                        |
+| `onUnsupported`                             | `() => void`                                             | Runs when Turnstile does not support the browser.                                                                                                                                                                                                                                                                                            |
+| `onWidgetLoad`                              | `(id: string) => void`                                   | Runs each time the widget has been drawn.                                                                                                                                                                                                                                                                                                    |
+| `trigger`                                   | `'idle' \| 'interaction'`                                | Loads the script of a widget that is not visible later, see [Load the scripts later](#load-the-scripts-later). `execute()` does not wait for it.                                                                                                                                                                                             |
+| `nonce`                                     | `string`                                                 | Nonce for the script element.                                                                                                                                                                                                                                                                                                                |
+
+Other attributes, such as `class`, are passed to the element around the widget.
+
+`options` takes the [settings of Cloudflare](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/) in camel case:
+
+| Option                                                                   | Description                                                                                                                                         |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `size`                                                                   | `normal`, `flexible` (the whole width), `compact` or `invisible`. Default: `normal`.                                                                |
+| `theme`                                                                  | `auto`, `light` or `dark`. Default: `auto`.                                                                                                         |
+| `language`                                                               | [Language code](https://developers.cloudflare.com/turnstile/reference/supported-languages/). By default Turnstile uses the language of the browser. |
+| `appearance`                                                             | `always`, `interaction-only` or `execute`. Default: `always`.                                                                                       |
+| `execution`                                                              | `render` or `execute`. With `execute` alone the widget is visible while it waits. Default: `render`.                                                |
+| `action`, `cData`                                                        | Text that your server gets back with the result of the check.                                                                                       |
+| `responseField`, `responseFieldName`                                     | Whether the token is added to the form, and under which name.                                                                                       |
+| `refreshExpired`, `refreshTimeout`                                       | What happens with an expired token or an unanswered challenge: `auto`, `manual` or `never`.                                                         |
+| `retry`, `retryInterval`                                                 | `auto` or `never`, and the milliseconds between two tries.                                                                                          |
+| `tabIndex`, `feedbackEnabled`, `offlabelShowPrivacy`, `offlabelShowHelp` | As Cloudflare describes them.                                                                                                                       |
+
+With `bind:this` you can call `execute()`, `reset()`, `getResponse()`, `getResponsePromise(timeout)` and `isExpired()`.
+
+### Migrating from `@marsidev/react-turnstile`
+
+| React                                                                                    | Svelte                                                                             |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `import { Turnstile } from '@marsidev/react-turnstile'`                                  | `import { Turnstile } from 'svelte-third-parties/turnstile'`                       |
+| `ref={ref}` and `ref.current?.reset()`                                                   | `bind:this={turnstile}` and `turnstile?.reset()`                                   |
+| `scriptOptions={{ nonce }}`                                                              | `nonce`                                                                            |
+| `scriptOptions={{ onError }}`                                                            | `onError`, which gets `script-error`                                               |
+| `getResponsePromise(timeout, retry)`                                                     | `getResponsePromise(timeout)`, which does not need an interval                     |
+| `remove()` and `render()`                                                                | `{#if}` around the component                                                       |
+| `injectScript`, `onLoadScript`, `rerenderOnCallbackChange` and the other `scriptOptions` | Not needed                                                                         |
+| `as`, `scriptOptions.region`                                                             | Not available. Remove them, because unknown props become attributes of the element |
+
 ## Calendly
 
 `InlineWidget` shows your [Calendly](https://calendly.com) booking page inside of your page. It needs no script from Calendly, and the booking page loads when it comes near the viewport.
@@ -1345,7 +1485,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -1381,6 +1521,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
 | `HCaptcha`, `HCaptchaProvider`                                                                          | `script-src`, `frame-src`, `style-src`, `connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
 | `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                              | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `Turnstile`                                                                                             | `script-src`, `frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
 | `Cal`, `getCalApi`                                                                                      | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`, `getCalApi`                                                                                      | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |

@@ -13,6 +13,7 @@
     "google-maps",
     "recaptcha",
     "hcaptcha",
+    "turnstile",
     "calendly",
     "cal.com",
     "youtube-embed",
@@ -97,6 +98,10 @@
     "./tiktok": {
       "types": "./dist/tiktok/index.d.ts",
       "svelte": "./dist/tiktok/index.js"
+    },
+    "./turnstile": {
+      "types": "./dist/turnstile/index.d.ts",
+      "svelte": "./dist/turnstile/index.js"
     },
     "./vimeo": {
       "types": "./dist/vimeo/index.d.ts",
