@@ -14,6 +14,7 @@
     "recaptcha",
     "hcaptcha",
     "calendly",
+    "cal.com",
     "youtube-embed",
     "vimeo-embed",
     "meta-pixel",
@@ -61,6 +62,10 @@
     "svelte": "^5.0.0"
   },
   "exports": {
+    "./cal": {
+      "types": "./dist/cal/index.d.ts",
+      "svelte": "./dist/cal/index.js"
+    },
     "./calendly": {
       "types": "./dist/calendly/index.d.ts",
       "svelte": "./dist/calendly/index.js"

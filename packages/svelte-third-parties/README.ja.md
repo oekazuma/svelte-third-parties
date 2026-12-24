@@ -1208,6 +1208,107 @@ Calendly 用のコンポーネントには、共通して次の prop があり�
 | `open={isOpen}` と `onModalClose`    | 同じ。`bind:open={isOpen}` も使えます                                                        |
 | URL に載る氏名、メールアドレス、回答 | メッセージで渡します                                                                         |
 
+## Cal.com
+
+`Cal` は、[Cal.com](https://cal.com) の予約ページを自分のページの中に表示します。Cal.com のスクリプトと予約ページは、表示領域に近づいたときに読み込まれます。
+
+```svelte
+<script>
+  import { Cal } from 'svelte-third-parties/cal';
+</script>
+
+<Cal
+  calLink="your-name/30min"
+  config={{ layout: 'month_view' }}
+  ui={{ cssVarsPerTheme: { light: { 'cal-brand': '#0b5cff' }, dark: { 'cal-brand': '#7aa7ff' } } }}
+/>
+```
+
+| Prop         | 型                          | 説明                                                                                                                                                                                                        |
+| ------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `calLink`    | `string`                    | 必須。リンクの `cal.com/` より後ろの部分。                                                                                                                                                                  |
+| `config`     | `CalConfig`                 | `layout`（`month_view`、`week_view`、`column_view`）、`theme`（`light`、`dark`、`auto`）と、`name`、`email`、`notes`、`guests` など、あらかじめ入力しておく内容。変わると、予約ページは読み込み直されます。 |
+| `ui`         | `CalUi`                     | 予約ページを表示したまま変えられる見た目。`theme`、`layout`、`hideEventTypeDetails`、`cssVarsPerTheme`。                                                                                                    |
+| `onEvent`    | `(event: CalEvent) => void` | 予約ページでの出来事を受け取ります。[Cal.com のイベント](#calcom-のイベント)を見てください。                                                                                                                |
+| `onError`    | `(error: Error) => void`    | コンテンツブロッカーなどで、スクリプトの読み込みに失敗したときに実行されます。代わりに予約ページへのリンクを表示してください。                                                                              |
+| `namespace`  | `string`                    | [`getCalApi`](#ポップアップとそのほかの命令) で使う、この予約ページの名前。                                                                                                                                 |
+| `calOrigin`  | `string`                    | 自分で運用する Cal.com のオリジン。例は `https://cal.example.com`。                                                                                                                                         |
+| `embedJsUrl` | `string`                    | 自分で運用する Cal.com の `embed.js` の URL。1 ページで使えるのは 1 つだけで、最初に読み込まれたものがすべての予約ページに使われます。                                                                      |
+| `initConfig` | `object`                    | Cal.com の `debug` と `uiDebug`。                                                                                                                                                                           |
+| `nonce`      | `string`                    | スクリプト要素に付ける CSP の nonce。                                                                                                                                                                       |
+
+`class` や `style` などのほかの属性は、予約ページを囲む要素に渡されます。
+
+- `config` の値は、氏名やメールアドレスも含めて iframe の URL に入ります。Cal.com がそこから読み取るためです。
+- 予約ページの高さは内容に合わせて変わります。広い画面では約 570 ピクセルで、コンポーネントがこの高さを確保します。スマートフォンでは 2,000 ピクセルを超えます。枠の中でスクロールさせるには、`style="height: 700px; overflow: auto"` を指定してください。
+
+### ポップアップとそのほかの命令
+
+`getCalApi` はスクリプトを読み込み、[Cal.com の命令](https://cal.com/help/embedding/embed-instructions)を受け取る関数を返します。`modal` を使うと、予約ページがポップアップで開きます。
+
+```svelte
+<script>
+  import { getCalApi } from 'svelte-third-parties/cal';
+
+  async function book() {
+    try {
+      const cal = await getCalApi({ namespace: 'popup' });
+      cal('modal', { calLink: 'your-name/30min' });
+    } catch {
+      location.href = 'https://cal.com/your-name/30min';
+    }
+  }
+</script>
+
+<button onclick={book}>予約する</button>
+```
+
+この例では、クリックするまで何も読み込みません。`onMount` で `getCalApi` を呼ぶと、ページと一緒に読み込まれます。その後は、Cal.com の `data-cal-link` 属性も使えます。`floatingButton` は、ウィンドウの隅にボタンを追加します。ボタンはどのページに移っても残るので、ルートレイアウトで 1 回だけ追加してください。
+
+```js
+onMount(async () => {
+  const cal = await getCalApi();
+  cal('floatingButton', { calLink: 'your-name/30min', buttonText: '予約する' });
+});
+```
+
+`getCalApi` には `namespace`、`embedJsUrl`、`nonce` を指定できます。スクリプトの読み込みに失敗すると reject され、次に呼んだときに読み込み直します。イベントハンドラー、`onMount`、`$effect` など、ブラウザで動く場所で呼んでください。
+
+1 つの名前空間で同時に表示できる予約ページは 1 つです。イベントと見た目は、同じ名前空間にあるものすべてに共通します。`namespace` を指定しない場合、ページ内の 2 つ目の `Cal` には専用の名前空間が割り当てられます。ただし、Cal.com のスニペットや `cal('inline', …)` で追加した予約ページは数に入りません。同じ名前空間では `Cal` が空のままになるので、どちらかに `namespace` を指定してください。複数あるうちの 1 つに `getCalApi` を使うときは `namespace` を指定し、ポップアップには別の名前を付けてください。
+
+### Cal.com のイベント
+
+```svelte
+<Cal
+  calLink="your-name/30min"
+  onEvent={(event) => {
+    if (event.type === 'bookingSuccessfulV2') console.log(event.data.uid);
+  }}
+/>
+```
+
+| `event.type`                    | 実行されるとき                                                                               |
+| ------------------------------- | -------------------------------------------------------------------------------------------- |
+| `linkReady`                     | 予約ページが読み込まれたとき。                                                               |
+| `linkFailed`                    | リンクが存在しないなどの理由で、表示できないとき。理由は `event.data.code` に入ります。      |
+| `bookingSuccessfulV2`           | 予約が完了したとき。`event.data` に `uid`、`status`、`startTime`、`endTime` などが入ります。 |
+| `rescheduleBookingSuccessfulV2` | 予約の日時が変更されたとき。                                                                 |
+| `bookingCancelled`              | 予約が取り消されたとき。                                                                     |
+
+すべてのイベントは [Cal.com の説明](https://cal.com/help/embedding/embed-events)にあります。ポップアップのイベントは、`getCalApi` が返す関数で `cal('on', { action: 'bookingSuccessfulV2', callback })` と書いて受け取ります。内容は `detail` に入ります。
+
+予約の完了はブラウザが知らせるので、訪問者が偽ることもできます。商品の利用権を渡すなど、確かさが必要な処理には、サーバーで Cal.com の [Webhook](https://cal.com/help/webhooks) を使ってください。
+
+### `@calcom/embed-react` からの移行
+
+| React                                                           | Svelte                                                                                                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import Cal, { getCalApi } from '@calcom/embed-react'`          | `import { Cal, getCalApi } from 'svelte-third-parties/cal'`                                                                                                |
+| `useEffect` の中の `getCalApi` と `cal('ui', …)`                | `ui` prop。スクリプトは表示領域に近づくまで読み込まれません。`onMount` で `getCalApi` を呼ぶ書き方も使えますが、ページと一緒に読み込まれます               |
+| `cal('on', { action, callback })`                               | 同じ。`onEvent` prop も使えます。`onEvent` は `event.detail` の内容をすべてのイベントについて受け取るので、[`type` を確かめて](#calcom-のイベント)ください |
+| `style={{ width: '100%', height: '100%', overflow: 'scroll' }}` | 不要                                                                                                                                                       |
+| `className`                                                     | `class`                                                                                                                                                    |
+
 ## そのほかのスクリプト
 
 `Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャット、ほかのアクセス解析、投稿の埋め込みなどに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
@@ -1244,7 +1345,7 @@ Calendly 用のコンポーネントには、共通して次の prop があり�
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -1280,11 +1381,13 @@ Calendly 用のコンポーネントには、共通して次の prop があり�
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
 | `HCaptcha`、`HCaptchaProvider`                                                                             | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
 | `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `Cal`、`getCalApi`                                                                                         | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
+| `Cal`、`getCalApi`                                                                                         | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 

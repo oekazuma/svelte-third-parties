@@ -34,7 +34,7 @@ cd tests/svelte-5 && vp exec playwright test --project=chromium        # one bro
 
 ## Library architecture
 
-Each vendor has its own entry point: `svelte-third-parties/calendly`, `/google`, `/google-maps`, `/google-recaptcha`, `/hcaptcha`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`, `google-maps` those of `@vis.gl/react-google-maps`, `google-recaptcha` those of `react-google-recaptcha` and `react-google-recaptcha-v3`, `hcaptcha` those of `@hcaptcha/react-hcaptcha`, and `calendly` those of `react-calendly`. `/script` has `Script` for every other service, which mirrors `next/script`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
+Each vendor has its own entry point: `svelte-third-parties/cal`, `/calendly`, `/google`, `/google-maps`, `/google-recaptcha`, `/hcaptcha`, `/meta`, `/tiktok` and `/vimeo` (`src/lib/<vendor>/index.ts`, listed in `exports` of `package.json`). `google` mirrors the props of `@next/third-parties/google`, `google-maps` those of `@vis.gl/react-google-maps`, `google-recaptcha` those of `react-google-recaptcha` and `react-google-recaptcha-v3`, `hcaptcha` those of `@hcaptcha/react-hcaptcha`, `calendly` those of `react-calendly`, and `cal` those of `@calcom/embed-react`. `/script` has `Script` for every other service, which mirrors `next/script`. `src/lib/load-script.ts` and `src/lib/css-size.ts` are shared, everything else belongs to one vendor. The library must not import SvelteKit modules such as `$app/*`, because it also supports Svelte without SvelteKit.
 
 ### Behaviors that are easy to break
 
@@ -77,6 +77,10 @@ Each vendor has its own entry point: `svelte-third-parties/calendly`, `/google`,
 - In popups `embed_type` has to be `PopupText` or `PopupWidget`. With `Inline` Calendly does not report the Escape key, which only the iframe gets.
 - The `<dialog>` of `PopupModal` stays in the page while it is closed, because only `close()` gives the focus back to the button. Removing the element does not.
 - For checks with the real Calendly use its demo page `https://calendly.com/calendly-demo`, and never complete a booking.
+- `embed.js` of Cal.com may run once per page too, so `cal/api.ts` uses `requestSingle`. The snippet of Cal.com adds the script with its first call, which `loadCal` therefore makes.
+- Cal.com ignores a second inline booking page in the same namespace while the first is in the page, also during a page transition, so `Cal` takes a namespace of its own then. It has no instruction to remove one: emptying the element is enough.
+- What a namespace of Cal.com gets as `ui` before `__iframeReady` applies to every later booking page in it, also to that of another component. `Cal` therefore waits for that event. The namespace keeps its origin too, so `Cal` always sends one.
+- For checks with the real Cal.com use the public page `rick/get-rick-rolled`, and never complete a booking.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 
 ## Agent skill

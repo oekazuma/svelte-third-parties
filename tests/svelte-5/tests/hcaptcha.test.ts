@@ -443,8 +443,10 @@ test('reports that the script is blocked and tries again, also from the callback
 });
 
 test('loads nothing in place of a script that the page has pinned', async ({ page }) => {
+  let release = () => {};
+  const sent = new Promise<void>((resolve) => (release = resolve));
   await page.route(`${API}?pinned`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await sent;
     await route.abort();
   });
   await page.goto('/hcaptchaInvisible');
@@ -454,6 +456,7 @@ test('loads nothing in place of a script that the page has pinned', async ({ pag
     `${API}?pinned`
   );
   await click(page, 'Send');
+  release();
   await expect
     .poll(async () => (await log(page)).toSorted())
     .toEqual(['error script-error', 'first failed: Error: script-error']);
