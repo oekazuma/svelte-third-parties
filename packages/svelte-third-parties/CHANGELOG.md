@@ -1,5 +1,11 @@
 # svelte-third-parties
 
+## 0.11.0
+
+### Minor Changes
+
+- 69fffd8: Add `svelte-third-parties/paypal` with `PayPalProvider`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession` and `usePayPal`, which take payments with version 6 of the PayPal SDK. The names and props are those of `@paypal/react-paypal-js` 11.
+
 ## 0.10.0
 
 ### Minor Changes
