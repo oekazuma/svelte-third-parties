@@ -39,7 +39,8 @@ export function useGoogleLogin(
   });
 
   function request(google: OAuth2, overrideConfig?: OverridableTokenClientConfig) {
-    const { overrideScope, scope = '', ...rest } = read();
+    const asked = read();
+    const { overrideScope, scope = '', ...rest } = asked;
     // As text, which leaves out the functions
     const settings = JSON.stringify({
       ...rest,
@@ -51,8 +52,11 @@ export function useGoogleLogin(
       const { flow, ...config } = JSON.parse(settings);
       const handlers = {
         callback(response: TokenResponse & CodeResponse) {
-          if (response.error) read().onError?.(response);
-          else read().onSuccess?.(response);
+          const latest = read();
+          // The flow can change before the answer, and the handler of the other flow expects another kind of answer
+          const { onError, onSuccess } = (latest.flow === 'auth-code') === (flow === 'auth-code') ? latest : asked;
+          if (response.error) onError?.(response);
+          else onSuccess?.(response);
         },
         error_callback(error: NonOAuthError) {
           // All clients share one window, so a former one takes it for closed when the present one has its answer

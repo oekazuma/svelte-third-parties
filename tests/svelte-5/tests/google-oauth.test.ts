@@ -486,6 +486,17 @@ test('uses the latest options, and does not report a window that a new request h
   expect([clients, all.at(-1)!.scope]).toEqual([2, 'openid profile email drive']);
 });
 
+test('gives an answer to the handler of its flow, also when the flow has changed', async ({ page }) => {
+  await page.goto('/googleAccess');
+  await askWith(page, 'Either');
+  await click(page, 'Other flow');
+  await answer(page, 'Allow');
+  await askWith(page, 'Either');
+  await click(page, 'Other flow');
+  await answer(page, 'Allow');
+  expect(await log(page)).toEqual(['token: access_token', 'code: code']);
+});
+
 test('opens the window of a click that came before the script, unless the component has gone', async ({ page }) => {
   let load = () => {};
   const hold = () => {
@@ -509,9 +520,11 @@ test('opens the window of a click that came before the script, unless the compon
   expect(await log(page)).toEqual(['first access_token true true']);
 
   await hold();
-  await page.reload();
+  await page.goto('/googleAccess');
   await click(page, 'Token');
+  await expect(scripts(page)).toHaveCount(1);
   await click(page, 'Toggle');
+  await expect(page.getByRole('button', { name: 'Token', exact: true })).toHaveCount(0);
   load();
   await page.waitForFunction(() => 'fake' in window);
   await page.waitForTimeout(100);

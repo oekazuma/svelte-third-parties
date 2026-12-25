@@ -36,6 +36,13 @@
     onSuccess: ({ code }) => log(code)
   }));
 
+  let flow = $state<'implicit' | 'auth-code'>('implicit');
+  const askForEither = useGoogleLogin(() =>
+    flow === 'auth-code'
+      ? { flow, onSuccess: ({ code }) => log(`code: ${code}`) }
+      : { onSuccess: ({ access_token }) => log(`token: ${access_token}`) }
+  );
+
   const consent: OverridableTokenClientConfig = { prompt: 'consent', scope: 'drive' };
 </script>
 
@@ -43,3 +50,5 @@
 <button onclick={() => askForToken(consent)}>Consent</button>
 <button onclick={() => askForCode()}>Code</button>
 <button onclick={() => askAgain()}>Redirect</button>
+<button onclick={() => askForEither()}>Either</button>
+<button onclick={() => (flow = flow === 'implicit' ? 'auth-code' : 'implicit')}>Other flow</button>

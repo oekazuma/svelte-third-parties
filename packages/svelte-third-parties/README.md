@@ -1449,7 +1449,7 @@ export const actions = {
 
 The `refresh_token` gives access also when the visitor is away. The `id_token` is like the `credential` of `GoogleLogin`.
 
-With `ux_mode: 'redirect'` a page of Google takes the place of the window. It sends the visitor to `redirect_uri` on your server with `code` and `state` in the address, and `onSuccess` does not run. Add that address to the authorized redirect URIs of your client ID, and use it in place of `postmessage`. Set `state` to a random value that your server keeps in a cookie too, and refuse the request when the two differ. Otherwise another site could connect its own account to that of your visitor.
+With `ux_mode: 'redirect'` a page of Google takes the place of the window. It sends the visitor to `redirect_uri` on your server with `code` and `state` in the address, and `onSuccess` does not run. Add that address to the authorized redirect URIs of your client ID, and use it in place of `postmessage`. Set `state` to a random value that your server keeps in a cookie too, and refuse the request when one of them is missing or the two differ. Otherwise another site could connect its own account to that of your visitor.
 
 #### Options
 
