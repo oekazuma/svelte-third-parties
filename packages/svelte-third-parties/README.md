@@ -1271,6 +1271,146 @@ With `bind:this` you can call `execute()`, `reset()`, `getResponse()`, `getRespo
 | `injectScript`, `onLoadScript`, `rerenderOnCallbackChange` and the other `scriptOptions` | Not needed                                                                         |
 | `as`, `scriptOptions.region`                                                             | Not available. Remove them, because unknown props become attributes of the element |
 
+## Google sign-in
+
+`GoogleLogin` shows the button of [Sign in with Google](https://developers.google.com/identity/gsi/web/guides/overview), and [One Tap](#one-tap) offers the sign-in without a click on it. The names and the props are those of [`@react-oauth/google`](https://github.com/MomenSherif/react-oauth).
+
+You need a [client ID](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), which is public. Add the origins of your site to it, and for development both `http://localhost` and `http://localhost:5173`.
+
+```svelte
+<!-- src/routes/login/+page.svelte -->
+<script>
+  import { enhance } from '$app/forms';
+  import { GoogleLogin, GoogleOAuthProvider } from 'svelte-third-parties/google-oauth';
+
+  let form;
+
+  function signIn({ credential }) {
+    form.elements.credential.value = credential;
+    form.requestSubmit();
+  }
+</script>
+
+<GoogleOAuthProvider clientId="XYZ.apps.googleusercontent.com">
+  <GoogleLogin onSuccess={signIn} />
+</GoogleOAuthProvider>
+
+<form method="POST" use:enhance bind:this={form}>
+  <input type="hidden" name="credential" />
+</form>
+```
+
+The `credential` is an ID token. Anyone can send your server a made-up one, so check it there before you sign the visitor in, for example with [`google-auth-library`](https://www.npmjs.com/package/google-auth-library):
+
+```js
+// src/routes/login/+page.server.js
+import { fail, redirect } from '@sveltejs/kit';
+import { OAuth2Client } from 'google-auth-library';
+
+const google = new OAuth2Client();
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const ticket = await google
+      .verifyIdToken({ idToken: String(data.get('credential')), audience: 'XYZ.apps.googleusercontent.com' })
+      .catch(() => undefined);
+    const visitor = ticket?.getPayload();
+    if (!visitor) return fail(400, { google: false });
+    // Find or create the account that belongs to `visitor.sub`, and start your own session
+    redirect(303, '/');
+  }
+};
+```
+
+Use `sub` to recognize an account, because an email address can change. The token also has `email`, `email_verified`, `name` and `picture`.
+
+The script loads when the button comes near the viewport. The place of the button is kept free, so the page does not move.
+
+### One Tap
+
+Set `useOneTap` on `GoogleLogin` to show One Tap as well. To show it without a button, for example on every page, call `useGoogleOneTapLogin` in a component inside of the provider:
+
+```svelte
+<script>
+  import { useGoogleOneTapLogin } from 'svelte-third-parties/google-oauth';
+
+  let { user, signIn } = $props();
+
+  useGoogleOneTapLogin(() => ({ onSuccess: signIn, disabled: !!user }));
+</script>
+```
+
+It takes the options as an object too, but only a function follows changes, such as `disabled` after the sign-in. The options are `onSuccess`, `onError`, `promptMomentNotification`, `disabled` and the [settings of Google](#googlelogin). One Tap appears after the page has loaded, and only when the visitor is signed in to Google. After the visitor has closed it, it stays away for some time, so always offer a button too.
+
+With `auto_select` visitors who have signed in before are signed in without a click. Chrome does so at most once in ten minutes. Call `googleLogout()` when they sign out, or they are soon signed in again. After that they click once in One Tap to sign in. The function returns a promise: wait for it before you leave the page.
+
+### `GoogleLogin`
+
+| Prop                       | Type                                                             | Description                                                                                                                                                                                                       |
+| -------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onSuccess`                | `(response) => void`                                             | Required. Gets `credential`, `clientId`, `select_by`, which names the [way of the sign-in](https://developers.google.com/identity/gsi/web/reference/js-reference#select_by), and `state` when the button has one. |
+| `onError`                  | `() => void`                                                     | Runs when Google answers without a credential. Google does not tell when the visitor closes the window.                                                                                                           |
+| `useOneTap`                | `boolean`                                                        | Shows One Tap as well.                                                                                                                                                                                            |
+| `promptMomentNotification` | `(notification) => void`                                         | Tells [what has become of One Tap](https://developers.google.com/identity/gsi/web/reference/js-reference#PromptMomentNotification). Chrome can send it up to a minute late.                                       |
+| `type`                     | `'standard' \| 'icon'`                                           | `icon` shows only the logo. Default: `standard`.                                                                                                                                                                  |
+| `theme`                    | `'outline' \| 'filled_blue' \| 'filled_black' \| 'outline_dark'` | Default: `outline`.                                                                                                                                                                                               |
+| `size`                     | `'large' \| 'medium' \| 'small'`                                 | Height of 40, 32 or 20 pixels. Default: `large`.                                                                                                                                                                  |
+| `text`                     | `'signin_with' \| 'signup_with' \| 'continue_with' \| 'signin'`  | Text of the button.                                                                                                                                                                                               |
+| `shape`                    | `'rectangular' \| 'pill' \| 'circle' \| 'square'`                | `circle` and `square` are for `icon`.                                                                                                                                                                             |
+| `logo_alignment`           | `'left' \| 'center'`                                             | Place of the logo.                                                                                                                                                                                                |
+| `width`                    | `string \| number`                                               | Pixels, 400 at most. By default the button fills its container.                                                                                                                                                   |
+| `locale`                   | `string`                                                         | Language code. Default: that of the provider.                                                                                                                                                                     |
+| `state`                    | `string`                                                         | Comes back in `onSuccess`.                                                                                                                                                                                        |
+| `click_listener`           | `() => void`                                                     | Runs on each click.                                                                                                                                                                                               |
+| `containerProps`           | `object`                                                         | Attributes of the element around the button, such as `class`.                                                                                                                                                     |
+
+The other props are the [settings of Google](https://developers.google.com/identity/gsi/web/reference/js-reference#IdConfiguration) under their own names, for example:
+
+| Setting                                      | Description                                                                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `auto_select`                                | Signs visitors in without a click, see [One Tap](#one-tap).                                                                       |
+| `cancel_on_tap_outside`                      | `false` keeps One Tap open when the visitor clicks next to it.                                                                    |
+| `context`                                    | Title of One Tap: `signin`, `signup` or `use`.                                                                                    |
+| `hd`                                         | Domain of a Google Workspace. It only filters the accounts that Google offers, so also check the `hd` of the token on the server. |
+| `login_hint`                                 | Email address of the visitor, to skip the choice of an account.                                                                   |
+| `nonce`                                      | A random string from your server that comes back in the token. It is not the nonce of a Content Security Policy.                  |
+| `use_fedcm_for_button`, `button_auto_select` | Let Chrome show the choice of the account in place of a window.                                                                   |
+| `ux_mode`, `login_uri`                       | `redirect` replaces the window with a page of Google, which sends the credential to `login_uri` on your server. See below.        |
+
+With `ux_mode="redirect"` the credential arrives as a `POST` with the same field `credential`, so the action above can take it, and `onSuccess` does not run. It needs three more things:
+
+- Add the full address of `login_uri` to the authorized redirect URIs of your client ID. It can take some minutes until Google accepts it.
+- Allow the request in SvelteKit with `csrf: { trustedOrigins: ['https://accounts.google.com'] }`. The development server does not check it. `vite preview` on `http://localhost` blocks it all the same, because browsers hide the origin of Google from a page without HTTPS.
+- Compare the field `g_csrf_token` with the cookie of the same name, and refuse the request when they differ or one is missing. [Google asks for this check](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
+
+All buttons and One Tap share one setup of Google. When their settings differ, for example in `login_uri`, each gets its own, and Google then writes a warning to the console that you can ignore.
+
+The sign-in opens a window. A `Cross-Origin-Opener-Policy` of `same-origin` breaks it, so use `same-origin-allow-popups`.
+
+### `GoogleOAuthProvider`
+
+| Prop                  | Type         | Description                                                                                    |
+| --------------------- | ------------ | ---------------------------------------------------------------------------------------------- |
+| `clientId`            | `string`     | Required. Your client ID, which is public.                                                     |
+| `locale`              | `string`     | Language code for the buttons and One Tap. By default Google uses the language of the browser. |
+| `onScriptLoadSuccess` | `() => void` | Runs when the script has loaded.                                                               |
+| `onScriptLoadError`   | `() => void` | Runs when the script fails to load, for example because of a content blocker.                  |
+| `nonce`               | `string`     | CSP nonce for the script element.                                                              |
+
+`useGoogleOAuth()` returns an object with `clientId`, `locale` and `scriptLoadedSuccessfully`. Do not destructure it, because `scriptLoadedSuccessfully` changes.
+
+### Migrating from `@react-oauth/google`
+
+| React                                                                     | Svelte                                                                                  |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `import { GoogleLogin } from '@react-oauth/google'`                       | `import { GoogleLogin } from 'svelte-third-parties/google-oauth'`                       |
+| `useGoogleOneTapLogin({ onSuccess, disabled })`                           | `useGoogleOneTapLogin(() => ({ onSuccess, disabled }))`, so that it follows changes     |
+| `const { scriptLoadedSuccessfully } = useGoogleOAuth()`                   | `const google = useGoogleOAuth()` and `google.scriptLoadedSuccessfully`                 |
+| `containerProps={{ className }}`                                          | `containerProps={{ class: '…' }}`                                                       |
+| The provider loads the script                                             | A button, One Tap or `useGoogleOAuth` loads it                                          |
+| `useGoogleLogin`, `hasGrantedAllScopesGoogle`, `hasGrantedAnyScopeGoogle` | Not available. They are for access to the data of the visitor, not needed for a sign-in |
+
 ## Calendly
 
 `InlineWidget` shows your [Calendly](https://calendly.com) booking page inside of your page. It needs no script from Calendly, and the booking page loads when it comes near the viewport.
@@ -1516,7 +1656,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -1554,11 +1694,17 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `HCaptcha`, `HCaptchaProvider`                                                                          | `script-src`, `frame-src`, `style-src`, `connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
 | `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                              | `frame-src`                                           | `https://calendly.com`                                                                                      |
 | `Turnstile`                                                                                             | `script-src`, `frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
+| `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
+| `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `frame-src`, `connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
+| `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
+| `GoogleLogin`                                                                                           | `img-src`                                             | `data:`                                                                                                     |
 | `Cal`, `getCalApi`                                                                                      | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`, `getCalApi`                                                                                      | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 A map is a vector map with `renderingType="VECTOR"`, or when its map ID says so. Without `'wasm-unsafe-eval'` it has no labels, such as the names of places, also when you use `'strict-dynamic'`. The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) lists `'unsafe-eval'` for `Map`, which allows more than the map uses. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
+
+The button of `GoogleLogin` takes its nonce from the first `<script>` that has one. When `style-src` has a nonce, it has to be the same, and `style-src-attr` needs `'unsafe-inline'`. Without it the button works, but it shows no logo and ignores `width`.
 
 If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 

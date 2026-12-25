@@ -14,6 +14,7 @@
     "recaptcha",
     "hcaptcha",
     "turnstile",
+    "google-sign-in",
     "calendly",
     "cal.com",
     "youtube-embed",
@@ -78,6 +79,10 @@
     "./google-maps": {
       "types": "./dist/google-maps/index.d.ts",
       "svelte": "./dist/google-maps/index.js"
+    },
+    "./google-oauth": {
+      "types": "./dist/google-oauth/index.d.ts",
+      "svelte": "./dist/google-oauth/index.js"
     },
     "./google-recaptcha": {
       "types": "./dist/google-recaptcha/index.d.ts",
