@@ -1498,6 +1498,175 @@ With `implicit`, `login` takes an object that changes `scope`, `prompt`, `login_
 | The provider loads the script                           | A button, One Tap, `useGoogleLogin` or `useGoogleOAuth` loads it                        |
 | `useGoogleLogin({ scope, onSuccess })`                  | The same, or `useGoogleLogin(() => ({ scope, onSuccess }))`, so that it follows changes |
 
+## PayPal
+
+`PayPalOneTimePaymentButton` shows the button of [PayPal](https://developer.paypal.com/) and takes a payment. PayPal loads when the button comes near the viewport, and the page keeps its place free until then.
+
+Create an app in the [dashboard of PayPal](https://developer.paypal.com/dashboard/applications/sandbox). It has a client ID, which is public, and a secret, which must never get into the browser:
+
+```svelte
+<script>
+  import { PayPalOneTimePaymentButton, PayPalProvider } from 'svelte-third-parties/paypal';
+
+  let message = $state('');
+
+  const send = (method, body) => fetch('/orders', { method, body: JSON.stringify(body) });
+</script>
+
+<PayPalProvider clientId="XYZ" environment="sandbox">
+  <PayPalOneTimePaymentButton
+    createOrder={async () => (await send('POST')).json()}
+    onApprove={async ({ orderId }) => {
+      const response = await send('PUT', { orderId }).catch(() => undefined);
+      if (response?.status === 402) throw new Error('PayPal has declined the payment');
+      // Also without an answer, because the money may have arrived, and another payment would be a second one
+      message = response?.status === 200 ? 'Thank you!' : 'We will tell you when your payment has arrived.';
+    }}
+    onError={() => (message = 'The payment has failed. Please try again.')}
+  />
+</PayPalProvider>
+
+<p>{message}</p>
+```
+
+Your server creates the order, and captures it when the visitor has approved it. In SvelteKit:
+
+```js
+// src/routes/orders/+server.js
+import { error, json } from '@sveltejs/kit';
+import { PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET } from '$env/static/private';
+
+// For real payments: https://api-m.paypal.com
+const API = 'https://api-m.sandbox.paypal.com';
+
+async function post(path, headers, body) {
+  const response = await fetch(API + path, { method: 'POST', headers, body });
+  const data = await response.json();
+  // The bank of the visitor, for example, has declined, so another try can work
+  if (data.details?.[0].issue === 'INSTRUMENT_DECLINED') error(402, 'The payment was declined');
+  if (!response.ok) error(502, 'PayPal has refused the request');
+  return data;
+}
+
+async function paypal(path, body) {
+  const login = { Authorization: `Basic ${btoa(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`)}` };
+  const { access_token } = await post(
+    '/v1/oauth2/token',
+    login,
+    new URLSearchParams({ grant_type: 'client_credentials' })
+  );
+  const headers = { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' };
+  return post(path, headers, body && JSON.stringify(body));
+}
+
+// The price comes from the server, because visitors can change what the browser sends
+export async function POST() {
+  const order = await paypal('/v2/checkout/orders', {
+    intent: 'CAPTURE',
+    purchase_units: [{ amount: { currency_code: 'USD', value: '10.00' } }]
+  });
+  // Remember with the order ID what it is for and who has ordered it, for example in your database
+  return json({ orderId: order.id });
+}
+
+// Takes the money after the visitor has approved the order
+export async function PUT({ request }) {
+  const { orderId } = await request.json();
+  if (!/^\w+$/.test(orderId)) error(400);
+  const order = await paypal(`/v2/checkout/orders/${orderId}/capture`);
+  const { status } = order.purchase_units[0].payments.captures[0];
+  if (status === 'DECLINED' || status === 'FAILED') error(402, 'The payment was declined');
+  if (status !== 'COMPLETED') return new Response(null, { status: 202 });
+  // The money is there: look up the order, and deliver to the one who has ordered
+  return new Response();
+}
+```
+
+`onApprove` runs in the browser and proves nothing, so deliver only after your server has captured the order. With the status `PENDING` the money can still arrive, and when an answer gets lost, it may be there already. Do not ask the visitor to pay again then. A [webhook](https://developer.paypal.com/api/rest/webhooks/) tells you how it ends.
+
+`environment="sandbox"` is for tests with [accounts that PayPal gives you](https://developer.paypal.com/tools/sandbox/accounts/). PayPal asks for a business account for real payments, and for tests outside the US. For real payments use `production`, the client ID and the secret of your live app, and the other address on the server. The client ID does not select the environment. A page that has loaded one of them cannot use the other until it is loaded anew. With `clientId="test"` you can see the button and open PayPal without an account, but not pay.
+
+The button is 225 pixels wide and 45 pixels high. Change that with CSS that reaches it, for example `:global(paypal-button) { width: 100%; }`.
+
+PayPal opens a window. A `Cross-Origin-Opener-Policy` of `same-origin` cuts the connection to it, so use `same-origin-allow-popups`.
+
+### `PayPalOneTimePaymentButton`
+
+A payment keeps the props that the button has at the click, also when they change while PayPal is open. When the button goes away, PayPal closes.
+
+| Prop                      | Type                         | Description                                                                                                                                                                      |
+| ------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createOrder`             | `() => Promise<{ orderId }>` | Creates the order at the click.                                                                                                                                                  |
+| `orderId`                 | `string`                     | An order that exists already, in place of `createOrder`.                                                                                                                         |
+| `onApprove`               | `(data) => Promise<void>`    | Required. Runs when the visitor has approved the payment, with `orderId` and `payerId`. PayPal waits for the promise, and calls `onError` when it rejects.                       |
+| `onCancel`                | `(data) => void`             | Runs when the visitor closes PayPal. `orderId` is missing when the order did not exist yet.                                                                                      |
+| `onError`                 | `(error) => void`            | Runs when the payment fails, also when `createOrder` does. Without it, the error is in the console.                                                                              |
+| `onComplete`              | `(data) => void`             | Runs last. `paymentSessionState` is `approved`, `canceled` or `error`.                                                                                                           |
+| `onShippingAddressChange` | `(data) => Promise<void>`    | Runs when the visitor chooses another address at PayPal. Update the order on your server, or throw one of `data.errors` to refuse the address.                                   |
+| `onShippingOptionsChange` | `(data) => Promise<void>`    | The same for the way of shipping.                                                                                                                                                |
+| `presentationMode`        | `string`                     | `auto`, the default, opens a window, and a layer on the page when the browser blocks it. The others are `popup`, `modal`, `redirect`, `payment-handler` and `direct-app-switch`. |
+| `fullPageOverlay`         | `{ enabled: boolean }`       | Whether PayPal covers the page while its window is open.                                                                                                                         |
+| `type`                    | `string`                     | The label: `pay`, the default, `checkout`, `buynow`, `donate` or `subscribe`.                                                                                                    |
+| `disabled`                | `boolean`                    | Disables the button.                                                                                                                                                             |
+| `commit`                  | `boolean`                    | Whether PayPal tells the visitor that the payment is final, or that it goes on at your page.                                                                                     |
+| `savePayment`             | `boolean`                    | Saves the way of payment for the next time, when the order asks for it.                                                                                                          |
+| `testBuyerCountry`        | `string`                     | Country of the visitor for tests, only with `sandbox`.                                                                                                                           |
+
+With `presentationMode="redirect"` the visitor leaves the page and comes back to the `return_url` or the `cancel_url` of the order. Both have to show the button again: `onApprove` or `onCancel` runs there. PayPal adds `token` and `PayerID` to the address, so go to another page in `onApprove`. Otherwise it runs again when the visitor reloads the page.
+
+### A PayPal button of your own
+
+`usePayPalOneTimePaymentSession` takes the same options, apart from `type` and `disabled`, in a component inside of the provider:
+
+```svelte
+<script>
+  import { usePayPalOneTimePaymentSession } from 'svelte-third-parties/paypal';
+
+  let { orderId, onApprove } = $props();
+
+  const session = usePayPalOneTimePaymentSession(() => ({ orderId, onApprove }));
+</script>
+
+<button onclick={session.handleClick} disabled={session.isPending || session.error !== null}>Pay with PayPal</button>
+```
+
+Pass a function that returns the options when they change. Call `handleClick` directly in the click handler, because browsers block the window otherwise, and do slow work in `createOrder`. `handleCancel()` closes PayPal and runs `onCancel`, and `handleDestroy()` closes it without a call. Do not destructure the object, because `isPending` and `error` change.
+
+With `presentationMode: 'redirect'` and `autoRedirect: { enabled: false }`, `handleClick` resolves with the `redirectURL`, and the page does not move on.
+
+### `PayPalProvider`
+
+| Prop                                                                                             | Type                        | Description                                                                                                       |
+| ------------------------------------------------------------------------------------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `clientId`                                                                                       | `string \| Promise<string>` | Your client ID. PayPal starts when there is one, so it can be `undefined` at first.                               |
+| `clientToken`                                                                                    | `string \| Promise<string>` | A client token of your server, in place of `clientId`.                                                            |
+| `environment`                                                                                    | `'sandbox' \| 'production'` | Required.                                                                                                         |
+| `components`                                                                                     | `string[]`                  | The [parts of PayPal](https://developer.paypal.com/sdk/js/v6/reference/) to load. Default: `['paypal-payments']`. |
+| `locale`                                                                                         | `string`                    | For example `en-US`. By default PayPal uses the language of the browser.                                          |
+| `pageType`                                                                                       | `string`                    | For the statistics of PayPal, for example `checkout` or `product-details`.                                        |
+| `merchantId`, `partnerAttributionId`, `clientMetadataId`, `shopperSessionId`, `testBuyerCountry` | `string`                    | Go to PayPal as they are.                                                                                         |
+| `debug`                                                                                          | `boolean`                   | Lets PayPal write more to the console.                                                                            |
+| `dataNamespace`                                                                                  | `string`                    | Name for the SDK on `window`.                                                                                     |
+| `nonce`                                                                                          | `string`                    | CSP nonce for the scripts.                                                                                        |
+
+`usePayPal()` loads PayPal after the page and returns an object with `sdkInstance`, `loadingStatus`, which is `pending`, `resolved` or `rejected`, `error` and `isHydrated`. Do not destructure it, because they change. `sdkInstance` has the functions of PayPal that this package has no component for: name their part in `components`, for example `venmo-payments`.
+
+The SDK can share the page with version 5, the script at `https://www.paypal.com/sdk/js`. It does not touch `window.paypal`.
+
+### Migrating from `@paypal/react-paypal-js`
+
+The names are those for version 6 of the SDK: `@paypal/react-paypal-js` 11, or `@paypal/react-paypal-js/sdk-v6` in versions 9 and 10. The API for version 5, such as `PayPalScriptProvider` and `PayPalButtons`, and the buttons for other ways to pay have no counterpart.
+
+| React                                                      | Svelte                                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `import { PayPalProvider } from '@paypal/react-paypal-js'` | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                                    |
+| The provider loads PayPal                                  | A button near the viewport, `usePayPal` or `usePayPalOneTimePaymentSession` loads it              |
+| `const { loadingStatus } = usePayPal()`                    | `const paypal = usePayPal()` and `paypal.loadingStatus`                                           |
+| `usePayPalOneTimePaymentSession({ orderId, … })`           | The same, or `usePayPalOneTimePaymentSession(() => ({ orderId, … }))`, so that it follows changes |
+| `<paypal-button onClick={handleClick}>`                    | `<paypal-button onclick={session.handleClick}>`                                                   |
+| `handleClick` rejects when `createOrder` fails             | `onError` runs                                                                                    |
+| Other options close PayPal                                 | An open payment goes on with its own options                                                      |
+
 ## Calendly
 
 `InlineWidget` shows your [Calendly](https://calendly.com) booking page inside of your page. It needs no script from Calendly, and the booking page loads when it comes near the viewport.
@@ -1743,7 +1912,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -1785,6 +1954,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `frame-src`, `connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
 | `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
 | `GoogleLogin`                                                                                           | `img-src`                                             | `data:`                                                                                                     |
+| `PayPalProvider`                                                                                        | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`                                                                                    |
+| `PayPalProvider` with `environment="sandbox"`                                                           | `script-src`, `connect-src`, `frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
 | `Cal`, `getCalApi`                                                                                      | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`, `getCalApi`                                                                                      | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |

@@ -14,7 +14,7 @@ Google アナリティクス、Meta ピクセル、YouTube、Google マップな
 - 計測と広告（Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル）
 - 動画と投稿（YouTube、Vimeo、X）
 - Google マップ（埋め込み、画像、操作できる地図）
-- フォーム、ログイン、予約（Google reCAPTCHA、hCaptcha、Cloudflare Turnstile、Google ログイン、Calendly、Cal.com）
+- フォーム、ログイン、支払い、予約（Google reCAPTCHA、hCaptcha、Cloudflare Turnstile、Google ログイン、PayPal、Calendly、Cal.com）
 - そのほかのスクリプト（`next/script` と同じように使えるコンポーネント）
 
 ## AI エージェントでセットアップする

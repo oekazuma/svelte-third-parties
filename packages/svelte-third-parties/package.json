@@ -15,6 +15,7 @@
     "hcaptcha",
     "turnstile",
     "google-sign-in",
+    "paypal",
     "calendly",
     "cal.com",
     "youtube-embed",
@@ -95,6 +96,10 @@
     "./meta": {
       "types": "./dist/meta/index.d.ts",
       "svelte": "./dist/meta/index.js"
+    },
+    "./paypal": {
+      "types": "./dist/paypal/index.d.ts",
+      "svelte": "./dist/paypal/index.js"
     },
     "./script": {
       "types": "./dist/script/index.d.ts",
