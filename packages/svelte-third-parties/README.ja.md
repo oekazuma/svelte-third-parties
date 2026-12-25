@@ -1498,6 +1498,172 @@ export const actions = {
 | プロバイダーがスクリプトを読み込む                      | ボタン、One Tap、`useGoogleLogin`、`useGoogleOAuth` のいずれかが読み込む          |
 | `useGoogleLogin({ scope, onSuccess })`                  | 同じ書き方。`useGoogleLogin(() => ({ scope, onSuccess }))` なら変化が反映されます |
 
+## PayPal
+
+`PayPalOneTimePaymentButton` は、[PayPal](https://developer.paypal.com/) のボタンを表示し、支払いを受け付けます。PayPal は、ボタンが画面に近づいたときに読み込まれます。それまでボタンの場所を空けておくので、ページの表示はずれません。
+
+[PayPal のダッシュボード](https://developer.paypal.com/dashboard/applications/sandbox)でアプリを作ってください。クライアント ID は公開して構いませんが、シークレットはブラウザに渡してはいけません。
+
+```svelte
+<script>
+  import { PayPalOneTimePaymentButton, PayPalProvider } from 'svelte-third-parties/paypal';
+
+  let message = $state('');
+
+  async function send(method, body) {
+    const response = await fetch('/orders', { method, body: JSON.stringify(body) });
+    if (!response.ok) throw new Error('The server has refused the request');
+    return response.json();
+  }
+</script>
+
+<PayPalProvider clientId="XYZ" environment="sandbox">
+  <PayPalOneTimePaymentButton
+    createOrder={() => send('POST')}
+    onApprove={async ({ orderId }) => {
+      await send('PUT', { orderId });
+      message = 'ありがとうございました。';
+    }}
+    onError={() => (message = '支払いに失敗しました。もう一度お試しください。')}
+  />
+</PayPalProvider>
+
+<p>{message}</p>
+```
+
+注文はサーバーで作り、訪問者が承認したあとに、サーバーで代金を受け取ります。SvelteKit の例です。
+
+```js
+// src/routes/orders/+server.js
+import { error, json } from '@sveltejs/kit';
+import { PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET } from '$env/static/private';
+
+// 本番では https://api-m.paypal.com を使う
+const API = 'https://api-m.sandbox.paypal.com';
+
+async function post(path, headers, body) {
+  const response = await fetch(API + path, { method: 'POST', headers, body });
+  if (!response.ok) error(502, 'PayPal has refused the request');
+  return response.json();
+}
+
+async function paypal(path, body) {
+  const login = { Authorization: `Basic ${btoa(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`)}` };
+  const { access_token } = await post(
+    '/v1/oauth2/token',
+    login,
+    new URLSearchParams({ grant_type: 'client_credentials' })
+  );
+  const headers = { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' };
+  return post(path, headers, body && JSON.stringify(body));
+}
+
+// ブラウザから届く値は訪問者が変えられるので、金額はサーバーで決める
+export async function POST() {
+  const order = await paypal('/v2/checkout/orders', {
+    intent: 'CAPTURE',
+    purchase_units: [{ amount: { currency_code: 'USD', value: '10.00' } }]
+  });
+  // 何の注文かを、注文 ID と一緒にデータベースなどへ記録しておく
+  return json({ orderId: order.id });
+}
+
+// 訪問者が承認した注文の代金を受け取る
+export async function PUT({ request }) {
+  const { orderId } = await request.json();
+  if (!/^\w+$/.test(orderId)) error(400);
+  const order = await paypal(`/v2/checkout/orders/${orderId}/capture`);
+  if (order.purchase_units[0].payments.captures[0].status !== 'COMPLETED') error(402, 'The payment has not arrived');
+  // ここで入金が済んでいる。何の注文だったかを記録から調べて、商品を渡す
+  return json({ paid: true });
+}
+```
+
+`onApprove` はブラウザで呼ばれるので、支払いの証明にはなりません。商品は、サーバーで代金を受け取ってから渡してください。受け取りの状態が `PENDING` になることもあります。完了は [webhook](https://developer.paypal.com/api/rest/webhooks/) で分かります。
+
+`environment="sandbox"` はテスト用です。[PayPal が用意するテスト用アカウント](https://developer.paypal.com/tools/sandbox/accounts/)で支払いを試せます。本番の支払いと、米国以外向けのテストには、PayPal のビジネスアカウントが必要です。本番では `production` を指定し、本番用アプリのクライアント ID とシークレットを使い、サーバーの接続先も変えてください。クライアント ID を変えるだけでは、環境は切り替わりません。一方の環境を読み込んだページでは、ページ全体を読み込み直すまで、もう一方を使えません。`clientId="test"` を指定すると、アカウントがなくてもボタンを表示して PayPal を開けます。支払いはできません。
+
+ボタンの大きさは、幅 225 ピクセル、高さ 45 ピクセルです。`:global(paypal-button) { width: 100%; }` のように、ボタンに届く CSS で変えられます。
+
+PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `same-origin` だと、ウィンドウとの連絡が切れます。`same-origin-allow-popups` を使ってください。
+
+### `PayPalOneTimePaymentButton`
+
+支払いには、ボタンを押した時点の props が使われます。PayPal が開いている間に props が変わっても、その支払いには影響しません。ボタンがページから消えると、PayPal も閉じます。
+
+| Prop                      | 型                           | 説明                                                                                                                                                                               |
+| ------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createOrder`             | `() => Promise<{ orderId }>` | 押されたときに注文を作ります。                                                                                                                                                     |
+| `orderId`                 | `string`                     | すでにある注文を使う場合に、`createOrder` の代わりに指定します。                                                                                                                   |
+| `onApprove`               | `(data) => Promise<void>`    | 必須。訪問者が支払いを承認したときに、`orderId` と `payerId` を受け取ります。PayPal は Promise の完了を待ち、失敗したら `onError` を呼びます。                                     |
+| `onCancel`                | `(data) => void`             | 訪問者が PayPal を閉じたときに呼ばれます。注文がまだなければ、`orderId` はありません。                                                                                             |
+| `onError`                 | `(error) => void`            | 支払いに失敗したときに呼ばれます。`createOrder` の失敗も届きます。指定しなければ、エラーはコンソールに出ます。                                                                     |
+| `onComplete`              | `(data) => void`             | 最後に呼ばれます。`paymentSessionState` は `approved`、`canceled`、`error` のいずれかです。                                                                                        |
+| `onShippingAddressChange` | `(data) => Promise<void>`    | 訪問者が PayPal で住所を変えたときに呼ばれます。サーバーで注文を更新してください。`data.errors` のどれかを throw すると、その住所を断れます。                                      |
+| `onShippingOptionsChange` | `(data) => Promise<void>`    | 配送方法が変わったときに、同じように呼ばれます。                                                                                                                                   |
+| `presentationMode`        | `string`                     | 既定の `auto` はウィンドウを開き、ブラウザにブロックされたらページの上に重ねて表示します。ほかに `popup`、`modal`、`redirect`、`payment-handler`、`direct-app-switch` があります。 |
+| `fullPageOverlay`         | `{ enabled: boolean }`       | ウィンドウが開いている間、PayPal がページを覆うかどうか。                                                                                                                          |
+| `type`                    | `string`                     | ボタンの文言。既定の `pay` のほか、`checkout`、`buynow`、`donate`、`subscribe` があります。                                                                                        |
+| `disabled`                | `boolean`                    | ボタンを無効にします。                                                                                                                                                             |
+| `commit`                  | `boolean`                    | PayPal での承認で支払いが確定するか、あなたのページで手続きが続くかを、訪問者に示します。                                                                                          |
+| `savePayment`             | `boolean`                    | 注文で求めている場合に、次回のために支払い方法を保存します。                                                                                                                       |
+| `testBuyerCountry`        | `string`                     | テストで使う訪問者の国。`sandbox` 専用です。                                                                                                                                       |
+
+`presentationMode="redirect"` では、訪問者はいったんページを離れ、注文に指定した `return_url` か `cancel_url` に戻ります。どちらのページにも、同じボタンを置いてください。戻ったときに、そこで `onApprove` か `onCancel` が呼ばれます。PayPal はアドレスに `token` と `PayerID` を加えるので、`onApprove` で別のページに移ってください。そのままだと、訪問者がページを読み込み直したときに、もう一度呼ばれます。
+
+### 自分で用意した PayPal のボタン
+
+`usePayPalOneTimePaymentSession` は、`type` と `disabled` を除く同じオプションを受け取ります。プロバイダーの内側のコンポーネントで使います。
+
+```svelte
+<script>
+  import { usePayPalOneTimePaymentSession } from 'svelte-third-parties/paypal';
+
+  let { orderId, onApprove } = $props();
+
+  const session = usePayPalOneTimePaymentSession(() => ({ orderId, onApprove }));
+</script>
+
+<button onclick={session.handleClick} disabled={session.isPending || session.error !== null}>PayPal で支払う</button>
+```
+
+オプションが変化する場合は、オプションを返す関数を渡してください。`handleClick` は、クリックの処理の中で直接呼びます。そうしないと、ブラウザがウィンドウをブロックします。時間のかかる処理は `createOrder` に書いてください。`handleCancel()` は PayPal を閉じて `onCancel` を呼び、`handleDestroy()` は何も呼ばずに閉じます。`isPending` と `error` は変化するので、分割代入はしないでください。
+
+`presentationMode: 'redirect'` と `autoRedirect: { enabled: false }` を指定すると、`handleClick` は `redirectURL` を返します。ページは移動しません。
+
+### `PayPalProvider`
+
+| Prop                                                                                             | 型                          | 説明                                                                                                          |
+| ------------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `clientId`                                                                                       | `string \| Promise<string>` | クライアント ID。PayPal は値が届いてから始まるので、最初は `undefined` でも構いません。                       |
+| `clientToken`                                                                                    | `string \| Promise<string>` | サーバーで発行したクライアントトークン。`clientId` の代わりに指定します。                                     |
+| `environment`                                                                                    | `'sandbox' \| 'production'` | 必須。                                                                                                        |
+| `components`                                                                                     | `string[]`                  | 読み込む [PayPal の機能](https://developer.paypal.com/sdk/js/v6/reference/)。既定値は `['paypal-payments']`。 |
+| `locale`                                                                                         | `string`                    | `ja-JP` などの言語。指定しなければ、ブラウザの言語が使われます。                                              |
+| `pageType`                                                                                       | `string`                    | `checkout` や `product-details` など、PayPal の統計に使われるページの種類。                                   |
+| `merchantId`、`partnerAttributionId`、`clientMetadataId`、`shopperSessionId`、`testBuyerCountry` | `string`                    | そのまま PayPal に渡されます。                                                                                |
+| `debug`                                                                                          | `boolean`                   | PayPal がコンソールに出す情報を増やします。                                                                   |
+| `dataNamespace`                                                                                  | `string`                    | `window` に置く SDK の名前。                                                                                  |
+| `nonce`                                                                                          | `string`                    | スクリプトに付ける CSP の nonce。                                                                             |
+
+`usePayPal()` は、ページの読み込みが終わってから PayPal を読み込み、`sdkInstance`、`loadingStatus`、`error`、`isHydrated` を持つオブジェクトを返します。`loadingStatus` は `pending`、`resolved`、`rejected` のいずれかです。値は変化するので、分割代入はしないでください。このパッケージにコンポーネントがない機能も、`sdkInstance` から使えます。その場合は、`venmo-payments` などの機能名を `components` に加えてください。
+
+バージョン 5 の SDK（`https://www.paypal.com/sdk/js`）と同じページで使えます。`window.paypal` は変更しません。
+
+### `@paypal/react-paypal-js` からの移行
+
+名前は、バージョン 6 の SDK 用のものに合わせています。React 版では、`@paypal/react-paypal-js` のバージョン 11 か、バージョン 9 と 10 の `@paypal/react-paypal-js/sdk-v6` です。`PayPalScriptProvider` や `PayPalButtons` などのバージョン 5 用の API と、ほかの支払い方法のボタンには対応していません。
+
+| React                                                      | Svelte                                                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `import { PayPalProvider } from '@paypal/react-paypal-js'` | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                              |
+| プロバイダーが PayPal を読み込む                           | 画面に近づいたボタン、`usePayPal`、`usePayPalOneTimePaymentSession` のいずれかが読み込む    |
+| `const { loadingStatus } = usePayPal()`                    | `const paypal = usePayPal()` と `paypal.loadingStatus`                                      |
+| `usePayPalOneTimePaymentSession({ orderId, … })`           | 同じ書き方。`usePayPalOneTimePaymentSession(() => ({ orderId, … }))` なら変化が反映されます |
+| `<paypal-button onClick={handleClick}>`                    | `<paypal-button onclick={session.handleClick}>`                                             |
+| `createOrder` が失敗すると `handleClick` が reject する    | `onError` が呼ばれる                                                                        |
+| オプションが変わると PayPal が閉じる                       | 進行中の支払いは、元のオプションのまま続く                                                  |
+
 ## Calendly
 
 `InlineWidget` は、[Calendly](https://calendly.com) の予約ページを自分のページの中に表示します。Calendly のスクリプトは使いません。予約ページは、表示領域に近づいたときに読み込まれます。
@@ -1743,7 +1909,7 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -1785,6 +1951,8 @@ onMount(async () => {
 | `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `frame-src`、`connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
 | `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
 | `GoogleLogin`                                                                                              | `img-src`                                             | `data:`                                                                                                     |
+| `PayPalProvider`                                                                                           | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`                                                                                    |
+| `environment="sandbox"` の `PayPalProvider`                                                                | `script-src`、`connect-src`、`frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
 | `Cal`、`getCalApi`                                                                                         | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`、`getCalApi`                                                                                         | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
