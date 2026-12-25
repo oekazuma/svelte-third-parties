@@ -1500,7 +1500,7 @@ With `implicit`, `login` takes an object that changes `scope`, `prompt`, `login_
 
 ## PayPal
 
-`PayPalOneTimePaymentButton` shows the button of [PayPal](https://developer.paypal.com/) and takes a payment. PayPal loads when the button comes near the viewport, and the page keeps its place free until then.
+`PayPalOneTimePaymentButton` shows the button of [PayPal](https://developer.paypal.com/) and takes a payment. PayPal loads when the button comes near the viewport, and the page keeps its place free until then. It uses version 6 of the SDK of PayPal. For `PayPalButtons`, see [version 5](#version-5-of-the-sdk).
 
 Create an app in the [dashboard of PayPal](https://developer.paypal.com/dashboard/applications/sandbox). It has a client ID, which is public, and a secret, which must never get into the browser:
 
@@ -1651,13 +1651,96 @@ With `presentationMode: 'redirect'` and `autoRedirect: { enabled: false }`, `han
 
 `usePayPal()` loads PayPal after the page and returns an object with `sdkInstance`, `loadingStatus`, which is `pending`, `resolved` or `rejected`, `error` and `isHydrated`. Do not destructure it, because they change. `sdkInstance` has the functions of PayPal that this package has no component for: name their part in `components`, for example `venmo-payments`.
 
-The SDK can share the page with version 5, the script at `https://www.paypal.com/sdk/js`. It does not touch `window.paypal`.
+### Version 5 of the SDK
+
+`svelte-third-parties/paypal/sdk-v5` is for version 5 of the SDK. Its `PayPalButtons` shows the buttons for PayPal, cards, Pay Later and other ways to pay in one component, depending on the country of the visitor. Take it to port code that uses these names. PayPal [recommends version 6](https://developer.paypal.com/pay-later/upgrade) for everything else: version 5 gets security patches, but no new features.
+
+```svelte
+<script>
+  import { PayPalButtons, PayPalScriptProvider } from 'svelte-third-parties/paypal/sdk-v5';
+
+  let message = $state('');
+
+  const send = (method, body) => fetch('/orders', { method, body: JSON.stringify(body) });
+</script>
+
+<PayPalScriptProvider options={{ clientId: 'XYZ', currency: 'USD' }}>
+  <PayPalButtons
+    createOrder={async () => (await (await send('POST')).json()).orderId}
+    onApprove={async ({ orderID }) => {
+      const response = await send('PUT', { orderId: orderID }).catch(() => undefined);
+      if (response?.status === 402) message = 'PayPal has declined the payment. Please try again.';
+      else message = response?.status === 200 ? 'Thank you!' : 'We will tell you when your payment has arrived.';
+    }}
+    onError={() => (message = 'The payment has failed. Please try again.')}
+  />
+</PayPalScriptProvider>
+
+<p>{message}</p>
+```
+
+The server is that of the first example. PayPal can tell from the client ID whether the payment is a test, so the provider needs no `environment`. The `currency` has to be that of the order.
+
+The buttons load PayPal when they come near the viewport. How high they are depends on the visitor, so the content below them moves. Give them a `class` with a `min-height` to keep the place free. A `Cross-Origin-Opener-Policy` of `same-origin` breaks this version as well.
+
+When you change the `options`, for example the currency, or a prop such as `style`, PayPal draws the buttons anew and closes an open payment, so nobody pays with the former settings. Buttons in another `PayPalScriptProvider` stay as they are. A payment keeps the functions that the buttons have at the click.
+
+`PayPalButtons` takes the [options of `paypal.Buttons`](https://developer.paypal.com/sdk/js/reference/#buttons) and more:
+
+| Prop            | Type                                 | Description                                                                                                                                        |
+| --------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createOrder`   | `(data, actions) => Promise<string>` | Creates the order on your server and returns its ID.                                                                                               |
+| `onApprove`     | `(data, actions) => Promise<void>`   | Runs when the visitor has approved the payment, with `orderID` and `payerID`.                                                                      |
+| `onCancel`      | `(data, actions) => void`            | Runs when the visitor closes PayPal.                                                                                                               |
+| `onError`       | `(error) => void`                    | Runs when a payment fails, also when `createOrder` does, and when PayPal cannot load or show the buttons. Without it, the error is in the console. |
+| `onClick`       | `(data, actions) => void`            | Runs before the payment. Return `actions.reject()` to stop it, for example when a form is not complete.                                            |
+| `onInit`        | `(data, actions) => void`            | Runs when the buttons are there. `actions` has `disable` and `enable`.                                                                             |
+| `fundingSource` | `string`                             | Shows only the button for one way to pay, for example `FUNDING.CARD`. `FUNDING` is part of the package.                                            |
+| `children`      | `Snippet`                            | Shown when the visitor cannot use the button.                                                                                                      |
+| `style`         | `object`                             | [Color, shape, label, layout and height](https://developer.paypal.com/sdk/js/reference/#style) of the buttons.                                     |
+| `message`       | `object`                             | Shows what a payment in parts costs, for example `{ amount: 100 }`. Needs `messages` in the `components` option.                                   |
+| `disabled`      | `boolean`                            | Lets no payment start, and shows the buttons paler.                                                                                                |
+| `forceReRender` | `unknown[]`                          | Draws the buttons anew when a value in it changes.                                                                                                 |
+| `class`         | `string`                             | For the element around the buttons.                                                                                                                |
+
+`PayPalScriptProvider` takes the [options of the script](https://developer.paypal.com/sdk/js/configuration/) in `options`, written like `disableFunding` and `dataCspNonce`. With `deferLoading` it waits until you call `dispatch`:
+
+```svelte
+<script>
+  import { usePayPalScriptReducer } from 'svelte-third-parties/paypal/sdk-v5';
+
+  const [paypal, dispatch] = usePayPalScriptReducer();
+</script>
+
+{#if paypal.isPending}<p>Loading …</p>{/if}
+<button onclick={() => dispatch({ type: 'setLoadingStatus', value: 'pending' })}>Pay</button>
+```
+
+Call `usePayPalScriptReducer` in a component inside of the provider. It loads PayPal after the page, unless you use `deferLoading`. `paypal` has `isInitial`, `isPending`, `isResolved`, `isRejected`, `loadingStatusErrorMessage` and `options`. Do not destructure it, because they change. `paypal.sdk` is the SDK, for what this package has no component for: `paypal.sdk.Marks().render('#marks')` works with `marks` in the `components` option.
+
+Neither version touches `window.paypal`, so they do not get in the way of each other after a client-side navigation. PayPal still [advises against both versions on one page](https://developer.paypal.com/pay-later/upgrade), so do not show them together.
 
 ### Migrating from `@paypal/react-paypal-js`
 
-The names are those for version 6 of the SDK: `@paypal/react-paypal-js` 11, or `@paypal/react-paypal-js/sdk-v6` in versions 9 and 10. The API for version 5, such as `PayPalScriptProvider` and `PayPalButtons`, and the buttons for other ways to pay have no counterpart.
+`PayPalScriptProvider` and `PayPalButtons` are the names for version 5 of the SDK, in `@paypal/react-paypal-js/sdk-v5` of version 11 and without the path before it:
 
-| React                                                      | Svelte                                                                                            |
+| React with version 5                                                                                         | Svelte                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `import { PayPalButtons } from '@paypal/react-paypal-js'`                                                    | `import { PayPalButtons } from 'svelte-third-parties/paypal/sdk-v5'`                                   |
+| The provider loads PayPal                                                                                    | Buttons near the viewport or `usePayPalScriptReducer` load it                                          |
+| `const [{ isPending }, dispatch] = usePayPalScriptReducer()`                                                 | `const [paypal, dispatch] = usePayPalScriptReducer()` and `paypal.isPending`                           |
+| `dispatch({ type: 'resetOptions', value })`                                                                  | The same, or change the `options` prop                                                                 |
+| `forceReRender={[style]}`                                                                                    | Not needed for props such as `style`                                                                   |
+| `className`                                                                                                  | `class`                                                                                                |
+| `options={{ 'client-id': '…' }}`                                                                             | `options={{ clientId: '…' }}`                                                                          |
+| `window.paypal`                                                                                              | `paypal.sdk`, or `dataNamespace: 'paypal'` in the `options`. Two sets of options cannot share the name |
+| `PayPalMarks`, `PayPalMessages`                                                                              | `paypal.sdk.Marks(…)`, `paypal.sdk.Messages(…)`                                                        |
+| `PayPalCardFieldsProvider`, `PayPalHostedFieldsProvider`, `BraintreePayPalButtons`, `appSwitchWhenAvailable` | No counterpart                                                                                         |
+| During a payment, the newest functions run                                                                   | Those of the click run                                                                                 |
+
+`PayPalProvider` and `PayPalOneTimePaymentButton` are those for version 6, in `@paypal/react-paypal-js` 11, or in `@paypal/react-paypal-js/sdk-v6` of versions 9 and 10. The buttons for other ways to pay have no counterpart there:
+
+| React with version 6                                       | Svelte                                                                                            |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `import { PayPalProvider } from '@paypal/react-paypal-js'` | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                                    |
 | The provider loads PayPal                                  | A button near the viewport, `usePayPal` or `usePayPalOneTimePaymentSession` loads it              |
@@ -1912,7 +1995,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -1956,9 +2039,14 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `GoogleLogin`                                                                                           | `img-src`                                             | `data:`                                                                                                     |
 | `PayPalProvider`                                                                                        | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`                                                                                    |
 | `PayPalProvider` with `environment="sandbox"`                                                           | `script-src`, `connect-src`, `frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
+| `PayPalButtons`                                                                                         | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`, and `https://www.sandbox.paypal.com` for tests                                    |
+| `PayPalButtons`                                                                                         | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
+| `PayPalButtons`                                                                                         | `style-src`                                           | `'unsafe-inline'`, or the nonce that you pass as `dataCspNonce`                                             |
 | `Cal`, `getCalApi`                                                                                      | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`, `getCalApi`                                                                                      | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
+
+Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonce as `dataCspNonce` in the `options`, so that the browser does not block it.
 
 A map is a vector map with `renderingType="VECTOR"`, or when its map ID says so. Without `'wasm-unsafe-eval'` it has no labels, such as the names of places, also when you use `'strict-dynamic'`. The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) lists `'unsafe-eval'` for `Map`, which allows more than the map uses. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
 

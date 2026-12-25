@@ -47,7 +47,8 @@ export const reported = new Set<string>();
 export const isOnPage = (url: URL) =>
   loads.has(url.href) || Array.from(document.scripts).some((script) => script.src === url.href);
 
-function addScript(url: URL, attributes: Record<string, unknown>): Promise<Event> {
+/** Adds the script also when the page has one with the same URL. */
+export function addScript(url: URL, attributes: Record<string, unknown>): Promise<Event> {
   const script = document.createElement('script');
   script.src = url.href;
   for (const [name, value] of Object.entries(attributes)) {

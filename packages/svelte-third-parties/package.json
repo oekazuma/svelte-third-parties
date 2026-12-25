@@ -101,6 +101,10 @@
       "types": "./dist/paypal/index.d.ts",
       "svelte": "./dist/paypal/index.js"
     },
+    "./paypal/sdk-v5": {
+      "types": "./dist/paypal/sdk-v5/index.d.ts",
+      "svelte": "./dist/paypal/sdk-v5/index.js"
+    },
     "./script": {
       "types": "./dist/script/index.d.ts",
       "svelte": "./dist/script/index.js"
