@@ -502,20 +502,37 @@ test('gives an answer to the handler of its click, also when the options have ch
   expect((await requests(page)).clients).toBe(2);
 });
 
-test('opens the window of a click that came before the script, unless the component has gone', async ({ page }) => {
+/** Holds the script back until the returned function runs. */
+const holdScript = async (page: Page) => {
   let load = () => {};
-  const hold = () => {
-    const loaded = new Promise<void>((resolve) => (load = resolve));
-    return page.route(
-      `${API}*`,
-      async (route) => {
-        await loaded;
-        await route.fulfill({ contentType: 'text/javascript', body: api });
-      },
-      { times: 1 }
-    );
-  };
-  await hold();
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await page.route(
+    `${API}*`,
+    async (route) => {
+      await loaded;
+      await route.fulfill({ contentType: 'text/javascript', body: api });
+    },
+    { times: 1 }
+  );
+  return () => load();
+};
+
+for (const search of ['', '?throws']) {
+  test(`asks as at the click when the script comes later${search && ', also when the page throws then'}`, async ({
+    page
+  }) => {
+    const load = await holdScript(page);
+    await page.goto(`/googleAccess${search}`);
+    await click(page, 'Consent');
+    await expect(scripts(page)).toHaveCount(1);
+    load();
+    await expect(page.locator('#google')).toBeVisible();
+    expect((await requests(page)).requests).toMatchObject([{ prompt: 'consent', scope: 'drive' }]);
+  });
+}
+
+test('opens the window of a click that came before the script, unless the component has gone', async ({ page }) => {
+  let load = await holdScript(page);
   await page.goto('/googleAccess');
   await click(page, 'Token');
   await click(page, 'Other scope');
@@ -526,7 +543,7 @@ test('opens the window of a click that came before the script, unless the compon
   await answer(page, 'Allow');
   expect(await log(page)).toEqual(['first access_token true true']);
 
-  await hold();
+  load = await holdScript(page);
   await page.goto('/googleAccess');
   await click(page, 'Token');
   await expect(scripts(page)).toHaveCount(1);

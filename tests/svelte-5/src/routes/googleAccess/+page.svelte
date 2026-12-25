@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { GoogleOAuthProvider } from 'svelte-third-parties/google-oauth';
   import GoogleAccess from '../../lib/GoogleAccess.svelte';
 
@@ -6,9 +7,13 @@
   let scope = $state('calendar');
   let name = $state('first');
   let shown = $state(true);
+
+  function loaded() {
+    if (page.url.searchParams.has('throws')) throw new Error('from the page');
+  }
 </script>
 
-<GoogleOAuthProvider clientId="id" onScriptLoadError={() => log.push('failed')}>
+<GoogleOAuthProvider clientId="id" onScriptLoadSuccess={loaded} onScriptLoadError={() => log.push('failed')}>
   {#if shown}
     <GoogleAccess {scope} {name} log={(entry) => log.push(entry)} />
   {/if}

@@ -82,6 +82,7 @@ export function useGoogleLogin(
   return (overrideConfig?: OverridableTokenClientConfig) => {
     // The options can change before the script or the answer of Google arrives, and both belong to the click
     const asked = { ...read() };
+    const overrides = overrideConfig && { ...overrideConfig };
     const { overrideScope, scope = '', ...rest } = asked;
     // As text, which leaves out the functions
     const settings = JSON.stringify({
@@ -90,11 +91,11 @@ export function useGoogleLogin(
       scope: overrideScope ? scope : `openid profile email ${scope}`.trim()
     });
     const google = oauth2();
-    if (google) return request(google, settings, asked, overrideConfig);
+    if (google) return request(google, settings, asked, overrides);
     void provider.load().then(() => {
       if (removed) return;
       const loaded = oauth2();
-      if (loaded) request(loaded, settings, asked, overrideConfig);
+      if (loaded) request(loaded, settings, asked, overrides);
       else asked.onNonOAuthError?.({ type: 'unknown' });
     });
   };

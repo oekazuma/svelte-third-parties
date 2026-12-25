@@ -44,11 +44,16 @@
       : { onSuccess: ({ access_token }) => log(`${asked}: ${access_token}`) };
   });
 
-  const consent: OverridableTokenClientConfig = { prompt: 'consent', scope: 'drive' };
+  function askForConsent() {
+    const config: OverridableTokenClientConfig = { prompt: 'consent', scope: 'drive' };
+    askForToken(config);
+    // A page can use its object again before the script has loaded
+    config.scope = 'calendar';
+  }
 </script>
 
 <button onclick={() => askForToken()}>Token</button>
-<button onclick={() => askForToken(consent)}>Consent</button>
+<button onclick={askForConsent}>Consent</button>
 <button onclick={() => askForCode()}>Code</button>
 <button onclick={() => askAgain()}>Redirect</button>
 <button onclick={() => askForEither()}>Either</button>

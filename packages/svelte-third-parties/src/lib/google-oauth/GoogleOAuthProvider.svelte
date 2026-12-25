@@ -29,9 +29,9 @@
     // So that the next component tries again
     if (failed) loading = undefined;
     if (removed) return;
-    if (failed) return onScriptLoadError?.();
-    loaded = true;
-    onScriptLoadSuccess?.();
+    loaded = !failed;
+    // An error in the page must not stop a click that waits for the script
+    queueMicrotask(() => (failed ? onScriptLoadError : onScriptLoadSuccess)?.());
   }
 
   const load = () => (loading ??= start());
