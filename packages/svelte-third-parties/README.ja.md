@@ -1271,6 +1271,146 @@ export const actions = {
 | `injectScript`、`onLoadScript`、`rerenderOnCallbackChange`、そのほかの `scriptOptions` | 不要                                                             |
 | `as`、`scriptOptions.region`                                                           | ありません。知らない prop は要素の属性になるので、消してください |
 
+## Google ログイン
+
+`GoogleLogin` は、[Google でログイン](https://developers.google.com/identity/gsi/web/guides/overview?hl=ja)のボタンを表示します。[One Tap](#one-tap) を使うと、ボタンを押さなくてもログインを案内できます。名前と prop は [`@react-oauth/google`](https://github.com/MomenSherif/react-oauth) と同じです。
+
+[クライアント ID](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid?hl=ja) が必要です。公開してよい値です。サイトのオリジンを登録し、開発用には `http://localhost` と `http://localhost:5173` の両方を加えてください。
+
+```svelte
+<!-- src/routes/login/+page.svelte -->
+<script>
+  import { enhance } from '$app/forms';
+  import { GoogleLogin, GoogleOAuthProvider } from 'svelte-third-parties/google-oauth';
+
+  let form;
+
+  function signIn({ credential }) {
+    form.elements.credential.value = credential;
+    form.requestSubmit();
+  }
+</script>
+
+<GoogleOAuthProvider clientId="XYZ.apps.googleusercontent.com">
+  <GoogleLogin onSuccess={signIn} />
+</GoogleOAuthProvider>
+
+<form method="POST" use:enhance bind:this={form}>
+  <input type="hidden" name="credential" />
+</form>
+```
+
+`credential` は ID トークンです。偽のトークンは誰でもサーバーに送れます。ログインさせる前に、必ずサーバーで確かめてください。次の例では [`google-auth-library`](https://www.npmjs.com/package/google-auth-library) を使っています。
+
+```js
+// src/routes/login/+page.server.js
+import { fail, redirect } from '@sveltejs/kit';
+import { OAuth2Client } from 'google-auth-library';
+
+const google = new OAuth2Client();
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const ticket = await google
+      .verifyIdToken({ idToken: String(data.get('credential')), audience: 'XYZ.apps.googleusercontent.com' })
+      .catch(() => undefined);
+    const visitor = ticket?.getPayload();
+    if (!visitor) return fail(400, { google: false });
+    // `visitor.sub` のアカウントを探すか作り、アプリのセッションを始める
+    redirect(303, '/');
+  }
+};
+```
+
+アカウントは `sub` で見分けてください。メールアドレスは変わることがあります。トークンには `email`、`email_verified`、`name`、`picture` も入っています。
+
+スクリプトは、ボタンが画面に近づいたときに読み込まれます。ボタンの場所は先に確保されるので、ページの表示はずれません。
+
+### One Tap
+
+`GoogleLogin` に `useOneTap` を付けると、One Tap も表示します。すべてのページに出すなど、ボタンなしで使うときは、プロバイダーの内側のコンポーネントで `useGoogleOneTapLogin` を呼びます。
+
+```svelte
+<script>
+  import { useGoogleOneTapLogin } from 'svelte-third-parties/google-oauth';
+
+  let { user, signIn } = $props();
+
+  useGoogleOneTapLogin(() => ({ onSuccess: signIn, disabled: !!user }));
+</script>
+```
+
+設定はオブジェクトでも渡せますが、ログイン後の `disabled` のような変化を反映するのは関数だけです。指定できるのは、`onSuccess`、`onError`、`promptMomentNotification`、`disabled` と、[Google の設定](#googlelogin)です。One Tap は、訪問者が Google にログインしているときだけ、ページの読み込みが終わってから出ます。訪問者が閉じると、しばらく出なくなります。ボタンも必ず用意してください。
+
+`auto_select` を指定すると、以前にログインした訪問者は、何も押さずにログインできます。Chrome では 10 分に 1 回までです。このオプションを使うときは、ログアウトするときに `googleLogout()` を呼んでください。呼ばないと、また自動でログインしてしまいます。呼んだあとは、One Tap を一度押すとログインできます。戻り値は Promise なので、完了を待ってからページを離れてください。
+
+### `GoogleLogin`
+
+| Prop                       | 型                               | 説明                                                                                                                                                                                                                      |
+| -------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onSuccess`                | `(response) => void`             | 必須。`credential`、`clientId`、[ログインの方法](https://developers.google.com/identity/gsi/web/reference/js-reference?hl=ja#select_by)を表す `select_by` を受け取ります。ボタンに `state` があれば、それも受け取ります。 |
+| `onError`                  | `() => void`                     | Google の応答に `credential` がないときに呼ばれます。訪問者がウィンドウを閉じたことは、Google から通知されません。                                                                                                        |
+| `useOneTap`                | `boolean`                        | One Tap も表示します。                                                                                                                                                                                                    |
+| `promptMomentNotification` | `(notification) => void`         | [One Tap がどうなったか](https://developers.google.com/identity/gsi/web/reference/js-reference?hl=ja#PromptMomentNotification)を受け取ります。Chrome では、最大で 1 分ほど遅れて届きます。                                |
+| `type`                     | `'standard' \| 'icon'`           | `icon` はロゴだけを表示します。既定値は `standard`。                                                                                                                                                                      |
+| `theme`                    | `string`                         | `outline`、`filled_blue`、`filled_black`、`outline_dark`。既定値は `outline`。                                                                                                                                            |
+| `size`                     | `'large' \| 'medium' \| 'small'` | 高さは順に 40、32、20 ピクセルです。既定値は `large`。                                                                                                                                                                    |
+| `text`                     | `string`                         | `signin_with`、`signup_with`、`continue_with`、`signin`。                                                                                                                                                                 |
+| `shape`                    | `string`                         | `rectangular`、`pill`。`icon` では `circle` と `square` も使えます。                                                                                                                                                      |
+| `logo_alignment`           | `'left' \| 'center'`             | ロゴの位置。                                                                                                                                                                                                              |
+| `width`                    | `string \| number`               | ピクセル単位の幅。最大は 400 です。指定しなければ、外側の要素の幅に広がります。                                                                                                                                           |
+| `locale`                   | `string`                         | 言語コード。既定値はプロバイダーの `locale`。                                                                                                                                                                             |
+| `state`                    | `string`                         | `onSuccess` にそのまま返る文字列。                                                                                                                                                                                        |
+| `click_listener`           | `() => void`                     | 押されるたびに呼ばれます。                                                                                                                                                                                                |
+| `containerProps`           | `object`                         | `class` など、外側の要素の属性。                                                                                                                                                                                          |
+
+そのほかの prop は、[Google の設定](https://developers.google.com/identity/gsi/web/reference/js-reference?hl=ja#IdConfiguration)と同じ名前です。主なものは次のとおりです。
+
+| 設定                                         | 説明                                                                                                                                                            |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto_select`                                | 何も押さずにログインできるようにします。[One Tap](#one-tap) を見てください。                                                                                    |
+| `cancel_on_tap_outside`                      | `false` にすると、外側を押しても One Tap が閉じません。                                                                                                         |
+| `context`                                    | One Tap の見出し。`signin`、`signup`、`use`。                                                                                                                   |
+| `hd`                                         | Google Workspace のドメイン。Google が候補に出すアカウントを絞るだけなので、サーバーでもトークンの `hd` を確かめてください。                                    |
+| `login_hint`                                 | 訪問者のメールアドレス。アカウントの選択を省けます。                                                                                                            |
+| `nonce`                                      | サーバーで作ったランダムな文字列。トークンに入って返ります。Content Security Policy の nonce とは別のものです。                                                 |
+| `use_fedcm_for_button`、`button_auto_select` | アカウントの選択を、ウィンドウの代わりに Chrome の画面で行います。                                                                                              |
+| `ux_mode`、`login_uri`                       | `redirect` にすると、ウィンドウの代わりに Google のページへ移り、Google がサーバーの `login_uri` に `credential` を送ります。詳しくは、この表の下で説明します。 |
+
+`ux_mode="redirect"` では、`credential` が同じ名前の項目として `POST` で届くので、上の action でそのまま受け取れます。`onSuccess` は呼ばれません。使うには、次の 3 つも必要です。
+
+- クライアント ID の「承認済みのリダイレクト URI」に、`login_uri` の完全なアドレスを追加します。Google に反映されるまで数分かかることがあります。
+- SvelteKit に `csrf: { trustedOrigins: ['https://accounts.google.com'] }` を設定し、この送信を許可します。開発サーバーでは確認されません。`http://localhost` の `vite preview` では、設定しても拒否されます。HTTPS ではないページに対して、ブラウザが Google のオリジンを隠すためです。
+- `g_csrf_token` という項目と、同じ名前の Cookie を比べます。値が違うときや、どちらかがないときは拒否します。この確認は [Google が求めているもの](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)です。
+
+すべてのボタンと One Tap は、Google の初期設定を共有します。`login_uri` などの設定が異なる場合は、それぞれに初期設定を行います。そのとき Google がコンソールに警告を出しますが、無視してかまいません。
+
+ログインではウィンドウが開きます。`Cross-Origin-Opener-Policy` が `same-origin` だと動かないので、`same-origin-allow-popups` を使ってください。
+
+### `GoogleOAuthProvider`
+
+| Prop                  | 型           | 説明                                                                        |
+| --------------------- | ------------ | --------------------------------------------------------------------------- |
+| `clientId`            | `string`     | 必須。公開してよいクライアント ID。                                         |
+| `locale`              | `string`     | ボタンと One Tap の言語コード。指定しなければ、ブラウザの言語が使われます。 |
+| `onScriptLoadSuccess` | `() => void` | スクリプトを読み込んだときに呼ばれます。                                    |
+| `onScriptLoadError`   | `() => void` | コンテンツブロッカーなどで、スクリプトを読み込めなかったときに呼ばれます。  |
+| `nonce`               | `string`     | script 要素に付ける CSP の nonce。                                          |
+
+`useGoogleOAuth()` は、`clientId`、`locale`、`scriptLoadedSuccessfully` を持つオブジェクトを返します。`scriptLoadedSuccessfully` は変化するので、分割代入はしないでください。
+
+### `@react-oauth/google` からの移行
+
+| React                                                                     | Svelte                                                                      |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `import { GoogleLogin } from '@react-oauth/google'`                       | `import { GoogleLogin } from 'svelte-third-parties/google-oauth'`           |
+| `useGoogleOneTapLogin({ onSuccess, disabled })`                           | `useGoogleOneTapLogin(() => ({ onSuccess, disabled }))`。変化が反映されます |
+| `const { scriptLoadedSuccessfully } = useGoogleOAuth()`                   | `const google = useGoogleOAuth()` と `google.scriptLoadedSuccessfully`      |
+| `containerProps={{ className }}`                                          | `containerProps={{ class: '…' }}`                                           |
+| プロバイダーがスクリプトを読み込む                                        | ボタン、One Tap、`useGoogleOAuth` のいずれかが読み込む                      |
+| `useGoogleLogin`、`hasGrantedAllScopesGoogle`、`hasGrantedAnyScopeGoogle` | ありません。訪問者のデータを使うためのもので、ログインだけなら不要です      |
+
 ## Calendly
 
 `InlineWidget` は、[Calendly](https://calendly.com) の予約ページを自分のページの中に表示します。Calendly のスクリプトは使いません。予約ページは、表示領域に近づいたときに読み込まれます。
@@ -1516,7 +1656,7 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -1554,11 +1694,17 @@ onMount(async () => {
 | `HCaptcha`、`HCaptchaProvider`                                                                             | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
 | `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`                                           | `https://calendly.com`                                                                                      |
 | `Turnstile`                                                                                                | `script-src`、`frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
+| `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
+| `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `frame-src`、`connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
+| `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
+| `GoogleLogin`                                                                                              | `img-src`                                             | `data:`                                                                                                     |
 | `Cal`、`getCalApi`                                                                                         | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`、`getCalApi`                                                                                         | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
+
+`GoogleLogin` のボタンは、nonce を持つ最初の `<script>` からその値を受け取ります。`style-src` に nonce を使っている場合は、同じ値にして、`style-src-attr` に `'unsafe-inline'` を加えてください。加えないとボタンは押せますが、ロゴが表示されず、`width` も効きません。
 
 `gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
