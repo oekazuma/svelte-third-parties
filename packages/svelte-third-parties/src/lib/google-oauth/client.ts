@@ -109,10 +109,6 @@ function run() {
   const id = accountsId();
   if (!id) return;
 
-  // Before One Tap, which could sign the visitor in again
-  if (loggedOut) id.disableAutoSelect();
-  loggedOut = false;
-
   for (const part of undrawn) {
     undrawn.delete(part);
     initialize(id, part);
@@ -120,12 +116,17 @@ function run() {
   }
 
   // After the buttons, so that the last `initialize` is that of One Tap
-  const wanted = [...parts].filter((part) => !part.draw && !part.waiting).at(-1);
-  if (prompted !== wanted) close(id);
-  if (wanted && !prompted) {
-    initialize(id, wanted);
-    prompted = wanted;
-    id.prompt(wanted.promptMomentNotification);
+  const oneTap = [...parts].filter((part) => !part.draw).at(-1);
+  if (prompted !== oneTap) close(id);
+  if (oneTap && !prompted) initialize(id, oneTap);
+
+  // After `initialize`, which knows the domain of the cookie, and before One Tap, which could sign the visitor in again
+  if (loggedOut) id.disableAutoSelect();
+  loggedOut = false;
+
+  if (oneTap && !oneTap.waiting && !prompted) {
+    prompted = oneTap;
+    id.prompt(oneTap.promptMomentNotification);
   }
 }
 

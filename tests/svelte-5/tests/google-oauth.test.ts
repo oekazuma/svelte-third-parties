@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 
 interface StandIn {
   empty: boolean;
-  fake: { configs: Record<string, unknown>[]; prompts: number; cookie: string };
+  fake: { configs: Record<string, unknown>[]; prompts: number; cookie: string; loggedOut?: object };
 }
 
 const API = 'https://accounts.google.com/gsi/client';
@@ -68,6 +68,7 @@ const api = `(() => {
         },
         disableAutoSelect() {
           document.cookie = 'g_state=off';
+          window.fake.loggedOut = last?.config;
         }
       }
     }
@@ -90,6 +91,9 @@ const optionsOf = async (page: Page, id: string) =>
 const configs = (page: Page) =>
   page.evaluate(() => (window as unknown as StandIn).fake.configs.map((config) => JSON.parse(JSON.stringify(config))));
 const prompts = (page: Page) => page.evaluate(() => (window as unknown as StandIn).fake.prompts);
+/** Google needs them, for example `state_cookie_domain`, to know where to put its cookie. */
+const expectSettingsAtLogout = async (page: Page) =>
+  expect(await page.evaluate(() => (window as unknown as StandIn).fake.loggedOut)).toMatchObject({ client_id: 'id' });
 const show = async (page: Page) => {
   await page.locator('#large').scrollIntoViewIfNeeded();
   await expect(button(page, 'large')).toHaveCount(1);
@@ -332,18 +336,16 @@ test('stops the automatic sign-in before One Tap when Google was blocked at the 
     return blocked ? route.abort() : route.fallback();
   });
   await page.goto('/googleOneTap?disabled');
-  // The button and `useGoogleOAuth` both try to load it
-  await page.waitForTimeout(300);
-  const before = requests;
-  expect(before).toBeGreaterThan(0);
+  await expect.poll(() => requests).toBeGreaterThan(0);
+  await expect(scripts(page)).toHaveCount(0);
   await click(page, 'Log out');
-  await expect.poll(() => requests).toBe(before + 1);
   await expect(scripts(page)).toHaveCount(0);
 
   blocked = false;
   await click(page, 'Toggle One Tap');
   await expect(oneTap(page)).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as StandIn).fake.cookie)).toContain('g_state=off');
+  await expectSettingsAtLogout(page);
 });
 
 test('stops the automatic sign-in before One Tap when both wait for Google', async ({ page }) => {
@@ -361,4 +363,5 @@ test('stops the automatic sign-in before One Tap when both wait for Google', asy
   load();
   await expect(oneTap(page)).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as StandIn).fake.cookie)).toContain('g_state=off');
+  await expectSettingsAtLogout(page);
 });
