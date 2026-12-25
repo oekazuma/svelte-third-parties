@@ -1510,19 +1510,17 @@ export const actions = {
 
   let message = $state('');
 
-  async function send(method, body) {
-    const response = await fetch('/orders', { method, body: JSON.stringify(body) });
-    if (!response.ok) throw new Error('The server has refused the request');
-    return response.json();
-  }
+  const send = (method, body) => fetch('/orders', { method, body: JSON.stringify(body) });
 </script>
 
 <PayPalProvider clientId="XYZ" environment="sandbox">
   <PayPalOneTimePaymentButton
-    createOrder={() => send('POST')}
+    createOrder={async () => (await send('POST')).json()}
     onApprove={async ({ orderId }) => {
-      const { paid } = await send('PUT', { orderId });
-      message = paid ? 'ありがとうございました。' : 'ありがとうございます。入金を確認したらお知らせします。';
+      const response = await send('PUT', { orderId }).catch(() => undefined);
+      if (response?.status === 402) throw new Error('PayPal has declined the payment');
+      // 応答がないときも同じ。入金済みかもしれず、もう一度支払うと二重払いになる
+      message = response?.status === 200 ? 'ありがとうございました。' : '入金を確認したらお知らせします。';
     }}
     onError={() => (message = '支払いに失敗しました。もう一度お試しください。')}
   />
@@ -1543,8 +1541,11 @@ const API = 'https://api-m.sandbox.paypal.com';
 
 async function post(path, headers, body) {
   const response = await fetch(API + path, { method: 'POST', headers, body });
+  const data = await response.json();
+  // 訪問者の銀行が断った場合など。もう一度試せば通ることがある
+  if (data.details?.[0].issue === 'INSTRUMENT_DECLINED') error(402, 'The payment was declined');
   if (!response.ok) error(502, 'PayPal has refused the request');
-  return response.json();
+  return data;
 }
 
 async function paypal(path, body) {
@@ -1564,7 +1565,7 @@ export async function POST() {
     intent: 'CAPTURE',
     purchase_units: [{ amount: { currency_code: 'USD', value: '10.00' } }]
   });
-  // 何の注文かを、注文 ID と一緒にデータベースなどへ記録しておく
+  // 何の注文か、誰の注文かを、注文 ID と一緒にデータベースなどへ記録しておく
   return json({ orderId: order.id });
 }
 
@@ -1574,15 +1575,14 @@ export async function PUT({ request }) {
   if (!/^\w+$/.test(orderId)) error(400);
   const order = await paypal(`/v2/checkout/orders/${orderId}/capture`);
   const { status } = order.purchase_units[0].payments.captures[0];
-  // エラーにすると、訪問者がもう一度支払ってしまう
-  if (status === 'PENDING') return json({ paid: false });
-  if (status !== 'COMPLETED') error(402, 'PayPal has declined the payment');
-  // ここで入金が済んでいる。何の注文だったかを記録から調べて、商品を渡す
-  return json({ paid: true });
+  if (status === 'DECLINED' || status === 'FAILED') error(402, 'The payment was declined');
+  if (status !== 'COMPLETED') return new Response(null, { status: 202 });
+  // ここで入金が済んでいる。注文の記録を調べて、注文した人に商品を渡す
+  return new Response();
 }
 ```
 
-`onApprove` はブラウザで呼ばれるので、支払いの証明にはなりません。商品は、サーバーで代金を受け取ってから渡してください。受け取りの状態が `PENDING` のときは、あとから入金されることがあります。訪問者に、もう一度支払うよう求めないでください。結果は [webhook](https://developer.paypal.com/api/rest/webhooks/) で分かります。
+`onApprove` はブラウザで呼ばれるので、支払いの証明にはなりません。商品は、サーバーで代金を受け取ってから渡してください。受け取りの状態が `PENDING` のときは、あとから入金されることがあります。応答が途中で失われたときは、すでに入金されているかもしれません。どちらの場合も、訪問者にもう一度支払うよう求めないでください。結果は [webhook](https://developer.paypal.com/api/rest/webhooks/) で分かります。
 
 `environment="sandbox"` はテスト用です。[PayPal が用意するテスト用アカウント](https://developer.paypal.com/tools/sandbox/accounts/)で支払いを試せます。本番の支払いと、米国以外向けのテストには、PayPal のビジネスアカウントが必要です。本番では `production` を指定し、本番用アプリのクライアント ID とシークレットを使い、サーバーの接続先も変えてください。クライアント ID を変えるだけでは、環境は切り替わりません。一方の環境を読み込んだページでは、ページ全体を読み込み直すまで、もう一方を使えません。`clientId="test"` を指定すると、アカウントがなくてもボタンを表示して PayPal を開けます。支払いはできません。
 

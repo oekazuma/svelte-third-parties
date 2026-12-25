@@ -1510,19 +1510,17 @@ Create an app in the [dashboard of PayPal](https://developer.paypal.com/dashboar
 
   let message = $state('');
 
-  async function send(method, body) {
-    const response = await fetch('/orders', { method, body: JSON.stringify(body) });
-    if (!response.ok) throw new Error('The server has refused the request');
-    return response.json();
-  }
+  const send = (method, body) => fetch('/orders', { method, body: JSON.stringify(body) });
 </script>
 
 <PayPalProvider clientId="XYZ" environment="sandbox">
   <PayPalOneTimePaymentButton
-    createOrder={() => send('POST')}
+    createOrder={async () => (await send('POST')).json()}
     onApprove={async ({ orderId }) => {
-      const { paid } = await send('PUT', { orderId });
-      message = paid ? 'Thank you!' : 'Thank you! We will tell you when your payment has arrived.';
+      const response = await send('PUT', { orderId }).catch(() => undefined);
+      if (response?.status === 402) throw new Error('PayPal has declined the payment');
+      // Also without an answer, because the money may have arrived, and another payment would be a second one
+      message = response?.status === 200 ? 'Thank you!' : 'We will tell you when your payment has arrived.';
     }}
     onError={() => (message = 'The payment has failed. Please try again.')}
   />
@@ -1543,8 +1541,11 @@ const API = 'https://api-m.sandbox.paypal.com';
 
 async function post(path, headers, body) {
   const response = await fetch(API + path, { method: 'POST', headers, body });
+  const data = await response.json();
+  // The bank of the visitor, for example, has declined, so another try can work
+  if (data.details?.[0].issue === 'INSTRUMENT_DECLINED') error(402, 'The payment was declined');
   if (!response.ok) error(502, 'PayPal has refused the request');
-  return response.json();
+  return data;
 }
 
 async function paypal(path, body) {
@@ -1564,7 +1565,7 @@ export async function POST() {
     intent: 'CAPTURE',
     purchase_units: [{ amount: { currency_code: 'USD', value: '10.00' } }]
   });
-  // Remember with the order ID what it is for, for example in your database
+  // Remember with the order ID what it is for and who has ordered it, for example in your database
   return json({ orderId: order.id });
 }
 
@@ -1574,15 +1575,14 @@ export async function PUT({ request }) {
   if (!/^\w+$/.test(orderId)) error(400);
   const order = await paypal(`/v2/checkout/orders/${orderId}/capture`);
   const { status } = order.purchase_units[0].payments.captures[0];
-  // Not an error, because the visitor would pay a second time
-  if (status === 'PENDING') return json({ paid: false });
-  if (status !== 'COMPLETED') error(402, 'PayPal has declined the payment');
-  // The money is there: look up what the order was for, and deliver that
-  return json({ paid: true });
+  if (status === 'DECLINED' || status === 'FAILED') error(402, 'The payment was declined');
+  if (status !== 'COMPLETED') return new Response(null, { status: 202 });
+  // The money is there: look up the order, and deliver to the one who has ordered
+  return new Response();
 }
 ```
 
-`onApprove` runs in the browser and proves nothing, so deliver only after your server has captured the order. With the status `PENDING` the money can still arrive, so do not ask the visitor to pay again. A [webhook](https://developer.paypal.com/api/rest/webhooks/) tells you how it ends.
+`onApprove` runs in the browser and proves nothing, so deliver only after your server has captured the order. With the status `PENDING` the money can still arrive, and when an answer gets lost, it may be there already. Do not ask the visitor to pay again then. A [webhook](https://developer.paypal.com/api/rest/webhooks/) tells you how it ends.
 
 `environment="sandbox"` is for tests with [accounts that PayPal gives you](https://developer.paypal.com/tools/sandbox/accounts/). PayPal asks for a business account for real payments, and for tests outside the US. For real payments use `production`, the client ID and the secret of your live app, and the other address on the server. The client ID does not select the environment. A page that has loaded one of them cannot use the other until it is loaded anew. With `clientId="test"` you can see the button and open PayPal without an account, but not pay.
 
