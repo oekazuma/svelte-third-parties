@@ -8,6 +8,7 @@
   useGoogleOneTapLogin(() => ({
     auto_select: renders >= 0,
     disabled,
+    native_callback: renders ? () => log('new') : () => log('old'),
     onSuccess: ({ credential, clientId, select_by }) => log(`one tap ${credential} ${clientId} ${select_by}`),
     onError: () => log('one tap error'),
     promptMomentNotification: (notification) => log(notification.getDismissedReason())

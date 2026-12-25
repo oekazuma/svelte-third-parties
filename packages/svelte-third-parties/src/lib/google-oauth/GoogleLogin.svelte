@@ -49,12 +49,12 @@
   onMount(() => whenNear(element, provider.load));
 
   $effect(() => {
+    // Without the functions, which only One Tap uses
     const parsed = JSON.parse(settings);
     const button = JSON.parse(look);
     return untrack(() => {
-      const { native_callback, intermediate_iframe_close_callback } = options;
       return show({
-        options: { ...parsed, native_callback, intermediate_iframe_close_callback },
+        options: parsed,
         onSuccess: (response) => onSuccess(response),
         onError: () => onError?.(),
         draw: (id, use) =>

@@ -1,6 +1,6 @@
 import { untrack } from 'svelte';
 import { waitFor } from '../load-script.js';
-import { show } from './client.js';
+import { show, type Part } from './client.js';
 import { getProvider } from './context.js';
 import type { UseGoogleOneTapLoginOptions } from './types.js';
 
@@ -23,13 +23,25 @@ export function useGoogleOneTapLogin(options: UseGoogleOneTapLoginOptions | (() 
     const parsed = JSON.parse(settings);
     return untrack(() => {
       const { native_callback, intermediate_iframe_close_callback, promptMomentNotification } = read();
-      const stop = waitFor('idle', provider.load);
-      const remove = show({
-        options: { ...parsed, native_callback, intermediate_iframe_close_callback },
+      const part: Part = {
+        waiting: true,
+        options: {
+          ...parsed,
+          native_callback:
+            native_callback && ((login: { id: string; password: string }) => read().native_callback?.(login)),
+          intermediate_iframe_close_callback:
+            intermediate_iframe_close_callback && (() => read().intermediate_iframe_close_callback?.())
+        },
         onSuccess: (response) => read().onSuccess(response),
         onError: () => read().onError?.(),
         // Google writes a warning to the console when it gets a listener
         promptMomentNotification: promptMomentNotification && ((moment) => read().promptMomentNotification?.(moment))
+      };
+      const remove = show(part);
+      const stop = waitFor('idle', () => {
+        part.waiting = false;
+        show(part);
+        provider.load();
       });
       return () => {
         stop();

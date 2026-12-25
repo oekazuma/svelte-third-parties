@@ -21,6 +21,8 @@ export interface Part extends SignInHandlers {
   options: Record<string, unknown>;
   /** Google gets `use` as a listener for clicks. */
   draw?: (id: AccountsId, use: () => void) => void;
+  /** Keeps One Tap back. Its settings already count for the buttons. */
+  waiting?: boolean;
 }
 
 // `window.google` alone is not enough, because Google Maps has it as well
@@ -35,6 +37,7 @@ let prompted: Part | undefined;
 /** The button that the visitor has used. The answer of Google does not say which one it was. */
 let used: Part | undefined;
 let scheduled = false;
+let loggedOut = false;
 
 let script: ScriptOptions = {};
 
@@ -58,7 +61,8 @@ const ONLY_ONE_TAP = [
   'state_cookie_domain',
   'itp_support',
   'use_fedcm_for_prompt',
-  'intermediate_iframe_close_callback'
+  'intermediate_iframe_close_callback',
+  'native_callback'
 ];
 const ONLY_BUTTONS = ['use_fedcm_for_button', 'button_auto_select'];
 
@@ -105,6 +109,10 @@ function run() {
   const id = accountsId();
   if (!id) return;
 
+  // Before One Tap, which could sign the visitor in again
+  if (loggedOut) id.disableAutoSelect();
+  loggedOut = false;
+
   for (const part of undrawn) {
     undrawn.delete(part);
     initialize(id, part);
@@ -112,7 +120,7 @@ function run() {
   }
 
   // After the buttons, so that the last `initialize` is that of One Tap
-  const wanted = [...parts].filter((part) => !part.draw).at(-1);
+  const wanted = [...parts].filter((part) => !part.draw && !part.waiting).at(-1);
   if (prompted !== wanted) close(id);
   if (wanted && !prompted) {
     initialize(id, wanted);
@@ -148,8 +156,9 @@ export async function googleLogout(): Promise<void> {
   // Google only sets a cookie, which Chrome does not read when it signs the visitor in itself. `credentials` is missing
   // on pages without HTTPS.
   const browser = navigator.credentials?.preventSilentAccess().catch(() => {});
-  // Without Google there is no automatic sign-in either
-  if (!accountsId()) await loadGoogle(script).catch(() => {});
-  accountsId()?.disableAutoSelect();
+  // When Google is blocked now, `run` does it as soon as a component has loaded it
+  loggedOut = true;
+  if (accountsId()) run();
+  else await loadGoogle(script).catch(() => {});
   await browser;
 }

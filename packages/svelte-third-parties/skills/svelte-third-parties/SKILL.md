@@ -182,20 +182,23 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 
 | Hand-written                                                | Replacement                                                                                         |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `<script src="https://accounts.google.com/gsi/client">`     | Nothing. The components load the script                                                             |
+| `<script src="https://accounts.google.com/gsi/client">`     | Nothing. The components load the script. Keep it when other code uses `google.accounts.oauth2`      |
 | `google.accounts.id.initialize({ client_id, callback, … })` | `<GoogleOAuthProvider clientId="…">`, `onSuccess`, and the other settings as props of the same name |
 | `google.accounts.id.renderButton(element, { theme, … })`    | `<GoogleLogin theme="…" />`                                                                         |
 | `google.accounts.id.prompt()`                               | `useOneTap` on `GoogleLogin`, or `useGoogleOneTapLogin`                                             |
 | `google.accounts.id.disableAutoSelect()`                    | `await googleLogout()`                                                                              |
-| Elements with `g_id_onload` and `g_id_signin`               | The same components. The `data-` attributes become props, without `data-`                           |
+| Elements with `g_id_onload` and `g_id_signin`               | The same components, see below                                                                      |
 
+- The `data-` attributes of `g_id_onload` and `g_id_signin` become props without `data-`, apart from these: `data-client_id` is `clientId` of the provider, `data-callback` is `onSuccess`, and `data-moment_callback` is `promptMomentNotification`. Pass the functions themselves, not their names.
+- `g_id_onload` shows One Tap unless it has `data-auto_prompt="false"`, so set `useOneTap`, or call `useGoogleOneTapLogin` when there is no `g_id_signin`. `data-skip_prompt_cookie` has no prop: turn One Tap off when the page has that cookie.
+- With `data-login_uri` and no `data-callback`, Google sends the credential to that address itself. The components do so only with `ux_mode="redirect"`. Without it, send the `credential` in `onSuccess`, as the example in the README does. The field `g_csrf_token` is missing then, and the check of the origin in SvelteKit takes its place.
 - The server has to check the ID token with a library, its audience included, before it starts a session. Never decode it in the browser and trust it. Keep the check that the project has. When there is none, add it to the form action, and use `sub` to find the account.
 - When the project uses a library for the whole sign-in, such as Better Auth or Auth.js, keep it. Pass it the credential when it takes an ID token, and tell the user when it does not.
 - The client secret is not needed. Do not ask for it.
 - The user has to add the origins of the site to the client ID at Google, and `http://localhost` with and without the port. You cannot do that for them.
 - With `auto_select`, call `googleLogout()` where the app signs the visitor out.
 - With `ux_mode="redirect"`, add `https://accounts.google.com` to `csrf.trustedOrigins` of SvelteKit, and keep or add the comparison of the field `g_csrf_token` with the cookie of that name. The user has to add `login_uri` to the authorized redirect URIs at Google.
-- Code that uses `google.accounts.oauth2` or `useGoogleLogin` asks for access to the data of the visitor. It has no component here, so leave it.
+- Code that uses `google.accounts.oauth2` or `useGoogleLogin` asks for access to the data of the visitor. It has no component here, so leave it, together with the script tag and its `onload`. The components use the script that is there.
 - On pages with `export const csr = false` nothing appears. Leave the existing button there, and tell the user.
 
 ## 7. Calendly and Cal.com

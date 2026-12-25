@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 
 interface StandIn {
   empty: boolean;
-  fake: { configs: Record<string, unknown>[]; prompts: number };
+  fake: { configs: Record<string, unknown>[]; prompts: number; cookie: string };
 }
 
 const API = 'https://accounts.google.com/gsi/client';
@@ -47,6 +47,7 @@ const api = `(() => {
         prompt(listener) {
           const client = last;
           window.fake.prompts++;
+          window.fake.cookie = document.cookie;
           client.listener = listener;
           client.box = document.createElement('button');
           client.box.id = 'one-tap';
@@ -216,6 +217,39 @@ test('closes One Tap when the page turns it off, and not when it draws itself ag
   expect(await prompts(page)).toBe(2);
 });
 
+test('shows One Tap only after the page has loaded', async ({ page }) => {
+  // An image that is slow to arrive
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route('**/slow.png', (route) => arrived.then(() => route.abort()));
+  await page.addInitScript(() => {
+    addEventListener('DOMContentLoaded', () => {
+      const image = new Image();
+      image.src = '/slow.png';
+      document.body.append(image);
+    });
+  });
+  await page.goto('/googleOneTap', { waitUntil: 'commit' });
+  await expect(button(page, 'button')).toHaveCount(1);
+  await page.waitForTimeout(200);
+  expect(await prompts(page)).toBe(0);
+  arrive();
+  await expect(oneTap(page)).toBeVisible();
+  expect(await configs(page)).toHaveLength(1);
+});
+
+test('calls the latest callback of the page', async ({ page }) => {
+  await page.goto('/googleOneTap');
+  await expect(oneTap(page)).toBeVisible();
+  await click(page, 'Same options');
+  await page.evaluate(() => {
+    const { configs } = (window as unknown as StandIn).fake;
+    (configs.at(-1)!.native_callback as () => void)();
+  });
+  expect(await log(page)).toEqual(['new']);
+  expect(await prompts(page)).toBe(1);
+});
+
 test('does not show One Tap while it is turned off', async ({ page }) => {
   await page.goto('/googleOneTap?disabled');
   await expect(button(page, 'button')).toHaveCount(1);
@@ -288,4 +322,43 @@ test('stops the automatic sign-in after a logout, also when Google has not loade
     return document.cookie;
   });
   expect(cookie).toBe('browser=off; g_state=off');
+});
+
+test('stops the automatic sign-in before One Tap when Google was blocked at the logout', async ({ page }) => {
+  let blocked = true;
+  let requests = 0;
+  await page.route(`${API}*`, (route) => {
+    requests++;
+    return blocked ? route.abort() : route.fallback();
+  });
+  await page.goto('/googleOneTap?disabled');
+  // The button and `useGoogleOAuth` both try to load it
+  await page.waitForTimeout(300);
+  const before = requests;
+  expect(before).toBeGreaterThan(0);
+  await click(page, 'Log out');
+  await expect.poll(() => requests).toBe(before + 1);
+  await expect(scripts(page)).toHaveCount(0);
+
+  blocked = false;
+  await click(page, 'Toggle One Tap');
+  await expect(oneTap(page)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as StandIn).fake.cookie)).toContain('g_state=off');
+});
+
+test('stops the automatic sign-in before One Tap when both wait for Google', async ({ page }) => {
+  let load = () => {};
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await page.route(`${API}*`, async (route) => {
+    await loaded;
+    await route.fulfill({ contentType: 'text/javascript', body: api });
+  });
+  await page.goto('/googleOneTap?disabled', { waitUntil: 'commit' });
+  await expect(scripts(page)).toHaveCount(1);
+  await click(page, 'Log out');
+  await click(page, 'Toggle One Tap');
+  await page.waitForTimeout(200);
+  load();
+  await expect(oneTap(page)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as StandIn).fake.cookie)).toContain('g_state=off');
 });
