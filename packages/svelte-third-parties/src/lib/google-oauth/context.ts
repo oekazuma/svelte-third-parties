@@ -8,7 +8,8 @@ export interface GoogleOAuthContext {
 }
 
 export interface Provider extends GoogleOAuthContext {
-  load(): void;
+  /** Settles when the script has loaded or failed. */
+  load(): Promise<void>;
 }
 
 const KEY = Symbol('google-oauth');

@@ -1,0 +1,45 @@
+<script lang="ts">
+  import {
+    hasGrantedAllScopesGoogle,
+    hasGrantedAnyScopeGoogle,
+    useGoogleLogin,
+    type OverridableTokenClientConfig
+  } from 'svelte-third-parties/google-oauth';
+
+  let { log, scope, name }: { log: (entry: string) => void; scope: string; name: string } = $props();
+
+  const askForToken = useGoogleLogin(() => ({
+    scope,
+    hint: 'visitor@example.com',
+    onSuccess: (response) =>
+      log(
+        `${name} ${response.access_token} ${hasGrantedAllScopesGoogle(response, 'openid', 'calendar')} ${hasGrantedAnyScopeGoogle(response, 'drive', 'calendar')}`
+      ),
+    onError: ({ error }) => log(`${name} ${error}`),
+    onNonOAuthError: ({ type }) => log(`${name} ${type}`)
+  }));
+
+  // An object, as in React
+  const askForCode = useGoogleLogin({
+    flow: 'auth-code',
+    scope: 'calendar',
+    overrideScope: true,
+    state: 'here',
+    onSuccess: ({ code }) => log(code)
+  });
+
+  // The types of the callback have to follow the flow here, too
+  const askAgain = useGoogleLogin(() => ({
+    flow: 'auth-code',
+    ux_mode: 'redirect',
+    redirect_uri: 'https://example.com/code',
+    onSuccess: ({ code }) => log(code)
+  }));
+
+  const consent: OverridableTokenClientConfig = { prompt: 'consent', scope: 'drive' };
+</script>
+
+<button onclick={() => askForToken()}>Token</button>
+<button onclick={() => askForToken(consent)}>Consent</button>
+<button onclick={() => askForCode()}>Code</button>
+<button onclick={() => askAgain()}>Redirect</button>

@@ -11,7 +11,7 @@ description: Set up svelte-third-parties, the Svelte components for Google Analy
 | `svelte-third-parties/calendly`         | `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`, `useCalendlyEventListener`                                                                                                                      |
 | `svelte-third-parties/google`           | `GoogleAnalytics`, `GoogleTagManager`, `YouTubeEmbed`, `GoogleMapsEmbed`, `sendGAEvent`, `sendGTMEvent`, `updateConsent`                                                                                    |
 | `svelte-third-parties/google-maps`      | `APIProvider`, `Map`, `AdvancedMarker`, `Pin`, `InfoWindow`, `Circle`, `Polygon`, `Polyline`, `Rectangle`, `MapControl`, `MarkerClusterer`, `ControlPosition`, `useMap`, `StaticMap`, `createStaticMapsUrl` |
-| `svelte-third-parties/google-oauth`     | `GoogleOAuthProvider`, `GoogleLogin`, `useGoogleOneTapLogin`, `useGoogleOAuth`, `googleLogout`                                                                                                              |
+| `svelte-third-parties/google-oauth`     | `GoogleOAuthProvider`, `GoogleLogin`, `useGoogleOneTapLogin`, `useGoogleLogin`, `hasGrantedAllScopesGoogle`, `hasGrantedAnyScopeGoogle`, `useGoogleOAuth`, `googleLogout`                                   |
 | `svelte-third-parties/google-recaptcha` | `ReCAPTCHA`, `GoogleReCaptchaProvider`, `GoogleReCaptcha`, `useGoogleReCaptcha`                                                                                                                             |
 | `svelte-third-parties/hcaptcha`         | `HCaptcha`, `HCaptchaProvider`, `useHCaptcha`                                                                                                                                                               |
 | `svelte-third-parties/meta`             | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                                                                                                           |
@@ -178,27 +178,33 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 
 ## 6. Google sign-in
 
-`GoogleLogin` from `svelte-third-parties/google-oauth` shows the button of Google, and `useGoogleOneTapLogin` shows One Tap. Both need a `GoogleOAuthProvider` around them. Read the "Google sign-in" section of the README, which has the example for SvelteKit with the check on the server.
+`GoogleLogin` from `svelte-third-parties/google-oauth` shows the button of Google, and `useGoogleOneTapLogin` shows One Tap. `useGoogleLogin` asks for access to the data of the visitor. All need a `GoogleOAuthProvider` around them. Read the "Google sign-in" section of the README, which has the example for SvelteKit with the check on the server.
 
-| Hand-written                                                | Replacement                                                                                         |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `<script src="https://accounts.google.com/gsi/client">`     | Nothing. The components load the script. Keep it when other code uses `google.accounts.oauth2`      |
-| `google.accounts.id.initialize({ client_id, callback, … })` | `<GoogleOAuthProvider clientId="…">`, `onSuccess`, and the other settings as props of the same name |
-| `google.accounts.id.renderButton(element, { theme, … })`    | `<GoogleLogin theme="…" />`                                                                         |
-| `google.accounts.id.prompt()`                               | `useOneTap` on `GoogleLogin`, or `useGoogleOneTapLogin`                                             |
-| `google.accounts.id.disableAutoSelect()`                    | `await googleLogout()`                                                                              |
-| Elements with `g_id_onload` and `g_id_signin`               | The same components, see below                                                                      |
+| Hand-written                                                     | Replacement                                                                                         |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `<script src="https://accounts.google.com/gsi/client">`          | Nothing. The components load the script                                                             |
+| `google.accounts.id.initialize({ client_id, callback, … })`      | `<GoogleOAuthProvider clientId="…">`, `onSuccess`, and the other settings as props of the same name |
+| `google.accounts.id.renderButton(element, { theme, … })`         | `<GoogleLogin theme="…" />`                                                                         |
+| `google.accounts.id.prompt()`                                    | `useOneTap` on `GoogleLogin`, or `useGoogleOneTapLogin`                                             |
+| `google.accounts.id.disableAutoSelect()`                         | `await googleLogout()`                                                                              |
+| Elements with `g_id_onload` and `g_id_signin`                    | The same components, see below                                                                      |
+| `google.accounts.oauth2.initTokenClient({ scope, callback, … })` | `const login = useGoogleLogin({ overrideScope: true, scope, onSuccess, … })`                        |
+| `google.accounts.oauth2.initCodeClient({ scope, callback, … })`  | The same with `flow: 'auth-code'`                                                                   |
+| `client.requestAccessToken({ … })`, `client.requestCode()`       | `login({ … })`, `login()`                                                                           |
 
-- The `data-` attributes of `g_id_onload` and `g_id_signin` become props without `data-`, apart from these: `data-client_id` is `clientId` of the provider, `data-callback` is `onSuccess`, and `data-moment_callback` is `promptMomentNotification`. Pass the functions themselves, not their names. `data-native_login_uri`, `data-native_id_param` and `data-native_password_param` work only in HTML: send the `id` and the `password` of `native_callback` to that address in their place.
+- The `data-` attributes of `g_id_onload` and `g_id_signin` become props without `data-`, apart from these: `data-client_id` is `clientId` of the provider, `data-callback` is `onSuccess`, and `data-moment_callback` is `promptMomentNotification`. Pass the functions themselves, not their names. `data-native_login_uri`, `data-native_id_param` and `data-native_password_param` work only in HTML: send the `id` and the `password` of `native_callback` to that address in their place, under the names that it expects.
 - `g_id_onload` shows One Tap unless it has `data-auto_prompt="false"`, so set `useOneTap`, or call `useGoogleOneTapLogin` when there is no `g_id_signin`. `data-skip_prompt_cookie` has no prop: turn One Tap off when the page has that cookie.
-- With `data-login_uri` and no `data-callback`, Google sends the credential to that address itself. The components do so only with `ux_mode="redirect"`. Without it, send the `credential` in `onSuccess`, as the example in the README does. The field `g_csrf_token` is missing then, and the check of the origin in SvelteKit takes its place.
+- With `data-login_uri` and no `data-callback`, Google sends the credential to that address itself. The components do so only with `ux_mode="redirect"`. Without it, send the `credential` in `onSuccess`, as the example in the README does.
+- What a page sends itself, a `credential` or a password, comes without the field `g_csrf_token`. When the endpoint compares it, take the comparison out only if the check of the origin in SvelteKit protects the endpoint. It does so unless `csrf` in the configuration turns it off.
 - The server has to check the ID token with a library, its audience included, before it starts a session. Never decode it in the browser and trust it. Keep the check that the project has. When there is none, add it to the form action, and use `sub` to find the account.
 - When the project uses a library for the whole sign-in, such as Better Auth or Auth.js, keep it. Pass it the credential when it takes an ID token, and tell the user when it does not.
-- The client secret is not needed. Do not ask for it.
+- The client secret is not needed, except on the server for `flow: 'auth-code'`. Do not ask for it. Name the environment variable, and let the user set it.
 - The user has to add the origins of the site to the client ID at Google, and `http://localhost` with and without the port. You cannot do that for them.
 - With `auto_select`, call `googleLogout()` where the app signs the visitor out.
 - With `ux_mode="redirect"`, add `https://accounts.google.com` to `csrf.trustedOrigins` of SvelteKit, and keep or add the comparison of the field `g_csrf_token` with the cookie of that name. The user has to add `login_uri` to the authorized redirect URIs at Google.
-- Code that uses `google.accounts.oauth2` or `useGoogleLogin` asks for access to the data of the visitor. It has no component here, so leave it, together with the script tag and its `onload`. The components use the script that is there.
+- `callback` of `google.accounts.oauth2` gets errors as well. `useGoogleLogin` reports them to `onError`, and `error_callback` is `onNonOAuthError`. Without `overrideScope` it also asks for `openid profile email`. Call `login` directly in the click handler, because browsers block the window otherwise.
+- Keep other calls such as `google.accounts.oauth2.revoke`. They work as soon as the script has loaded, which `scriptLoadedSuccessfully` of `useGoogleOAuth()` tells.
+- Never sign a visitor in with an `access_token` that the browser sends to the server. When the project does so, tell the user, and use `GoogleLogin` or the `id_token` that the server gets for a code.
 - On pages with `export const csr = false` nothing appears. Leave the existing button there, and tell the user.
 
 ## 7. Calendly and Cal.com

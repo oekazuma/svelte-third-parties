@@ -111,3 +111,111 @@ export interface UseGoogleOneTapLoginOptions extends IdConfiguration, SignInHand
   /** Closes One Tap or does not show it, for example when the visitor has signed in. */
   disabled?: boolean;
 }
+
+export type ErrorCode =
+  | 'invalid_request'
+  | 'access_denied'
+  | 'unauthorized_client'
+  | 'unsupported_response_type'
+  | 'invalid_scope'
+  | 'server_error'
+  | 'temporarily_unavailable';
+
+interface OAuthError {
+  /** A refusal of the visitor can also arrive as `popup_closed` in `onNonOAuthError`. */
+  error?: ErrorCode;
+  error_description?: string;
+  error_uri?: string;
+}
+
+/** The [answer with a token](https://developers.google.com/identity/oauth2/web/reference/js-reference#TokenResponse). */
+export interface TokenResponse extends OAuthError {
+  access_token: string;
+  /** Seconds until the token expires. */
+  expires_in: number;
+  /** Domain of the Google Workspace of the visitor. */
+  hd?: string;
+  prompt: string;
+  token_type: string;
+  /** What the visitor has allowed, separated by spaces. It can be less than you have asked for. */
+  scope: string;
+  state?: string;
+}
+
+/** The [answer with a code](https://developers.google.com/identity/oauth2/web/reference/js-reference#CodeResponse). */
+export interface CodeResponse extends OAuthError {
+  /** For your server, which exchanges it for tokens. */
+  code: string;
+  /** What the visitor has allowed, separated by spaces. It can be less than you have asked for. */
+  scope: string;
+  state?: string;
+}
+
+export interface NonOAuthError {
+  /** `unknown` also when the script of Google is blocked. */
+  type: 'popup_failed_to_open' | 'popup_closed' | 'unknown';
+}
+
+interface AccessRequest {
+  /** Adds what the visitor has allowed before. Default: `true`. */
+  include_granted_scopes?: boolean;
+  /** Email address or ID of the visitor, to skip the choice of an account. */
+  login_hint?: string;
+  /** Former name of `login_hint`. */
+  hint?: string;
+  /** Comes back with the answer. */
+  state?: string;
+  /** @deprecated Google ignores it. */
+  enable_serial_consent?: boolean;
+}
+
+interface ClientConfig extends AccessRequest {
+  /** Domain of a Google Workspace. */
+  hd?: string;
+  /** Former name of `hd`. */
+  hosted_domain?: string;
+}
+
+/** The [settings for a token](https://developers.google.com/identity/oauth2/web/reference/js-reference#TokenClientConfig). */
+export interface TokenClientConfig extends ClientConfig {
+  /** Default: `select_account`. With an empty string Google does not ask for the permission again. */
+  prompt?: '' | 'none' | 'consent' | 'select_account';
+}
+
+/** The [settings for a code](https://developers.google.com/identity/oauth2/web/reference/js-reference#CodeClientConfig). */
+export interface CodeClientConfig extends ClientConfig {
+  /** `redirect` replaces the page with that of Google, which sends the code to `redirect_uri`. Default: `popup`. */
+  ux_mode?: UxMode;
+  /** Has to be one of the authorized redirect URIs of the client ID. */
+  redirect_uri?: string;
+  /** Lets the visitor choose the account. */
+  select_account?: boolean;
+}
+
+/** What a single request can change. */
+export interface OverridableTokenClientConfig extends AccessRequest, Pick<TokenClientConfig, 'prompt'> {
+  scope?: string;
+}
+
+interface AccessOptions<Response> {
+  /** The [scopes](https://developers.google.com/identity/protocols/oauth2/scopes) in addition to `openid profile email`. */
+  scope?: string;
+  /** Asks only for `scope`, without `openid profile email`. */
+  overrideScope?: boolean;
+  onSuccess?: (response: Omit<Response, keyof OAuthError>) => void;
+  /** Runs when Google answers with an error, for example because the visitor has refused. */
+  onError?: (error: OAuthError) => void;
+  /** Runs when there is no answer, for example because the visitor has closed the window. */
+  onNonOAuthError?: (error: NonOAuthError) => void;
+}
+
+export interface UseGoogleLoginOptionsImplicitFlow extends TokenClientConfig, AccessOptions<TokenResponse> {
+  /** `implicit` gives the browser an access token, `auth-code` gives a code for your server. Default: `implicit`. */
+  flow?: 'implicit';
+}
+
+export interface UseGoogleLoginOptionsAuthCodeFlow extends CodeClientConfig, AccessOptions<CodeResponse> {
+  flow: 'auth-code';
+}
+
+export type UseGoogleLoginOptions = UseGoogleLoginOptionsImplicitFlow | UseGoogleLoginOptionsAuthCodeFlow;
