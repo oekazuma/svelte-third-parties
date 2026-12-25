@@ -1273,7 +1273,7 @@ With `bind:this` you can call `execute()`, `reset()`, `getResponse()`, `getRespo
 
 ## Google sign-in
 
-`GoogleLogin` shows the button of [Sign in with Google](https://developers.google.com/identity/gsi/web/guides/overview), and [One Tap](#one-tap) offers the sign-in without a click on it. The names and the props are those of [`@react-oauth/google`](https://github.com/MomenSherif/react-oauth).
+`GoogleLogin` shows the button of [Sign in with Google](https://developers.google.com/identity/gsi/web/guides/overview), and [One Tap](#one-tap) offers the sign-in without a click on it. [`useGoogleLogin`](#usegooglelogin) asks for access to the data of the visitor. The names and the props are those of [`@react-oauth/google`](https://github.com/MomenSherif/react-oauth).
 
 You need a [client ID](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), which is public. Add the origins of your site to it, and for development both `http://localhost` and `http://localhost:5173`.
 
@@ -1386,7 +1386,94 @@ With `ux_mode="redirect"` the credential arrives as a `POST` with the same field
 
 All buttons and One Tap share one setup of Google. When their settings differ, for example in `login_uri`, each gets its own, and Google then writes a warning to the console that you can ignore.
 
-The sign-in opens a window. A `Cross-Origin-Opener-Policy` of `same-origin` breaks it, so use `same-origin-allow-popups`.
+The sign-in and `useGoogleLogin` open a window. A `Cross-Origin-Opener-Policy` of `same-origin` breaks it, so use `same-origin-allow-popups`.
+
+### `useGoogleLogin`
+
+`useGoogleLogin` asks visitors for access to their data at Google, for example their calendar. It works with a button of your own, in a component inside of the provider:
+
+```svelte
+<script>
+  import { useGoogleLogin } from 'svelte-third-parties/google-oauth';
+
+  let events = $state.raw([]);
+
+  const login = useGoogleLogin({
+    scope: 'https://www.googleapis.com/auth/calendar.readonly',
+    onSuccess: async ({ access_token }) => {
+      const response = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+        headers: { Authorization: `Bearer ${access_token}` }
+      });
+      events = (await response.json()).items;
+    }
+  });
+</script>
+
+<button onclick={() => login()}>Show my calendar</button>
+```
+
+Call `login` directly in the click handler, because browsers block the window otherwise. The script loads after the page, and a click that comes earlier waits for it. When that takes too long, the browser blocks the window, and `onNonOAuthError` gets `popup_failed_to_open`.
+
+The access token expires after about an hour. `login({ prompt: '' })` gets a new one without asking for the permission again. Visitors with several Google accounts still choose one each time, unless you add their email address: `login({ prompt: '', login_hint: email })`.
+
+Visitors can refuse single scopes. `hasGrantedAllScopesGoogle(response, scope, …)` tells whether they have allowed all of the scopes that you name, and `hasGrantedAnyScopeGoogle` whether they have allowed at least one. `response` is what `onSuccess` gets.
+
+Do not sign visitors in with an access token that a browser sends to your server. It does not tell for which site Google has made it, so [another site could send you that of its own visitor](https://www.rfc-editor.org/rfc/rfc6749#section-10.16). Use `GoogleLogin`, or the ID token that your server gets for a code.
+
+#### Access from your server
+
+With `flow: 'auth-code'`, `onSuccess` gets a `code` in place of the token. Send it to your server, for example with a form like that of the [sign-in](#google-sign-in). The server exchanges it for tokens with your client secret, which must never get into the browser:
+
+```js
+// src/routes/calendar/+page.server.js
+import { fail } from '@sveltejs/kit';
+import { OAuth2Client } from 'google-auth-library';
+import { GOOGLE_CLIENT_SECRET } from '$env/static/private';
+
+const google = new OAuth2Client({
+  clientId: 'XYZ.apps.googleusercontent.com',
+  clientSecret: GOOGLE_CLIENT_SECRET,
+  // Not an address, because the code comes from the window
+  redirectUri: 'postmessage'
+});
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const answer = await google.getToken(String(data.get('code'))).catch(() => undefined);
+    if (!answer) return fail(400, { google: false });
+    // `answer.tokens` has `access_token`, `refresh_token` and `id_token`. Keep them on the server
+  }
+};
+```
+
+The `refresh_token` gives access also when the visitor is away. The `id_token` is like the `credential` of `GoogleLogin`.
+
+With `ux_mode: 'redirect'` a page of Google takes the place of the window. It sends the visitor to `redirect_uri` on your server with `code` and `state` in the address, and `onSuccess` does not run. Add that address to the authorized redirect URIs of your client ID, and use it in place of `postmessage`.
+
+Set `state` to a random value that your server also keeps in a cookie with `HttpOnly`, `Secure` and `SameSite=Lax`, which are the defaults of SvelteKit, apart from `Secure` during development. With a name that starts with `__Host-`, no other subdomain can set it. Such a name needs HTTPS and `path: '/'`, so use another one during development. When the visitor comes back, delete the cookie, and refuse the request when one of the two values is missing or they differ. Otherwise another site could connect its own account to that of your visitor.
+
+#### Options
+
+Pass a function that returns the options when they change. The function that you get follows them. An answer goes to the handlers from the time of the click.
+
+| Option                    | Type                        | Description                                                                                                                                                                                                                                                               |
+| ------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flow`                    | `'implicit' \| 'auth-code'` | `implicit` gives the browser an access token, `auth-code` gives a code for your server. Default: `implicit`.                                                                                                                                                              |
+| `scope`                   | `string`                    | The [scopes](https://developers.google.com/identity/protocols/oauth2/scopes), separated by spaces, in addition to `openid profile email`.                                                                                                                                 |
+| `overrideScope`           | `boolean`                   | Asks only for `scope`.                                                                                                                                                                                                                                                    |
+| `onSuccess`               | `(response) => void`        | Gets [`access_token`, `expires_in` and `scope`](https://developers.google.com/identity/oauth2/web/reference/js-reference#TokenResponse), or with `auth-code` [`code` and `scope`](https://developers.google.com/identity/oauth2/web/reference/js-reference#CodeResponse). |
+| `onError`                 | `({ error }) => void`       | Runs when Google answers with an error, for example `access_denied`.                                                                                                                                                                                                      |
+| `onNonOAuthError`         | `({ type }) => void`        | Runs when there is no answer. `type` is `popup_closed`, which can also mean that the visitor has refused, `popup_failed_to_open` when the browser has blocked the window, or `unknown`, for example when the script is blocked.                                           |
+| `login_hint`              | `string`                    | Email address of the visitor, to skip the choice of an account.                                                                                                                                                                                                           |
+| `hd`                      | `string`                    | Domain of a Google Workspace.                                                                                                                                                                                                                                             |
+| `state`                   | `string`                    | Comes back with the answer.                                                                                                                                                                                                                                               |
+| `include_granted_scopes`  | `boolean`                   | `false` leaves out what the visitor has allowed before.                                                                                                                                                                                                                   |
+| `prompt`                  | `string`                    | Only for `implicit`: `''`, `'none'`, `'consent'` or `'select_account'`, which is the default.                                                                                                                                                                             |
+| `select_account`          | `boolean`                   | Only for `auth-code`: lets the visitor choose the account.                                                                                                                                                                                                                |
+| `ux_mode`, `redirect_uri` | `string`                    | Only for `auth-code`, see above.                                                                                                                                                                                                                                          |
+
+With `implicit`, `login` takes an object that changes `scope`, `prompt`, `login_hint`, `state` or `include_granted_scopes` for one request.
 
 ### `GoogleOAuthProvider`
 
@@ -1402,14 +1489,14 @@ The sign-in opens a window. A `Cross-Origin-Opener-Policy` of `same-origin` brea
 
 ### Migrating from `@react-oauth/google`
 
-| React                                                                     | Svelte                                                                                  |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `import { GoogleLogin } from '@react-oauth/google'`                       | `import { GoogleLogin } from 'svelte-third-parties/google-oauth'`                       |
-| `useGoogleOneTapLogin({ onSuccess, disabled })`                           | `useGoogleOneTapLogin(() => ({ onSuccess, disabled }))`, so that it follows changes     |
-| `const { scriptLoadedSuccessfully } = useGoogleOAuth()`                   | `const google = useGoogleOAuth()` and `google.scriptLoadedSuccessfully`                 |
-| `containerProps={{ className }}`                                          | `containerProps={{ class: '…' }}`                                                       |
-| The provider loads the script                                             | A button, One Tap or `useGoogleOAuth` loads it                                          |
-| `useGoogleLogin`, `hasGrantedAllScopesGoogle`, `hasGrantedAnyScopeGoogle` | Not available. They are for access to the data of the visitor, not needed for a sign-in |
+| React                                                   | Svelte                                                                                  |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `import { GoogleLogin } from '@react-oauth/google'`     | `import { GoogleLogin } from 'svelte-third-parties/google-oauth'`                       |
+| `useGoogleOneTapLogin({ onSuccess, disabled })`         | `useGoogleOneTapLogin(() => ({ onSuccess, disabled }))`, so that it follows changes     |
+| `const { scriptLoadedSuccessfully } = useGoogleOAuth()` | `const google = useGoogleOAuth()` and `google.scriptLoadedSuccessfully`                 |
+| `containerProps={{ className }}`                        | `containerProps={{ class: '…' }}`                                                       |
+| The provider loads the script                           | A button, One Tap, `useGoogleLogin` or `useGoogleOAuth` loads it                        |
+| `useGoogleLogin({ scope, onSuccess })`                  | The same, or `useGoogleLogin(() => ({ scope, onSuccess }))`, so that it follows changes |
 
 ## Calendly
 
@@ -1656,7 +1743,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -1694,7 +1781,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `HCaptcha`, `HCaptchaProvider`                                                                          | `script-src`, `frame-src`, `style-src`, `connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
 | `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                              | `frame-src`                                           | `https://calendly.com`                                                                                      |
 | `Turnstile`                                                                                             | `script-src`, `frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
-| `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
+| `GoogleLogin`, `useGoogleOneTapLogin`, `useGoogleLogin`                                                 | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
 | `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `frame-src`, `connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
 | `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
 | `GoogleLogin`                                                                                           | `img-src`                                             | `data:`                                                                                                     |

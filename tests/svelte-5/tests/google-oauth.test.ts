@@ -3,7 +3,16 @@ import { expect, test } from './fixtures';
 
 interface StandIn {
   empty: boolean;
-  fake: { configs: Record<string, unknown>[]; prompts: number; cookie: string; loggedOut?: object };
+  /** Google opens no window. */
+  blocked: boolean;
+  fake: {
+    configs: Record<string, unknown>[];
+    prompts: number;
+    cookie: string;
+    loggedOut?: object;
+    clients: number;
+    requests: Record<string, unknown>[];
+  };
 }
 
 const API = 'https://accounts.google.com/gsi/client';
@@ -19,9 +28,45 @@ const api = `(() => {
       clientId: client.config.client_id,
       ...more
     });
-  window.fake = { configs, prompts: 0 };
+  window.fake = { configs, prompts: 0, clients: 0, requests: [] };
+
+  // All requests for access share one window. A client that has lost it to another one says that it was closed.
+  const waiting = new Set();
+  const open = (type, config, request) => {
+    window.fake.requests.push({ type, ...request });
+    if (window.blocked) return config.error_callback?.({ type: 'popup_failed_to_open' });
+    waiting.add(config);
+    const box = document.getElementById('google') ?? document.createElement('div');
+    box.id = 'google';
+    box.replaceChildren(
+      ...['Allow', 'Deny', 'Close'].map((name) => {
+        const button = document.createElement('button');
+        button.textContent = name;
+        button.onclick = () => {
+          box.remove();
+          if (name !== 'Close') {
+            waiting.delete(config);
+            config.callback(name === 'Deny' ? { error: 'access_denied' } : { [type]: type, scope: request.scope });
+          }
+          for (const { error_callback } of waiting) error_callback?.({ type: 'popup_closed' });
+          waiting.clear();
+        };
+        return button;
+      })
+    );
+    document.body.append(box);
+  };
+  const client = (type, config) => {
+    if (!config.scope) throw new Error('Missing required parameter scope.');
+    window.fake.clients++;
+    return (override) => open(type, config, { ...config, ...override });
+  };
   window.google = Object.assign(window.google ?? {}, {
     accounts: {
+      oauth2: {
+        initTokenClient: (config) => ({ requestAccessToken: client('access_token', config) }),
+        initCodeClient: (config) => ({ requestCode: client('code', config) })
+      },
       id: {
         // Each call makes a client of its own. The buttons keep theirs, everything else uses the last one.
         initialize(config) {
@@ -91,9 +136,12 @@ const optionsOf = async (page: Page, id: string) =>
 const configs = (page: Page) =>
   page.evaluate(() => (window as unknown as StandIn).fake.configs.map((config) => JSON.parse(JSON.stringify(config))));
 const prompts = (page: Page) => page.evaluate(() => (window as unknown as StandIn).fake.prompts);
-/** Google needs them, for example `state_cookie_domain`, to know where to put its cookie. */
+/** Those of One Tap as well, for example `state_cookie_domain`, which tells Google where to put its cookie. */
 const expectSettingsAtLogout = async (page: Page) =>
-  expect(await page.evaluate(() => (window as unknown as StandIn).fake.loggedOut)).toMatchObject({ client_id: 'id' });
+  expect(await page.evaluate(() => (window as unknown as StandIn).fake.loggedOut)).toMatchObject({
+    client_id: 'id',
+    auto_select: true
+  });
 const show = async (page: Page) => {
   await page.locator('#large').scrollIntoViewIfNeeded();
   await expect(button(page, 'large')).toHaveCount(1);
@@ -309,9 +357,10 @@ test('reports that the script is blocked and tries again', async ({ page }) => {
 });
 
 test('stops the automatic sign-in after a logout, also when Google has not loaded yet', async ({ page }) => {
-  // Chrome signs visitors in itself, and does not know the cookie of Google
+  // Chrome signs visitors in itself, and does not know the cookie of Google. WebKit on Linux has no `credentials`.
   await page.addInitScript(() => {
-    CredentialsContainer.prototype.preventSilentAccess = async () => void (document.cookie = 'browser=off');
+    const preventSilentAccess = async () => void (document.cookie = 'browser=off');
+    Object.defineProperty(navigator, 'credentials', { value: { preventSilentAccess } });
   });
   await page.goto('/googleLogin');
   await click(page, 'Log out');
@@ -364,4 +413,155 @@ test('stops the automatic sign-in before One Tap when both wait for Google', asy
   await expect(oneTap(page)).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as StandIn).fake.cookie)).toContain('g_state=off');
   await expectSettingsAtLogout(page);
+});
+
+const requests = (page: Page) =>
+  page.evaluate(() => {
+    const { fake } = window as unknown as StandIn;
+    return { clients: fake.clients, requests: JSON.parse(JSON.stringify(fake.requests)) as Record<string, unknown>[] };
+  });
+const answer = (page: Page, name: 'Allow' | 'Deny' | 'Close') => page.locator('#google').getByText(name).click();
+const askWith = async (page: Page, name: string) => {
+  await page.getByRole('button', { name, exact: true }).click();
+  await expect(page.locator('#google')).toBeVisible();
+};
+
+test('asks for access to the data of the visitor with one client', async ({ page }) => {
+  await page.goto('/googleAccess');
+  // Ahead of the click, because browsers open a window only shortly after one
+  await expect(scripts(page)).toHaveCount(1);
+  await askWith(page, 'Token');
+  await answer(page, 'Allow');
+  await askWith(page, 'Consent');
+  await answer(page, 'Allow');
+  const settings = { type: 'access_token', client_id: 'id', hint: 'visitor@example.com' };
+  expect(await requests(page)).toEqual({
+    clients: 1,
+    requests: [
+      { ...settings, scope: 'openid profile email calendar' },
+      { ...settings, scope: 'drive', prompt: 'consent' }
+    ]
+  });
+  expect(await log(page)).toEqual(['first access_token true true', 'first access_token false true']);
+});
+
+test('asks for a code for the server', async ({ page }) => {
+  await page.goto('/googleAccess');
+  await askWith(page, 'Code');
+  await answer(page, 'Allow');
+  await askWith(page, 'Redirect');
+  expect((await requests(page)).requests).toEqual([
+    { type: 'code', client_id: 'id', scope: 'calendar', state: 'here' },
+    {
+      type: 'code',
+      client_id: 'id',
+      scope: 'openid profile email',
+      ux_mode: 'redirect',
+      redirect_uri: 'https://example.com/code'
+    }
+  ]);
+  expect(await log(page)).toEqual(['code']);
+});
+
+test('tells why there is no access', async ({ page }) => {
+  await page.goto('/googleAccess');
+  await askWith(page, 'Token');
+  await answer(page, 'Deny');
+  await askWith(page, 'Token');
+  await answer(page, 'Close');
+  await page.evaluate(() => ((window as unknown as StandIn).blocked = true));
+  await click(page, 'Token');
+  expect(await log(page)).toEqual(['first access_denied', 'first popup_closed', 'first popup_failed_to_open']);
+});
+
+test('uses the latest options, and does not report a window that a new request has taken over', async ({ page }) => {
+  await page.goto('/googleAccess');
+  await askWith(page, 'Token');
+  await click(page, 'Other name');
+  await click(page, 'Other scope');
+  await click(page, 'Token');
+  await answer(page, 'Allow');
+  expect(await log(page)).toEqual(['second access_token false true']);
+  const { clients, requests: all } = await requests(page);
+  expect([clients, all.at(-1)!.scope]).toEqual([2, 'openid profile email drive']);
+});
+
+test('gives an answer to the handler of its click, also when the options have changed', async ({ page }) => {
+  await page.goto('/googleAccess');
+  await askWith(page, 'Either');
+  await click(page, 'Other name');
+  await answer(page, 'Allow');
+  // Uses the same client
+  await askWith(page, 'Either');
+  await click(page, 'Other flow');
+  await answer(page, 'Allow');
+  await askWith(page, 'Either');
+  await click(page, 'Other flow');
+  await answer(page, 'Allow');
+  expect(await log(page)).toEqual(['first: access_token', 'second: access_token', 'second: code']);
+  expect((await requests(page)).clients).toBe(2);
+});
+
+/** Holds the script back until the returned function runs. */
+const holdScript = async (page: Page) => {
+  let load = () => {};
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await page.route(
+    `${API}*`,
+    async (route) => {
+      await loaded;
+      await route.fulfill({ contentType: 'text/javascript', body: api });
+    },
+    { times: 1 }
+  );
+  return () => load();
+};
+
+for (const search of ['', '?throws']) {
+  test(`asks as at the click when the script comes later${search && ', also when the page throws then'}`, async ({
+    page
+  }) => {
+    const load = await holdScript(page);
+    await page.goto(`/googleAccess${search}`);
+    await click(page, 'Consent');
+    await expect(scripts(page)).toHaveCount(1);
+    load();
+    await expect(page.locator('#google')).toBeVisible();
+    expect((await requests(page)).requests).toMatchObject([{ prompt: 'consent', scope: 'drive' }]);
+  });
+}
+
+test('opens the window of a click that came before the script, unless the component has gone', async ({ page }) => {
+  let load = await holdScript(page);
+  await page.goto('/googleAccess');
+  await click(page, 'Token');
+  await click(page, 'Other scope');
+  await expect(scripts(page)).toHaveCount(1);
+  load();
+  await expect(page.locator('#google')).toBeVisible();
+  expect((await requests(page)).requests[0]!.scope).toBe('openid profile email calendar');
+  await answer(page, 'Allow');
+  expect(await log(page)).toEqual(['first access_token true true']);
+
+  load = await holdScript(page);
+  await page.goto('/googleAccess');
+  await click(page, 'Token');
+  await expect(scripts(page)).toHaveCount(1);
+  await click(page, 'Toggle');
+  await expect(page.getByRole('button', { name: 'Token', exact: true })).toHaveCount(0);
+  load();
+  await page.waitForFunction(() => 'fake' in window);
+  await page.waitForTimeout(100);
+  await expect(page.locator('#google')).toHaveCount(0);
+});
+
+test('tells that the script is blocked, and tries again at the next click', async ({ page }) => {
+  let blocked = true;
+  await page.route(`${API}*`, (route) => (blocked ? route.abort() : route.fallback()));
+  await page.goto('/googleAccess');
+  await expect.poll(() => log(page)).toContain('failed');
+  await click(page, 'Token');
+  await expect.poll(() => log(page)).toContain('first unknown');
+  blocked = false;
+  await askWith(page, 'Token');
 });

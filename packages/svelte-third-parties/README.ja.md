@@ -1273,7 +1273,7 @@ export const actions = {
 
 ## Google ログイン
 
-`GoogleLogin` は、[Google でログイン](https://developers.google.com/identity/gsi/web/guides/overview?hl=ja)のボタンを表示します。[One Tap](#one-tap) を使うと、ボタンを押さなくてもログインを案内できます。名前と prop は [`@react-oauth/google`](https://github.com/MomenSherif/react-oauth) と同じです。
+`GoogleLogin` は、[Google でログイン](https://developers.google.com/identity/gsi/web/guides/overview?hl=ja)のボタンを表示します。[One Tap](#one-tap) を使うと、ボタンを押さなくてもログインを案内できます。[`useGoogleLogin`](#usegooglelogin) は、訪問者のデータへのアクセスを求めます。名前と prop は [`@react-oauth/google`](https://github.com/MomenSherif/react-oauth) と同じです。
 
 [クライアント ID](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid?hl=ja) が必要です。公開してよい値です。サイトのオリジンを登録し、開発用には `http://localhost` と `http://localhost:5173` の両方を加えてください。
 
@@ -1386,7 +1386,94 @@ export const actions = {
 
 すべてのボタンと One Tap は、Google の初期設定を共有します。`login_uri` などの設定が異なる場合は、それぞれに初期設定を行います。そのとき Google がコンソールに警告を出しますが、無視してかまいません。
 
-ログインではウィンドウが開きます。`Cross-Origin-Opener-Policy` が `same-origin` だと動かないので、`same-origin-allow-popups` を使ってください。
+ログインと `useGoogleLogin` ではウィンドウが開きます。`Cross-Origin-Opener-Policy` が `same-origin` だと動かないので、`same-origin-allow-popups` を使ってください。
+
+### `useGoogleLogin`
+
+`useGoogleLogin` は、カレンダーなど、訪問者が Google に持つデータへのアクセスを求めます。ボタンは自分で用意し、プロバイダーの内側のコンポーネントで使います。
+
+```svelte
+<script>
+  import { useGoogleLogin } from 'svelte-third-parties/google-oauth';
+
+  let events = $state.raw([]);
+
+  const login = useGoogleLogin({
+    scope: 'https://www.googleapis.com/auth/calendar.readonly',
+    onSuccess: async ({ access_token }) => {
+      const response = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+        headers: { Authorization: `Bearer ${access_token}` }
+      });
+      events = (await response.json()).items;
+    }
+  });
+</script>
+
+<button onclick={() => login()}>カレンダーを表示</button>
+```
+
+`login` は、クリックの処理の中で直接呼んでください。そうしないと、ブラウザがウィンドウをブロックします。スクリプトはページの読み込みが終わってから読み込まれます。その前に押された場合は、読み込みを待ってからウィンドウを開きます。時間がかかりすぎるとブラウザがウィンドウをブロックし、`onNonOAuthError` に `popup_failed_to_open` が渡ります。
+
+アクセストークンの有効期間は 1 時間ほどです。`login({ prompt: '' })` で、許可を求め直さずに新しいものを取得できます。複数の Google アカウントを使う訪問者には、毎回アカウントの選択が出ます。`login({ prompt: '', login_hint: email })` のようにメールアドレスを渡すと省けます。
+
+訪問者は、スコープを個別に拒否できます。`hasGrantedAllScopesGoogle(response, scope, …)` は、指定したスコープがすべて許可されたかを返します。`hasGrantedAnyScopeGoogle` は、1 つでも許可されたかを返します。`response` には、`onSuccess` が受け取った値を渡します。
+
+ブラウザから届いたアクセストークンで、訪問者をログインさせないでください。どのサイト向けのトークンかが分からないため、[別のサイトが、その訪問者のトークンを送ってくるおそれがあります](https://www.rfc-editor.org/rfc/rfc6749#section-10.16)。ログインには `GoogleLogin` か、サーバーがコードと引き換えに受け取る ID トークンを使ってください。
+
+#### サーバーからのアクセス
+
+`flow: 'auth-code'` を指定すると、`onSuccess` はトークンの代わりに `code` を受け取ります。[ログイン](#google-ログイン)の例のようなフォームで、サーバーに送ってください。サーバーは、クライアントシークレットを使って `code` をトークンに交換します。シークレットは、ブラウザに渡してはいけません。
+
+```js
+// src/routes/calendar/+page.server.js
+import { fail } from '@sveltejs/kit';
+import { OAuth2Client } from 'google-auth-library';
+import { GOOGLE_CLIENT_SECRET } from '$env/static/private';
+
+const google = new OAuth2Client({
+  clientId: 'XYZ.apps.googleusercontent.com',
+  clientSecret: GOOGLE_CLIENT_SECRET,
+  // コードをウィンドウで受け取るので、アドレスではなくこの値にする
+  redirectUri: 'postmessage'
+});
+
+export const actions = {
+  default: async ({ request }) => {
+    const data = await request.formData();
+    const answer = await google.getToken(String(data.get('code'))).catch(() => undefined);
+    if (!answer) return fail(400, { google: false });
+    // `answer.tokens` の `access_token`、`refresh_token`、`id_token` は、サーバーだけで扱う
+  }
+};
+```
+
+`refresh_token` があれば、訪問者がいないときもアクセスできます。`id_token` は、`GoogleLogin` の `credential` と同じ種類のトークンです。
+
+`ux_mode: 'redirect'` を指定すると、ウィンドウの代わりに Google のページへ移ります。訪問者は `code` と `state` の付いたアドレスで、サーバーの `redirect_uri` に戻ります。`onSuccess` は呼ばれません。このアドレスをクライアント ID の「承認済みのリダイレクト URI」に追加し、サーバーでは `postmessage` の代わりに指定してください。
+
+`state` にはランダムな値を入れ、サーバー側の Cookie にも保存します。Cookie には `HttpOnly`、`Secure`、`SameSite=Lax` を付けてください。SvelteKit では既定で付きますが、開発中は `Secure` だけ付きません。名前を `__Host-` で始めると、ほかのサブドメインからは設定できなくなります。この名前には HTTPS と `path: '/'` が必要なので、開発中は別の名前にしてください。訪問者が戻ってきたら Cookie を削除し、片方でも値がないときと、両方の値が違うときは、拒否してください。確かめないと、別のサイトが自分のアカウントを訪問者のアカウントにつなげてしまうおそれがあります。
+
+#### オプション
+
+オプションが変化する場合は、オプションを返す関数を渡してください。変化は `login` にも反映されます。応答は、押した時点のハンドラーに届きます。
+
+| オプション                | 型                          | 説明                                                                                                                                                                                                                                                                                           |
+| ------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flow`                    | `'implicit' \| 'auth-code'` | `implicit` はブラウザにアクセストークンを、`auth-code` はサーバー用のコードを渡します。既定値は `implicit`。                                                                                                                                                                                   |
+| `scope`                   | `string`                    | `openid profile email` に加える[スコープ](https://developers.google.com/identity/protocols/oauth2/scopes?hl=ja)。空白で区切ります。                                                                                                                                                            |
+| `overrideScope`           | `boolean`                   | `scope` に書いたものだけを求めます。                                                                                                                                                                                                                                                           |
+| `onSuccess`               | `(response) => void`        | [`access_token`、`expires_in`、`scope`](https://developers.google.com/identity/oauth2/web/reference/js-reference?hl=ja#TokenResponse) を受け取ります。`auth-code` では [`code` と `scope`](https://developers.google.com/identity/oauth2/web/reference/js-reference?hl=ja#CodeResponse) です。 |
+| `onError`                 | `({ error }) => void`       | Google が `access_denied` などのエラーを返したときに呼ばれます。                                                                                                                                                                                                                               |
+| `onNonOAuthError`         | `({ type }) => void`        | 応答がなかったときに呼ばれます。`type` は、ウィンドウが閉じられたら `popup_closed`（訪問者が拒否した場合もあります）、ブラウザがブロックしたら `popup_failed_to_open` です。スクリプトを読み込めなかったときなどは `unknown` になります。                                                      |
+| `login_hint`              | `string`                    | 訪問者のメールアドレス。アカウントの選択を省けます。                                                                                                                                                                                                                                           |
+| `hd`                      | `string`                    | Google Workspace のドメイン。                                                                                                                                                                                                                                                                  |
+| `state`                   | `string`                    | 応答にそのまま返る文字列。                                                                                                                                                                                                                                                                     |
+| `include_granted_scopes`  | `boolean`                   | `false` にすると、以前に許可されたスコープを含めません。                                                                                                                                                                                                                                       |
+| `prompt`                  | `string`                    | `implicit` 専用。`''`、`'none'`、`'consent'`、`'select_account'` のいずれか。既定値は `'select_account'`。                                                                                                                                                                                     |
+| `select_account`          | `boolean`                   | `auth-code` 専用。訪問者がアカウントを選べるようにします。                                                                                                                                                                                                                                     |
+| `ux_mode`、`redirect_uri` | `string`                    | `auth-code` 専用。上の説明を見てください。                                                                                                                                                                                                                                                     |
+
+`implicit` では、`login` にオブジェクトを渡すと、その 1 回だけ `scope`、`prompt`、`login_hint`、`state`、`include_granted_scopes` を変えられます。
 
 ### `GoogleOAuthProvider`
 
@@ -1402,14 +1489,14 @@ export const actions = {
 
 ### `@react-oauth/google` からの移行
 
-| React                                                                     | Svelte                                                                      |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `import { GoogleLogin } from '@react-oauth/google'`                       | `import { GoogleLogin } from 'svelte-third-parties/google-oauth'`           |
-| `useGoogleOneTapLogin({ onSuccess, disabled })`                           | `useGoogleOneTapLogin(() => ({ onSuccess, disabled }))`。変化が反映されます |
-| `const { scriptLoadedSuccessfully } = useGoogleOAuth()`                   | `const google = useGoogleOAuth()` と `google.scriptLoadedSuccessfully`      |
-| `containerProps={{ className }}`                                          | `containerProps={{ class: '…' }}`                                           |
-| プロバイダーがスクリプトを読み込む                                        | ボタン、One Tap、`useGoogleOAuth` のいずれかが読み込む                      |
-| `useGoogleLogin`、`hasGrantedAllScopesGoogle`、`hasGrantedAnyScopeGoogle` | ありません。訪問者のデータを使うためのもので、ログインだけなら不要です      |
+| React                                                   | Svelte                                                                            |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `import { GoogleLogin } from '@react-oauth/google'`     | `import { GoogleLogin } from 'svelte-third-parties/google-oauth'`                 |
+| `useGoogleOneTapLogin({ onSuccess, disabled })`         | `useGoogleOneTapLogin(() => ({ onSuccess, disabled }))`。変化が反映されます       |
+| `const { scriptLoadedSuccessfully } = useGoogleOAuth()` | `const google = useGoogleOAuth()` と `google.scriptLoadedSuccessfully`            |
+| `containerProps={{ className }}`                        | `containerProps={{ class: '…' }}`                                                 |
+| プロバイダーがスクリプトを読み込む                      | ボタン、One Tap、`useGoogleLogin`、`useGoogleOAuth` のいずれかが読み込む          |
+| `useGoogleLogin({ scope, onSuccess })`                  | 同じ書き方。`useGoogleLogin(() => ({ scope, onSuccess }))` なら変化が反映されます |
 
 ## Calendly
 
@@ -1656,7 +1743,7 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -1694,7 +1781,7 @@ onMount(async () => {
 | `HCaptcha`、`HCaptchaProvider`                                                                             | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
 | `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`                                           | `https://calendly.com`                                                                                      |
 | `Turnstile`                                                                                                | `script-src`、`frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
-| `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
+| `GoogleLogin`、`useGoogleOneTapLogin`、`useGoogleLogin`                                                    | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
 | `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `frame-src`、`connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
 | `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
 | `GoogleLogin`                                                                                              | `img-src`                                             | `data:`                                                                                                     |

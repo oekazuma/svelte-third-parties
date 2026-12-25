@@ -20,20 +20,21 @@
   let { clientId, nonce, locale, onScriptLoadSuccess, onScriptLoadError, children }: Props = $props();
 
   let loaded = $state(false);
-  let loading = false;
+  let loading: Promise<void> | undefined;
   let removed = false;
 
-  async function load() {
-    if (loading || loaded) return;
-    loading = true;
+  async function start() {
     let failed = false;
     await loadGoogle({ nonce, locale }).catch(() => (failed = true));
-    loading = false;
+    // So that the next component tries again
+    if (failed) loading = undefined;
     if (removed) return;
-    if (failed) return onScriptLoadError?.();
-    loaded = true;
-    onScriptLoadSuccess?.();
+    loaded = !failed;
+    // An error in the page must not stop a click that waits for the script
+    queueMicrotask(() => (failed ? onScriptLoadError : onScriptLoadSuccess)?.());
   }
+
+  const load = () => (loading ??= start());
 
   onMount(() => {
     setScriptOptions({ nonce, locale });
