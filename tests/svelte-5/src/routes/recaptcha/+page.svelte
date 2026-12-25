@@ -4,7 +4,7 @@
   let log = $state<string[]>([]);
   let recaptcha = $state<ReCAPTCHA>();
   let sitekey = $state('key');
-  let theme = $state<'light' | 'dark'>('light');
+  let look = $state.raw<{ theme: 'light' | 'dark' }>({ theme: 'light' });
   let expired = $state.raw<() => void>();
   let form: HTMLFormElement;
 </script>
@@ -14,7 +14,7 @@
   <ReCAPTCHA
     bind:this={recaptcha}
     {sitekey}
-    {theme}
+    {...look}
     hl="ja"
     tabindex={3}
     action="login"
@@ -28,7 +28,8 @@
 </form>
 <ReCAPTCHA sitekey="key" size="compact" nonce="abc" id="compact" />
 
-<button onclick={() => (theme = 'dark')}>Dark</button>
+<button onclick={() => (look = { theme: 'dark' })}>Dark</button>
+<button onclick={() => (look = { ...look })}>Same look</button>
 <button onclick={() => (sitekey = '')}>No key</button>
 <button onclick={() => (expired = () => log.push('expired'))}>Own expired</button>
 <button onclick={() => log.push(`form ${new FormData(form).getAll('g-recaptcha-response')}`)}>Read form</button>

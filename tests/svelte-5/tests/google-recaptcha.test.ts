@@ -126,6 +126,8 @@ test('keeps room for the checkbox and loads it near the viewport', async ({ page
     ['164px', '144px']
   ]);
   await expect(page.locator('#captcha')).toHaveClass(/(^| )mine( |$)/);
+  // daisyUI draws a box around everything with this class
+  await expect(page.locator('#captcha')).not.toHaveClass(/(^| )checkbox( |$)/);
   await expect(loaders(page)).toHaveCount(0);
 
   await show(page);
@@ -193,6 +195,24 @@ test('draws a new checkbox when its look changes, and survives a missing key', a
   await expect.poll(async () => (await log(page)).at(-1)).toMatch(/^error .*sitekey/);
   await click(page, 'Read value');
   await expect.poll(async () => (await log(page)).at(-1)).toBe('value null of null');
+});
+
+test('keeps the checkbox and its token when the page spreads a new object with the same values', async ({ page }) => {
+  await page.goto('/recaptcha');
+  await show(page);
+  const id = await idOf(page);
+  await fake(page, 'answer', id);
+  await click(page, 'Same look');
+  await page.waitForTimeout(200);
+  expect(await idOf(page)).toBe(id);
+  expect(await log(page)).toEqual(['change token1']);
+});
+
+test('does not run an effect of the page again', async ({ page }) => {
+  await page.goto('/recaptchaInvisible?effect');
+  await expect.poll(async () => (await log(page)).at(-1)).toMatch(/^effect token/);
+  await page.waitForTimeout(200);
+  expect(await log(page)).toEqual(['change token1', 'effect token1']);
 });
 
 test('gives a new token each time, and loads at once when the page needs one', async ({ page }) => {

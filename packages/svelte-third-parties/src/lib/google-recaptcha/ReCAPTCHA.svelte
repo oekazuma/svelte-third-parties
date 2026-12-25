@@ -63,6 +63,9 @@
   /** The call of `executeAsync` that waits for a token. */
   let waiting: { resolve: (token: string) => void; reject: (error: Error) => void } | undefined;
 
+  // As text, because all props count as changed when the page spreads a new object with the same values
+  const parameters = $derived(JSON.stringify({ sitekey, size, theme, tabindex, badge, hl, action, isolated }));
+
   // `waiting` ends before the page hears of it, because the page may start the next call in its handler
   function fail(error: Error) {
     requested = false;
@@ -72,7 +75,8 @@
   }
 
   async function load() {
-    if (loading || api) return;
+    // An effect of the page that starts a check must not run again when the script has loaded
+    if (loading || untrack(() => api)) return;
     loading = true;
     try {
       const result = await loadRecaptcha({ enterprise, useRecaptchaNet, nonce }).finally(() => (loading = false));
@@ -102,7 +106,7 @@
   $effect(() => {
     if (!api) return;
     const recaptcha = api;
-    const parameters = { sitekey, size, theme, tabindex, badge, hl, action, isolated };
+    const options = JSON.parse(parameters);
 
     return untrack(() => {
       // The token of the previous widget is gone
@@ -116,7 +120,7 @@
       let id: number;
       try {
         id = recaptcha.render(container, {
-          ...parameters,
+          ...options,
           callback: (token: string) => {
             hasToken = true;
             waiting?.resolve(token);
@@ -146,7 +150,7 @@
   /** Starts the check, and loads the script first when it has not loaded yet. `onChange` gets the token. */
   export function execute(): void {
     if (refused) return fail(refused);
-    if (!api || widget === undefined) {
+    if (widget === undefined) {
       requested = true;
       load();
       return;
@@ -155,7 +159,7 @@
     // Without a reset Google does not answer again
     if (hasToken) reset();
     // It rejects without a reason. `error-callback` runs as well.
-    api.execute(widget).then(undefined, () => {});
+    api!.execute(widget).then(undefined, () => {});
   }
 
   /**
@@ -174,7 +178,7 @@
 
   /** The token, an empty string without one, and `null` when there is no widget yet. */
   export function getValue(): string | null {
-    return api && widget !== undefined ? api.getResponse(widget) : null;
+    return widget === undefined ? null : api!.getResponse(widget);
   }
 
   export function getWidgetId(): number | null {
@@ -183,9 +187,9 @@
 
   /** Clears the token, which the server can check only once. `onChange` does not run. */
   export function reset(): void {
-    if (!api || widget === undefined) return;
+    if (widget === undefined) return;
     hasToken = false;
-    api.reset(widget);
+    api!.reset(widget);
   }
 </script>
 
@@ -193,13 +197,13 @@
   bind:this={element}
   {...rest}
   class={className}
-  class:checkbox={size !== 'invisible'}
+  class:recaptcha-checkbox={size !== 'invisible'}
   class:compact={size === 'compact'}
 ></div>
 
 <style>
   /* The size of the widget, so that the page does not move when it appears */
-  .checkbox {
+  .recaptcha-checkbox {
     min-width: 304px;
     min-height: 78px;
   }

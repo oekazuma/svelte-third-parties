@@ -26,6 +26,10 @@
     send(name);
   }
 
+  $effect(() => {
+    if (page.url.searchParams.has('effect') && recaptcha) send('effect');
+  });
+
   async function removeAndSend() {
     const target = recaptcha;
     shown = false;
