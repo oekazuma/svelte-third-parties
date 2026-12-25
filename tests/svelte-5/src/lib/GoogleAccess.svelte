@@ -37,11 +37,12 @@
   }));
 
   let flow = $state<'implicit' | 'auth-code'>('implicit');
-  const askForEither = useGoogleLogin(() =>
-    flow === 'auth-code'
-      ? { flow, onSuccess: ({ code }) => log(`code: ${code}`) }
-      : { onSuccess: ({ access_token }) => log(`token: ${access_token}`) }
-  );
+  const askForEither = useGoogleLogin(() => {
+    const asked = name;
+    return flow === 'auth-code'
+      ? { flow, onSuccess: ({ code }) => log(`${asked}: ${code}`) }
+      : { onSuccess: ({ access_token }) => log(`${asked}: ${access_token}`) };
+  });
 
   const consent: OverridableTokenClientConfig = { prompt: 'consent', scope: 'drive' };
 </script>

@@ -14,6 +14,13 @@ interface OAuth2 {
   initCodeClient(config: object): { requestCode(): void };
 }
 
+interface Client {
+  settings: string;
+  /** The options of the latest click. */
+  asked: UseGoogleLoginOptions;
+  ask: (overrideConfig?: OverridableTokenClientConfig) => void;
+}
+
 const oauth2 = () => (window as { google?: { accounts?: { oauth2?: OAuth2 } } }).google?.accounts?.oauth2;
 
 /**
@@ -26,7 +33,7 @@ export function useGoogleLogin(
 ): (overrideConfig?: OverridableTokenClientConfig) => void {
   const provider = getProvider('useGoogleLogin');
   const read = () => (typeof options === 'function' ? options() : options);
-  let client: { settings: string; ask: (overrideConfig?: OverridableTokenClientConfig) => void } | undefined;
+  let client: Client | undefined;
   let removed = false;
 
   // Ahead of the click, because browsers open a window only shortly after one
@@ -38,32 +45,26 @@ export function useGoogleLogin(
     };
   });
 
-  function request(google: OAuth2, overrideConfig?: OverridableTokenClientConfig) {
-    const asked = read();
-    const { overrideScope, scope = '', ...rest } = asked;
-    // As text, which leaves out the functions
-    const settings = JSON.stringify({
-      ...rest,
-      client_id: provider.clientId,
-      scope: overrideScope ? scope : `openid profile email ${scope}`.trim()
-    });
+  function request(
+    google: OAuth2,
+    settings: string,
+    asked: UseGoogleLoginOptions,
+    overrideConfig?: OverridableTokenClientConfig
+  ) {
     // Not for each click, because every client of Google leaves a listener on the window
     if (client?.settings !== settings) {
       const { flow, ...config } = JSON.parse(settings);
       const handlers = {
         callback(response: TokenResponse & CodeResponse) {
-          const latest = read();
-          // The flow can change before the answer, and the handler of the other flow expects another kind of answer
-          const { onError, onSuccess } = (latest.flow === 'auth-code') === (flow === 'auth-code') ? latest : asked;
-          if (response.error) onError?.(response);
-          else onSuccess?.(response);
+          if (response.error) own.asked.onError?.(response);
+          else own.asked.onSuccess?.(response);
         },
         error_callback(error: NonOAuthError) {
           // All clients share one window, so a former one takes it for closed when the present one has its answer
-          if (client === own) read().onNonOAuthError?.(error);
+          if (client === own) own.asked.onNonOAuthError?.(error);
         }
       };
-      let ask: (overrideConfig?: OverridableTokenClientConfig) => void;
+      let ask: Client['ask'];
       if (flow === 'auth-code') {
         const code = google.initCodeClient({ ...config, ...handlers });
         ask = () => code.requestCode();
@@ -71,20 +72,30 @@ export function useGoogleLogin(
         const token = google.initTokenClient({ ...config, ...handlers });
         ask = (overrideConfig) => token.requestAccessToken(overrideConfig);
       }
-      const own = { settings, ask };
+      const own: Client = { settings, asked, ask };
       client = own;
     }
+    client.asked = asked;
     client.ask(overrideConfig);
   }
 
   return (overrideConfig?: OverridableTokenClientConfig) => {
+    // The options can change before the script or the answer of Google arrives, and both belong to the click
+    const asked = { ...read() };
+    const { overrideScope, scope = '', ...rest } = asked;
+    // As text, which leaves out the functions
+    const settings = JSON.stringify({
+      ...rest,
+      client_id: provider.clientId,
+      scope: overrideScope ? scope : `openid profile email ${scope}`.trim()
+    });
     const google = oauth2();
-    if (google) return request(google, overrideConfig);
+    if (google) return request(google, settings, asked, overrideConfig);
     void provider.load().then(() => {
       if (removed) return;
       const loaded = oauth2();
-      if (loaded) request(loaded, overrideConfig);
-      else read().onNonOAuthError?.({ type: 'unknown' });
+      if (loaded) request(loaded, settings, asked, overrideConfig);
+      else asked.onNonOAuthError?.({ type: 'unknown' });
     });
   };
 }

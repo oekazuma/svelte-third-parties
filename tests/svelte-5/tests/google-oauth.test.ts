@@ -486,15 +486,20 @@ test('uses the latest options, and does not report a window that a new request h
   expect([clients, all.at(-1)!.scope]).toEqual([2, 'openid profile email drive']);
 });
 
-test('gives an answer to the handler of its flow, also when the flow has changed', async ({ page }) => {
+test('gives an answer to the handler of its click, also when the options have changed', async ({ page }) => {
   await page.goto('/googleAccess');
   await askWith(page, 'Either');
+  await click(page, 'Other name');
+  await answer(page, 'Allow');
+  // Uses the same client
+  await askWith(page, 'Either');
   await click(page, 'Other flow');
   await answer(page, 'Allow');
   await askWith(page, 'Either');
   await click(page, 'Other flow');
   await answer(page, 'Allow');
-  expect(await log(page)).toEqual(['token: access_token', 'code: code']);
+  expect(await log(page)).toEqual(['first: access_token', 'second: access_token', 'second: code']);
+  expect((await requests(page)).clients).toBe(2);
 });
 
 test('opens the window of a click that came before the script, unless the component has gone', async ({ page }) => {
@@ -513,9 +518,11 @@ test('opens the window of a click that came before the script, unless the compon
   await hold();
   await page.goto('/googleAccess');
   await click(page, 'Token');
+  await click(page, 'Other scope');
   await expect(scripts(page)).toHaveCount(1);
   load();
   await expect(page.locator('#google')).toBeVisible();
+  expect((await requests(page)).requests[0]!.scope).toBe('openid profile email calendar');
   await answer(page, 'Allow');
   expect(await log(page)).toEqual(['first access_token true true']);
 

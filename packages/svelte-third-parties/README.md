@@ -1449,11 +1449,13 @@ export const actions = {
 
 The `refresh_token` gives access also when the visitor is away. The `id_token` is like the `credential` of `GoogleLogin`.
 
-With `ux_mode: 'redirect'` a page of Google takes the place of the window. It sends the visitor to `redirect_uri` on your server with `code` and `state` in the address, and `onSuccess` does not run. Add that address to the authorized redirect URIs of your client ID, and use it in place of `postmessage`. Set `state` to a random value that your server keeps in a cookie too, and refuse the request when one of them is missing or the two differ. Otherwise another site could connect its own account to that of your visitor.
+With `ux_mode: 'redirect'` a page of Google takes the place of the window. It sends the visitor to `redirect_uri` on your server with `code` and `state` in the address, and `onSuccess` does not run. Add that address to the authorized redirect URIs of your client ID, and use it in place of `postmessage`.
+
+Set `state` to a random value that your server also keeps in a cookie with `HttpOnly`, `Secure` and `SameSite=Lax`, which are the defaults of SvelteKit, apart from `Secure` on `http://localhost`. With a name that starts with `__Host-`, no other subdomain can set it. Such a name needs HTTPS and `path: '/'`, so use another one during development. When the visitor comes back, delete the cookie, and refuse the request when one of the two values is missing or they differ. Otherwise another site could connect its own account to that of your visitor.
 
 #### Options
 
-Pass a function that returns the options when they change. The function that you get follows them.
+Pass a function that returns the options when they change. The function that you get follows them. An answer goes to the handlers from the time of the click.
 
 | Option                    | Type                        | Description                                                                                                                                                                                                                                                               |
 | ------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
