@@ -1,5 +1,18 @@
 # svelte-third-parties
 
+## 0.9.0
+
+### Minor Changes
+
+- 14e549a: Add `svelte-third-parties/cal` with `Cal` and `getCalApi`, for Cal.com booking pages in the page, in popups and behind a floating button. They have the names and the props of `@calcom/embed-react`. The script loads when the booking page comes near the viewport, and `ui` and `onEvent` set the look and report bookings without loading it earlier. Several booking pages work on one page without a `namespace`.
+- df5df66: Add `svelte-third-parties/hcaptcha` with `HCaptcha`, `HCaptchaProvider` and `useHCaptcha`, for the checkbox and the invisible type of hCaptcha. They have the names and the props of `@hcaptcha/react-hcaptcha`. The checkbox loads near the viewport and keeps its place free, and reCAPTCHA keeps working on the same page.
+- 6649e28: Add `svelte-third-parties/turnstile` with `Turnstile` for Cloudflare Turnstile. It has the name of `@marsidev/react-turnstile` and most of its props, and the README lists the differences. A visible widget loads near the viewport and keeps its place free. `execute()` and `getResponsePromise()` load the script when that has not happened yet. Each call of `execute()` gets a new token. `getResponsePromise()` gives the present token while it has not expired, and otherwise waits for the next one.
+- 87c8b80: Add `svelte-third-parties/x` with `Tweet` for posts of X, formerly Twitter. The server renders a link, and the post loads near the viewport. The link, or the `fallback` of the page, stays when the post has been deleted or the script is blocked.
+
+### Patch Changes
+
+- 399871d: Fix three problems of `ReCAPTCHA`. Its element no longer has the class `checkbox`, which daisyUI styles. The checkbox keeps its token when the page spreads a new object with the same props. A call of `executeAsync()` in an `$effect` of the page no longer runs twice.
+
 ## 0.8.0
 
 ### Minor Changes
