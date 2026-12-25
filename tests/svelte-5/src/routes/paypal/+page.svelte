@@ -4,8 +4,7 @@
   import {
     PayPalOneTimePaymentButton,
     PayPalProvider,
-    type OnApproveDataOneTimePayments,
-    type OnCompleteData,
+    type PayPalOneTimePaymentButtonProps,
     type PayPalProviderProps
   } from 'svelte-third-parties/paypal';
   import PayPalStatus from '../../lib/PayPalStatus.svelte';
@@ -20,20 +19,20 @@
   let options = $state.raw(forCart('first'));
   let answer = () => {};
 
-  function forCart(name: string) {
+  function forCart(name: string): PayPalOneTimePaymentButtonProps {
     return {
-      presentationMode: has('popup') ? ('popup' as const) : undefined,
+      presentationMode: has('popup') ? 'popup' : undefined,
       createOrder: async () => {
         if (has('slow')) await new Promise<void>((resolve) => (answer = resolve));
         if (has('noOrder')) throw new Error('no order');
         return { orderId: name };
       },
-      onApprove: async ({ orderId, payerId }: OnApproveDataOneTimePayments) => {
+      onApprove: async ({ orderId, payerId }) => {
         log.push(`${name} approved ${orderId} ${payerId}`);
       },
-      onCancel: ({ orderId }: { orderId?: string }) => log.push(`${name} canceled ${orderId}`),
-      onComplete: ({ paymentSessionState }: OnCompleteData) => log.push(`${name} ${paymentSessionState}`),
-      ...(!has('noHandler') && { onError: (error: Error) => log.push(`${name} error ${error.message}`) })
+      onCancel: ({ orderId }) => log.push(`${name} canceled ${orderId}`),
+      onComplete: ({ paymentSessionState }) => log.push(`${name} ${paymentSessionState}`),
+      ...(!has('noHandler') && { onError: (error) => log.push(`${name} error ${error.message}`) })
     };
   }
 
@@ -63,6 +62,7 @@
 <button onclick={() => (disabled = !disabled)}>Disable</button>
 <button onclick={() => (options = forCart(cart))}>Same options</button>
 <button onclick={() => (options = forCart((cart = 'second')))}>Other cart</button>
+<button onclick={() => (options = { ...options, presentationMode: 'redirect' })}>Redirect</button>
 <button onclick={() => (settings = { clientId: 'test', environment: 'sandbox', nonce: 'abc' })}>Same settings</button>
 <button onclick={() => (settings = { clientId: 'test', environment: 'sandbox', nonce: 'abc', locale: 'ja-JP' })}>
   Japanese

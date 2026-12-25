@@ -117,7 +117,8 @@ export function createSession(
   $effect(() => {
     if (!returns || error || isPending) return;
     untrack(() => {
-      if (resumed === location.href) return;
+      // The mode can change during a payment, which has to stay the open one
+      if (open || resumed === location.href) return;
       void run(current().options, (session) => {
         if (!session.hasReturned?.()) return handleDestroy();
         resumed = location.href;

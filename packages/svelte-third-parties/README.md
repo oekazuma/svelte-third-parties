@@ -1521,8 +1521,8 @@ Create an app in the [dashboard of PayPal](https://developer.paypal.com/dashboar
   <PayPalOneTimePaymentButton
     createOrder={() => send('POST')}
     onApprove={async ({ orderId }) => {
-      await send('PUT', { orderId });
-      message = 'Thank you!';
+      const { paid } = await send('PUT', { orderId });
+      message = paid ? 'Thank you!' : 'Thank you! We will tell you when your payment has arrived.';
     }}
     onError={() => (message = 'The payment has failed. Please try again.')}
   />
@@ -1573,13 +1573,16 @@ export async function PUT({ request }) {
   const { orderId } = await request.json();
   if (!/^\w+$/.test(orderId)) error(400);
   const order = await paypal(`/v2/checkout/orders/${orderId}/capture`);
-  if (order.purchase_units[0].payments.captures[0].status !== 'COMPLETED') error(402, 'The payment has not arrived');
+  const { status } = order.purchase_units[0].payments.captures[0];
+  // Not an error, because the visitor would pay a second time
+  if (status === 'PENDING') return json({ paid: false });
+  if (status !== 'COMPLETED') error(402, 'PayPal has declined the payment');
   // The money is there: look up what the order was for, and deliver that
   return json({ paid: true });
 }
 ```
 
-`onApprove` runs in the browser and proves nothing, so deliver only after your server has captured the order. A capture can also have the status `PENDING`. A [webhook](https://developer.paypal.com/api/rest/webhooks/) tells you when it is complete.
+`onApprove` runs in the browser and proves nothing, so deliver only after your server has captured the order. With the status `PENDING` the money can still arrive, so do not ask the visitor to pay again. A [webhook](https://developer.paypal.com/api/rest/webhooks/) tells you how it ends.
 
 `environment="sandbox"` is for tests with [accounts that PayPal gives you](https://developer.paypal.com/tools/sandbox/accounts/). PayPal asks for a business account for real payments, and for tests outside the US. For real payments use `production`, the client ID and the secret of your live app, and the other address on the server. The client ID does not select the environment. A page that has loaded one of them cannot use the other until it is loaded anew. With `clientId="test"` you can see the button and open PayPal without an account, but not pay.
 

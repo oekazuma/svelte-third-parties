@@ -119,11 +119,12 @@ export interface BasePaymentSessionReturn {
   handleDestroy(): void;
 }
 
-export interface PayPalOneTimePaymentButtonProps {
+export type PayPalOneTimePaymentButtonProps = UsePayPalOneTimePaymentSessionProps & {
   /** The label. */
   type?: 'pay' | 'checkout' | 'buynow' | 'donate' | 'subscribe';
   disabled?: boolean;
-}
+  autoRedirect?: never;
+};
 
 export interface ScriptOptions {
   /** `clientId` does not select it, and a page can have only one of them. */

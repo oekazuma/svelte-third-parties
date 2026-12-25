@@ -1521,8 +1521,8 @@ export const actions = {
   <PayPalOneTimePaymentButton
     createOrder={() => send('POST')}
     onApprove={async ({ orderId }) => {
-      await send('PUT', { orderId });
-      message = 'ありがとうございました。';
+      const { paid } = await send('PUT', { orderId });
+      message = paid ? 'ありがとうございました。' : 'ありがとうございます。入金を確認したらお知らせします。';
     }}
     onError={() => (message = '支払いに失敗しました。もう一度お試しください。')}
   />
@@ -1573,13 +1573,16 @@ export async function PUT({ request }) {
   const { orderId } = await request.json();
   if (!/^\w+$/.test(orderId)) error(400);
   const order = await paypal(`/v2/checkout/orders/${orderId}/capture`);
-  if (order.purchase_units[0].payments.captures[0].status !== 'COMPLETED') error(402, 'The payment has not arrived');
+  const { status } = order.purchase_units[0].payments.captures[0];
+  // エラーにすると、訪問者がもう一度支払ってしまう
+  if (status === 'PENDING') return json({ paid: false });
+  if (status !== 'COMPLETED') error(402, 'PayPal has declined the payment');
   // ここで入金が済んでいる。何の注文だったかを記録から調べて、商品を渡す
   return json({ paid: true });
 }
 ```
 
-`onApprove` はブラウザで呼ばれるので、支払いの証明にはなりません。商品は、サーバーで代金を受け取ってから渡してください。受け取りの状態が `PENDING` になることもあります。完了は [webhook](https://developer.paypal.com/api/rest/webhooks/) で分かります。
+`onApprove` はブラウザで呼ばれるので、支払いの証明にはなりません。商品は、サーバーで代金を受け取ってから渡してください。受け取りの状態が `PENDING` のときは、あとから入金されることがあります。訪問者に、もう一度支払うよう求めないでください。結果は [webhook](https://developer.paypal.com/api/rest/webhooks/) で分かります。
 
 `environment="sandbox"` はテスト用です。[PayPal が用意するテスト用アカウント](https://developer.paypal.com/tools/sandbox/accounts/)で支払いを試せます。本番の支払いと、米国以外向けのテストには、PayPal のビジネスアカウントが必要です。本番では `production` を指定し、本番用アプリのクライアント ID とシークレットを使い、サーバーの接続先も変えてください。クライアント ID を変えるだけでは、環境は切り替わりません。一方の環境を読み込んだページでは、ページ全体を読み込み直すまで、もう一方を使えません。`clientId="test"` を指定すると、アカウントがなくてもボタンを表示して PayPal を開けます。支払いはできません。
 

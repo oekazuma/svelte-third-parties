@@ -1,12 +1,8 @@
 <script lang="ts">
   import { createSession } from './one-time-payment.svelte.js';
-  import type { PayPalOneTimePaymentButtonProps, UsePayPalOneTimePaymentSessionProps } from './types.js';
+  import type { PayPalOneTimePaymentButtonProps } from './types.js';
 
-  let {
-    type = 'pay',
-    disabled = false,
-    ...options
-  }: PayPalOneTimePaymentButtonProps & UsePayPalOneTimePaymentSessionProps & { autoRedirect?: never } = $props();
+  let { type = 'pay', disabled = false, ...options }: PayPalOneTimePaymentButtonProps = $props();
 
   let element: HTMLElement;
 

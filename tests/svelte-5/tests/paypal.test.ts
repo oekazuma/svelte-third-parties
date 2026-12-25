@@ -219,6 +219,15 @@ test('a payment keeps its options while the page changes', async ({ page }) => {
   await expect(log(page)).toHaveText(/second approved second visitor \| second approved$/);
 });
 
+test('a payment goes on when the page changes to a redirect', async ({ page }) => {
+  await page.goto('/paypal?noOrder&slow');
+  await paypal(page).click();
+  await expect(windows(page)).toHaveCount(1);
+  await click(page, 'Redirect');
+  await click(page, 'Answer');
+  await expect(log(page)).toHaveText('first error no order | first error');
+});
+
 test('PayPal closes when the component goes away', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/paypal?slow');
