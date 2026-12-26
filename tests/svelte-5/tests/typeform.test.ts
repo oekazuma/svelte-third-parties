@@ -714,6 +714,25 @@ test.describe('beside the page', () => {
     await expect(own).toBeFocused();
   });
 
+  test('the focus goes back to the button also when the window has become small', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.goto('/typeformPopover');
+    for (const [button, id] of [
+      [launcher(page), 'abc'],
+      [tab(page), 'tab']
+    ] as const) {
+      await page.setViewportSize({ width: 1000, height: 800 });
+      await button.press('Enter');
+      await ready(page, id);
+      await form(page, id).getByLabel('Answer').click();
+      await page.setViewportSize({ width: 390, height: 700 });
+      await expect.poll(() => isModal(page)).toBe(true);
+      await click(page, 'Close');
+      await expect(popup(page)).toHaveCount(0);
+      await expect(button).toBeFocused();
+    }
+  });
+
   test('fits into a low window, and another size of the window does not load the form again', async ({ page }) => {
     await page.goto('/typeformPopover');
     for (const [button, id] of [

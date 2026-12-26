@@ -140,7 +140,9 @@
     ontoggle?.(false);
     openForms.delete(getId);
     dialog?.close();
-    if (inside && beside) button?.focus({ preventScroll: true });
+    // A form that has filled the screen from the start gives the focus back itself, also to another button of the page
+    const { activeElement, body } = document;
+    if (inside && (activeElement === body || dialog?.contains(activeElement))) button?.focus({ preventScroll: true });
     if (preventReopenOnClose) rememberClosed(formId);
     onClose?.();
   }
