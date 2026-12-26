@@ -2285,7 +2285,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | ----------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                                | `string`                 | 必須。フォームの ID か、`https` で始まるアドレス全体。                                                                                                                                   |
 | `region`                            | `'us' \| 'eu'`           | アカウントのデータがある地域。デフォルトは `us`。                                                                                                                                        |
-| `domain`                            | `string`                 | フォームに使っている独自ドメイン。いま使っているものを渡してください。古いドメインから転送されると、hidden field が失われます。                                                          |
+| `domain`                            | `string`                 | フォームに使っている独自ドメイン。いま使っているものを渡してください。古いドメインでは別のアドレスへ転送され、hidden field が失われます。CSP でも両方の許可が必要になります。            |
 | `hidden`                            | `Record<string, string>` | フォームの [hidden field](https://help.typeform.com/hc/en-us/articles/360052676612-using-hidden-fields) の値。                                                                           |
 | `preselect`                         | `Record<string, string>` | 最初の質問の答えを選んでおきます。質問の参照名と、答えの参照名を渡します。                                                                                                               |
 | `transitiveSearchParams`            | `boolean \| string[]`    | 自分のページの URL のパラメーターを hidden field として渡します。すべて渡すか、渡すものを配列で指定します。                                                                              |
@@ -2301,7 +2301,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `enableSandbox`                     | `boolean`                | テスト用。Typeform は回答を保存しません。                                                                                                                                                |
 | `disableTracking`                   | `boolean`                | Typeform の計測を止めます。                                                                                                                                                              |
 | `source`、`medium`、`mediumVersion` | `string`                 | Typeform の統計に載る、回答の流入元。`source` のデフォルトは自分のページのホスト名です。                                                                                                 |
-| `iframeProps`                       | `object`                 | iframe の属性。`title` のデフォルトは `Typeform` です。                                                                                                                                  |
+| `iframeProps`                       | `object`                 | iframe の属性。`title` のデフォルトは `Typeform` です。`allow` のデフォルトでは、動画での回答のために、フォームがカメラとマイクの許可を求められます。                                    |
 
 次のハンドラーも渡せます。
 

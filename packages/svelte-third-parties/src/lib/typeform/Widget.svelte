@@ -38,7 +38,7 @@
     lazy = true,
     autoFocus = false,
     keepSession = false,
-    forceTouch = false,
+    forceTouch,
     onReady,
     onHeightChanged,
     onQuestionChanged,
@@ -90,7 +90,7 @@
     {...options}
     embedType="embed-widget"
     parameters={{ 'typeform-embed-auto-resize': resizes, 'add-placeholder-ws': modal }}
-    forceTouch={forceTouch || modal}
+    forceTouch={modal || forceTouch}
     {lazy}
     onstart={() => (open = modal)}
     ontheme={(value) => (theme = value)}

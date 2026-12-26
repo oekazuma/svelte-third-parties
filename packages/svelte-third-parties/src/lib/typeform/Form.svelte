@@ -80,7 +80,9 @@
     redirected = undefined;
   });
 
+  /** Loads the form again, also when a redirect has put another page in its place. */
   export function refresh() {
+    redirected = undefined;
     version++;
   }
 
@@ -122,9 +124,10 @@
 
   function onmessage({ source, origin, data: message }: MessageEvent) {
     const form = iframe?.contentWindow;
-    if (!form || source !== form || !src || !message) return;
-    // Typeform sends the visitors of a former address to its own
-    if (origin !== new URL(src).origin && !FORM_ORIGINS.includes(origin)) return;
+    if (!form || source !== form || !formUrl || !message) return;
+    // Not the origin of `src`, because a redirect can show another site here. Typeform sends the visitors of a former
+    // address to its own.
+    if (origin !== new URL(formUrl).origin && !FORM_ORIGINS.includes(origin)) return;
     const { type, ...data } = message;
     delete data.embedId;
     switch (type) {
@@ -151,7 +154,7 @@
         return onescape?.();
       case 'redirect-after-submit':
       case 'thank-you-screen-redirect':
-        return redirect(String(data.url), data.target);
+        return redirect(String(data.url), options.redirectTarget ?? data.target);
     }
   }
 </script>

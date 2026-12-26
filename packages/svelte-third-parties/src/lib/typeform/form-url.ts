@@ -130,7 +130,9 @@ export function getFormUrl(
       if (wanted && value && !hash.has(name)) hash.set(name, value);
     }
   }
-  for (const [name, value] of Object.entries(tracking ?? {}).sort()) if (value) query.set(name, value);
+  for (const [name, value] of Object.entries(tracking ?? {}).sort()) {
+    if (value && !(name in settings)) query.set(name, value);
+  }
 
   url.hash = hash.toString();
   return url.href;

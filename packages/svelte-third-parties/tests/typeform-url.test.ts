@@ -144,6 +144,15 @@ test('a prop that is false turns off what the address of the form says', () => {
   );
 });
 
+test('tracking changes no settings', () => {
+  const tracking = { utm_source: 'news', 'enable-sandbox': 'true', 'disable-tracking': 'false' };
+  expect(parse({ id: 'abc', tracking, disableTracking: true }, 'embed-widget', page).query).toEqual({
+    ...defaults,
+    'disable-tracking': 'true',
+    utm_source: 'news'
+  });
+});
+
 test('the order of the values does not change the address', () => {
   const url = (hidden: Record<string, string>, tracking: Record<string, string>) =>
     getFormUrl({ id: 'abc', hidden, tracking }, 'embed-widget', page);

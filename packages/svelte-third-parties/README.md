@@ -2285,7 +2285,7 @@ All three take these props:
 | ----------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                                | `string`                 | Required. The ID of the form, or its whole `https` address.                                                                                                                      |
 | `region`                            | `'us' \| 'eu'`           | Where the data of your account is. Default: `us`.                                                                                                                                |
-| `domain`                            | `string`                 | Your own domain for forms. Use the current one: on the way from a former one the hidden fields get lost.                                                                         |
+| `domain`                            | `string`                 | Your own domain for forms. Use the current one: a former one leads to another address, on the way the hidden fields get lost, and a CSP has to allow both.                       |
 | `hidden`                            | `Record<string, string>` | Values for the [hidden fields](https://help.typeform.com/hc/en-us/articles/360052676612-using-hidden-fields) of the form.                                                        |
 | `preselect`                         | `Record<string, string>` | Answers the first question: the reference of the question and that of the answer.                                                                                                |
 | `transitiveSearchParams`            | `boolean \| string[]`    | Passes on parameters in the URL of your page as hidden fields: all of them, or the ones you list.                                                                                |
@@ -2301,7 +2301,7 @@ All three take these props:
 | `enableSandbox`                     | `boolean`                | For tests: Typeform does not save the answers.                                                                                                                                   |
 | `disableTracking`                   | `boolean`                | Turns off the tracking of Typeform.                                                                                                                                              |
 | `source`, `medium`, `mediumVersion` | `string`                 | Where the answers come from in the statistics of Typeform. Default of `source`: the host of your page.                                                                           |
-| `iframeProps`                       | `object`                 | Attributes for the iframe. Its `title` is `Typeform` by default.                                                                                                                 |
+| `iframeProps`                       | `object`                 | Attributes for the iframe. Its `title` is `Typeform` by default, and its `allow` lets the form ask for the camera and the microphone, for answers as a video.                    |
 
 They also take these handlers:
 

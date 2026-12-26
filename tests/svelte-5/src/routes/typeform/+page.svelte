@@ -13,6 +13,8 @@
     ending: { onEndingButtonClick: () => log.push('ending') },
     ga: { shareGaInstance: true },
     self: { redirectTarget: '_self' },
+    touch: { id: 'https://form.typeform.com/to/abc?force-touch=true' },
+    noTouch: { id: 'https://form.typeform.com/to/abc?force-touch=true', forceTouch: false },
     moved: { id: 'https://you.typeform.com/to/abc' }
   } as const;
 

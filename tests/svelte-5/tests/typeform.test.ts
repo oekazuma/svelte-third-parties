@@ -298,7 +298,7 @@ test.describe('Widget', () => {
   });
 
   test('follows a redirect into a new tab or inside of the form', async ({ page, context, browserName }) => {
-    await page.goto('/typeform?set=self');
+    await page.goto('/typeform');
     await ready(page);
     const url = new URL('/typeformPopup', page.url()).href;
     // Firefox and WebKit block a tab without a click, as with the library of Typeform
@@ -317,6 +317,46 @@ test.describe('Widget', () => {
     await expect(page.getByTitle('Survey')).toHaveAttribute('src', /\/to\/abc\?.*#name=Grace$/);
     await click(page, 'Former name');
     await expect(page.getByTitle('Survey')).toHaveAttribute('src', /\/to\/abc\?.*#name=Ada$/);
+  });
+
+  test('a redirect stays inside of the form when the page says so, and no other site speaks for the form', async ({
+    page
+  }) => {
+    await page.route(/^https:\/\/example\.com\//, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<script>
+          parent.postMessage({ type: 'form-submit', formId: 'abc' }, '*');
+          setTimeout(() => document.body.append('Thanks'), 50);
+        </script>`
+      })
+    );
+    await page.goto('/typeform?set=self');
+    await ready(page);
+    const address = page.url();
+    await say(page, 'redirect-after-submit', { url: 'https://example.com/thanks', target: '_parent' });
+    await expect(page.getByTitle('Survey').contentFrame().getByText('Thanks')).toBeVisible();
+    expect(page.url()).toBe(address);
+    await expect(log(page)).not.toContainText('submit');
+    await click(page, 'Refresh');
+    await expect(page.getByTitle('Survey')).toHaveAttribute('src', /\/to\/abc\?/);
+  });
+
+  test('the form on a phone starts again after a redirect inside of it', async ({ page }) => {
+    await page.goto('/typeform?set=phone');
+    await ready(page);
+    await say(page, 'welcome-screen-hidden');
+    await say(page, 'redirect-after-submit', { url: 'https://form.typeform.com/to/next', target: '_self' });
+    await expect(page.getByTitle('Survey')).toHaveAttribute('src', /\/to\/next$/);
+    await click(page, 'Close');
+    await expect(page.getByTitle('Survey')).toHaveAttribute('src', /\/to\/abc\?/);
+  });
+
+  test('forceTouch changes the address of the form only when the page sets it', async ({ page }) => {
+    await page.goto('/typeform?set=touch');
+    await expect(page.getByTitle('Survey')).toHaveAttribute('src', /force-touch=true/);
+    await page.goto('/typeform?set=noTouch');
+    await expect(page.getByTitle('Survey')).not.toHaveAttribute('src', /force-touch/);
   });
 
   test('gives the ID of the visitor in Google Analytics to the form', async ({ page }) => {
