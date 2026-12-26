@@ -44,7 +44,7 @@
   }: Props = $props();
 
   let dialog: FormDialog;
-  let button = $state.raw<HTMLElement>();
+  let button = $state.raw<Launcher>();
   let shown = $state(false);
   let mounted = $state(false);
 
@@ -75,7 +75,7 @@
 <span class="sidetab {buttonAlign}" class:shown style={mounted ? withSizes(undefined, sizes) : undefined}>
   {#if mounted}
     <Launcher
-      bind:element={button}
+      bind:this={button}
       {buttonColor}
       {customIcon}
       {buttonProps}
@@ -91,13 +91,13 @@
   {/if}
   <FormDialog
     bind:this={dialog}
-    bind:shown
     {...options}
     {button}
     {width}
     {height}
     embedType="popup-side-panel"
     place="tab"
+    ontoggle={(value) => (shown = value)}
   />
 </span>
 

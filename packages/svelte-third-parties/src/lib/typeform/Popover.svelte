@@ -28,7 +28,7 @@
   }: Props = $props();
 
   let dialog: FormDialog;
-  let button = $state.raw<HTMLElement>();
+  let button = $state.raw<Launcher>();
   let shown = $state(false);
   let mounted = $state(false);
   let message = $state(true);
@@ -49,7 +49,7 @@
 
 {#if mounted}
   <Launcher
-    bind:element={button}
+    bind:this={button}
     {buttonColor}
     {customIcon}
     buttonProps={{ 'aria-label': 'Open form', ...buttonProps }}
@@ -70,14 +70,15 @@
 {/if}
 <FormDialog
   bind:this={dialog}
-  bind:shown
   {...options}
   {button}
   {width}
   {height}
   embedType="popup-popover"
   place="popover"
-  onopen={() => {
+  ontoggle={(value) => {
+    shown = value;
+    if (!shown) return;
     message = false;
     unread = false;
     if (notificationDays && !options.enableSandbox) hideUnread(getFormId(options.id), notificationDays);

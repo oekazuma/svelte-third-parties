@@ -19,21 +19,14 @@
     shape: 'round' | 'tab';
     /** The form is open. */
     shown: boolean;
-    element?: HTMLElement;
     onclick: () => void;
   }
 
-  let {
-    children,
-    buttonColor,
-    textColor,
-    customIcon,
-    buttonProps,
-    shape,
-    shown,
-    element = $bindable(),
-    onclick
-  }: Props = $props();
+  let { children, buttonColor, textColor, customIcon, buttonProps, shape, shown, onclick }: Props = $props();
+
+  let element: HTMLElement;
+
+  export const focus = (options?: FocusOptions) => element.focus(options);
 </script>
 
 <button

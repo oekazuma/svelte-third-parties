@@ -34,9 +34,9 @@
     width: number | string;
     height: number | string;
     /** Gets the focus back from a form beside the page. */
-    button?: HTMLElement;
-    shown?: boolean;
-    onopen?: () => void;
+    button?: { focus(options?: FocusOptions): void };
+    /** Not a binding, because Svelte before 5.26 can fail on the server when a component binds to another one. */
+    ontoggle?: (shown: boolean) => void;
   }
 
   let {
@@ -45,8 +45,7 @@
     width,
     height,
     button,
-    shown = $bindable(false),
-    onopen,
+    ontoggle,
     autoClose = false,
     keepSession = false,
     onClose,
@@ -61,6 +60,7 @@
   let form = $state.raw<Form>();
   let dialog = $state.raw<HTMLDialogElement>();
   let mounted = $state(false);
+  let shown = $state(false);
   let small = $state(false);
   let used = $state(false);
   let quiet = $state(false);
@@ -125,7 +125,7 @@
     shown = true;
     used = true;
     openForms.add(getId);
-    onopen?.();
+    ontoggle?.(true);
   }
 
   export function open() {
@@ -137,6 +137,7 @@
     if (!shown) return;
     const inside = dialog?.contains(document.activeElement);
     shown = false;
+    ontoggle?.(false);
     openForms.delete(getId);
     dialog?.close();
     if (inside && beside) button?.focus({ preventScroll: true });
