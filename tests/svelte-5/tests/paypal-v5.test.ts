@@ -271,14 +271,21 @@ test('with a name of the page, the former script is loaded again', async ({ page
 });
 
 test('with a name of the page, a slow script does not take away the buttons of the next one', async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
   await page.route(/currency=USD/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await held;
     await route.fallback();
   });
   const slow = page.waitForRequest(/currency=USD/);
+  let euro = false;
+  page.on('request', (request) => (euro ||= request.url().includes('currency=EUR')));
   await page.goto('/paypalV5?pinned&status');
   await slow;
   await click(page, 'Euro');
+  await page.waitForTimeout(300);
+  expect(euro).toBe(false);
+  answer();
   await expect.poll(async () => (await fake(page))?.names.length).toBe(2);
   await readyIn(page, 'EUR');
   await page.waitForTimeout(300);

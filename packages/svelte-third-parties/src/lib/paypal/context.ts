@@ -1,6 +1,6 @@
 import { getContext, onMount, setContext } from 'svelte';
 import { waitFor } from '../load-script.js';
-import type { INSTANCE_LOADING_STATE, SdkInstance } from './types.js';
+import type { FindEligiblePaymentMethodsResponse, INSTANCE_LOADING_STATE, SdkInstance } from './types.js';
 
 export interface PayPalContext {
   /** For what the components do not cover. `null` until PayPal has loaded. */
@@ -12,8 +12,14 @@ export interface PayPalContext {
 }
 
 export interface Provider extends PayPalContext {
-  /** Loads PayPal unless that has happened. Tries again after a failure. */
-  load(): void;
+  readonly eligibleMethodsResponse?: FindEligiblePaymentMethodsResponse;
+  /** Why this client ID gets no card fields and no list of the ways to pay. Buttons work. */
+  readonly accessError: Error | null;
+  /**
+   * Loads PayPal unless that has happened. Tries again after a failure, unless the one that the caller knows, `null` for
+   * none, is an older one.
+   */
+  load(failure?: Error | null): void;
 }
 
 const KEY = Symbol('paypal');
@@ -32,6 +38,9 @@ export function getProvider(name: string): Provider {
  */
 export function usePayPal(): PayPalContext {
   const provider = getProvider('usePayPal');
-  onMount(() => waitFor('idle', provider.load));
+  onMount(() => {
+    const failure = provider.error;
+    return waitFor('idle', () => provider.load(failure));
+  });
   return provider;
 }

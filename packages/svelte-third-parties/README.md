@@ -1500,7 +1500,7 @@ With `implicit`, `login` takes an object that changes `scope`, `prompt`, `login_
 
 ## PayPal
 
-`PayPalOneTimePaymentButton` shows the button of [PayPal](https://developer.paypal.com/) and takes a payment. PayPal loads when the button comes near the viewport, and the page keeps its place free until then. It uses version 6 of the SDK of PayPal. For `PayPalButtons`, see [version 5](#version-5-of-the-sdk).
+`PayPalOneTimePaymentButton` shows the button of [PayPal](https://developer.paypal.com/) and takes a payment. PayPal loads when the button comes near the viewport, and the page keeps its place free until then. It uses version 6 of the SDK of PayPal. For a form with the card on your page, see [card fields](#card-fields), and for `PayPalButtons` [version 5](#version-5-of-the-sdk).
 
 Create an app in the [dashboard of PayPal](https://developer.paypal.com/dashboard/applications/sandbox). It has a client ID, which is public, and a secret, which must never get into the browser:
 
@@ -1584,7 +1584,7 @@ export async function PUT({ request }) {
 
 `onApprove` runs in the browser and proves nothing, so deliver only after your server has captured the order. With the status `PENDING` the money can still arrive, and when an answer gets lost, it may be there already. Do not ask the visitor to pay again then. A [webhook](https://developer.paypal.com/api/rest/webhooks/) tells you how it ends.
 
-`environment="sandbox"` is for tests with [accounts that PayPal gives you](https://developer.paypal.com/tools/sandbox/accounts/). PayPal asks for a business account for real payments, and for tests outside the US. For real payments use `production`, the client ID and the secret of your live app, and the other address on the server. The client ID does not select the environment. A page that has loaded one of them cannot use the other until it is loaded anew. With `clientId="test"` you can see the button and open PayPal without an account, but not pay.
+`environment="sandbox"` is for tests with [accounts that PayPal gives you](https://developer.paypal.com/tools/sandbox/accounts/). PayPal asks for a business account for real payments, and for tests outside the US. For real payments use `production`, the client ID and the secret of your live app, and the other address on the server. The client ID does not select the environment. A page that has loaded one of them cannot use the other until it is loaded anew. With `clientId="test"` you can see the button and open PayPal without an account, but not pay. Card fields and `useEligibleMethods` need a client ID of your own.
 
 The button is 225 pixels wide and 45 pixels high. Change that with CSS that reaches it, for example `:global(paypal-button) { width: 100%; }`.
 
@@ -1634,20 +1634,130 @@ Pass a function that returns the options when they change. Call `handleClick` di
 
 With `presentationMode: 'redirect'` and `autoRedirect: { enabled: false }`, `handleClick` resolves with the `redirectURL`, and the page does not move on.
 
+### Card fields
+
+The visitor types the card into your page and needs no account at PayPal. Each field is an `<iframe>` of PayPal, so the card never reaches your code. PayPal offers this [in 37 countries](https://developer.paypal.com/expanded/eligibility), and your account has to be allowed to take cards. The fields load PayPal when they come near the viewport. When the same provider has the button as well, add `paypal-payments` to the `components`:
+
+```svelte
+<script>
+  import {
+    PayPalCardCvvField,
+    PayPalCardExpiryField,
+    PayPalCardFieldsProvider,
+    PayPalCardNumberField,
+    PayPalProvider
+  } from 'svelte-third-parties/paypal';
+  import Pay from './Pay.svelte';
+</script>
+
+<PayPalProvider clientId="XYZ" environment="sandbox" components={['card-fields']}>
+  <PayPalCardFieldsProvider>
+    <PayPalCardNumberField placeholder="Card number" />
+    <PayPalCardExpiryField placeholder="MM/YY" />
+    <PayPalCardCvvField placeholder="CVV" />
+    <Pay />
+  </PayPalCardFieldsProvider>
+</PayPalProvider>
+```
+
+```svelte
+<!-- Pay.svelte -->
+<script>
+  import { usePayPalCardFields, usePayPalCardFieldsOneTimePaymentSession } from 'svelte-third-parties/paypal';
+
+  const card = usePayPalCardFields();
+  const { submit } = usePayPalCardFieldsOneTimePaymentSession();
+
+  let message = $state('');
+  let paying = $state(false);
+
+  const send = (method, body) => fetch('/orders', { method, body: JSON.stringify(body) });
+
+  async function createOrder() {
+    const response = await send('POST');
+    return (await response.json()).orderId;
+  }
+
+  async function pay() {
+    paying = true;
+    message = await tryToPay();
+    paying = false;
+  }
+
+  async function tryToPay() {
+    const result = await submit(createOrder());
+    if (result?.state === 'canceled') return '';
+    if (result?.state !== 'succeeded') return 'The payment has failed. Please check your card.';
+    const response = await send('PUT', { orderId: result.data.orderId }).catch(() => undefined);
+    if (response?.status === 402) return 'The card was declined.';
+    // Also without an answer, because the money may have arrived, and another payment would be a second one
+    return response?.status === 200 ? 'Thank you!' : 'We will tell you when your payment has arrived.';
+  }
+</script>
+
+<button onclick={pay} disabled={paying || card.error !== null}>Pay</button>
+<p>{message}</p>
+```
+
+The server is that of the first example. What proves the payment is the capture there, as with the button.
+
+`submit` takes the ID of an order or a promise of it, and the options `billingAddress` and `name`. It never rejects. It resolves with the answer of PayPal, whose `state` is `succeeded`, `canceled` when the visitor has closed the check of the bank, or `failed`. Without an answer, for example when a field is empty, it resolves with `undefined`, and `error` of the session has the reason. A call during a payment sends nothing and gets the same answer. When the fields leave the page during a payment, it ends with an `error`. PayPal may have the card by then, so ask your server whether the order is paid.
+
+For 3D Secure, set `payment_source.card.attributes.verification.method` of the [order](https://developer.paypal.com/expanded/3d-secure) to `SCA_WHEN_REQUIRED` or `SCA_ALWAYS`. PayPal then opens the check of the bank on your page, and `data.liabilityShift` says [whether the bank takes over the risk](https://developer.paypal.com/platforms/checkout/advanced/customize/3d-secure/response-parameters). Decide on your server whether to capture, because visitors can change what the browser sends.
+
+`PayPalCardNumberField` is required. `PayPalCardExpiryField`, `PayPalCardCvvField` and `PayPalCardNameField` can come and go, for example with `{#if}`. All of them take these props:
+
+| Prop                                                      | Type     | Description                                                                                                                                         |
+| --------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `placeholder`, `label`                                    | `string` | Texts in the field, with at most 20 characters.                                                                                                     |
+| `ariaLabel`, `ariaDescription`, `ariaInvalidErrorMessage` | `string` | Texts for screen readers, also with at most 20 characters.                                                                                          |
+| `style`                                                   | `object` | Styles inside of the field, which the CSS of your page does not reach, for example `{ input: { fontSize: '1rem' }, '.invalid': { color: 'red' } }`. |
+| `containerClassName`, `containerStyles`                   | `string` | Class and CSS of the element around the field. The field is as large as that element, which is 3rem high unless you change it.                      |
+
+Another value of the first three rows draws all fields anew, which empties them. During a payment that waits until its end.
+
+`PayPalCardFieldsProvider` takes `amount`, for example `{ value: '10.00', currencyCode: 'USD' }`, `isCobrandedEligible`, which lets the visitor choose the brand of a card that has two, and these functions: `change`, `focus`, `blur`, `empty`, `notempty`, `validitychange`, `cardtypechange` and `inputsubmit`, which runs at the Enter key. They get `{ data, sender }`: `data.number.isValid` says whether the number is complete, and `data.cards` which cards it can be.
+
+`usePayPalCardFields()` has the `error` when there are no fields. `usePayPalCardFieldsSavePaymentSession()` saves a card without a payment: `submit` takes a [setup token](https://developer.paypal.com/api/payment-tokens/v3) of your server and gives `data.vaultSetupToken`. It needs `clientToken` in place of `clientId`. A `PayPalCardFieldsProvider` either takes payments or saves cards.
+
+### Which ways to pay the visitor has
+
+`useEligibleMethods` asks PayPal, in a component inside of the provider:
+
+```svelte
+<!-- Methods.svelte -->
+<script>
+  import { useEligibleMethods } from 'svelte-third-parties/paypal';
+
+  const eligible = useEligibleMethods({ payload: { currencyCode: 'USD' } });
+</script>
+
+{#if eligible.eligiblePaymentMethods?.isEligible('advanced_cards')}
+  <p>You can pay by card.</p>
+{/if}
+```
+
+The `payload` can have `currencyCode`, `amount` and `paymentFlow`. The names are `paypal`, `venmo`, `paylater`, `credit`, `card`, the button for guests, `advanced_cards`, the card fields, and others. PayPal answers only for the parts in `components`. The object has `eligiblePaymentMethods`, which is `null` until the answer is there, `isLoading` and `error`. Do not destructure it, because they change, and pass a function when the options do. Components that ask for the same share one request.
+
+When your server has already asked `/v2/payments/find-eligible-methods`, pass its answer to the provider as `eligibleMethodsResponse`. `useEligibleMethods` without a `payload` then takes that and sends no request.
+
+PayPal gives the access to card fields and to this list once per page, for the first `clientId`. With another one both have an `error` until the page is loaded anew, while buttons go on working.
+
 ### `PayPalProvider`
 
-| Prop                                                                                             | Type                        | Description                                                                                                       |
-| ------------------------------------------------------------------------------------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `clientId`                                                                                       | `string \| Promise<string>` | Your client ID. PayPal starts when there is one, so it can be `undefined` at first.                               |
-| `clientToken`                                                                                    | `string \| Promise<string>` | A client token of your server, in place of `clientId`.                                                            |
-| `environment`                                                                                    | `'sandbox' \| 'production'` | Required.                                                                                                         |
-| `components`                                                                                     | `string[]`                  | The [parts of PayPal](https://developer.paypal.com/sdk/js/v6/reference/) to load. Default: `['paypal-payments']`. |
-| `locale`                                                                                         | `string`                    | For example `en-US`. By default PayPal uses the language of the browser.                                          |
-| `pageType`                                                                                       | `string`                    | For the statistics of PayPal, for example `checkout` or `product-details`.                                        |
-| `merchantId`, `partnerAttributionId`, `clientMetadataId`, `shopperSessionId`, `testBuyerCountry` | `string`                    | Go to PayPal as they are.                                                                                         |
-| `debug`                                                                                          | `boolean`                   | Lets PayPal write more to the console.                                                                            |
-| `dataNamespace`                                                                                  | `string`                    | Name for the SDK on `window`.                                                                                     |
-| `nonce`                                                                                          | `string`                    | CSP nonce for the scripts.                                                                                        |
+| Prop                                                                                             | Type                        | Description                                                                                                |
+| ------------------------------------------------------------------------------------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `clientId`                                                                                       | `string \| Promise<string>` | Your client ID. PayPal starts when there is one, so it can be `undefined` at first.                        |
+| `clientToken`                                                                                    | `string \| Promise<string>` | A client token of your server, in place of `clientId`.                                                     |
+| `environment`                                                                                    | `'sandbox' \| 'production'` | Required.                                                                                                  |
+| `components`                                                                                     | `string[]`                  | The [parts of PayPal](https://developer.paypal.com/sdk/js/set-up) to load. Default: `['paypal-payments']`. |
+| `locale`                                                                                         | `string`                    | For example `en-US`. By default PayPal uses the language of the browser.                                   |
+| `pageType`                                                                                       | `string`                    | For the statistics of PayPal, for example `checkout` or `product-details`.                                 |
+| `merchantId`, `partnerAttributionId`, `clientMetadataId`, `shopperSessionId`, `testBuyerCountry` | `string`                    | Go to PayPal as they are.                                                                                  |
+| `eligibleMethodsResponse`                                                                        | `object`                    | The answer for `useEligibleMethods` from your server.                                                      |
+| `debug`                                                                                          | `boolean`                   | Lets PayPal write more to the console.                                                                     |
+| `dataNamespace`                                                                                  | `string`                    | Name for the SDK on `window`.                                                                              |
+| `nonce`                                                                                          | `string`                    | CSP nonce for the scripts.                                                                                 |
 
 `usePayPal()` loads PayPal after the page and returns an object with `sdkInstance`, `loadingStatus`, which is `pending`, `resolved` or `rejected`, `error` and `isHydrated`. Do not destructure it, because they change. `sdkInstance` has the functions of PayPal that this package has no component for: name their part in `components`, for example `venmo-payments`.
 
@@ -1724,31 +1834,37 @@ Neither version touches `window.paypal`, so they do not get in the way of each o
 
 `PayPalScriptProvider` and `PayPalButtons` are the names for version 5 of the SDK, in `@paypal/react-paypal-js/sdk-v5` of version 11 and without the path before it:
 
-| React with version 5                                                                                         | Svelte                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `import { PayPalButtons } from '@paypal/react-paypal-js'`                                                    | `import { PayPalButtons } from 'svelte-third-parties/paypal/sdk-v5'`                                   |
-| The provider loads PayPal                                                                                    | Buttons near the viewport or `usePayPalScriptReducer` load it                                          |
-| `const [{ isPending }, dispatch] = usePayPalScriptReducer()`                                                 | `const [paypal, dispatch] = usePayPalScriptReducer()` and `paypal.isPending`                           |
-| `dispatch({ type: 'resetOptions', value })`                                                                  | The same, or change the `options` prop                                                                 |
-| `forceReRender={[style]}`                                                                                    | Not needed for props such as `style`                                                                   |
-| `className`                                                                                                  | `class`                                                                                                |
-| `options={{ 'client-id': '…' }}`                                                                             | `options={{ clientId: '…' }}`                                                                          |
-| `window.paypal`                                                                                              | `paypal.sdk`, or `dataNamespace: 'paypal'` in the `options`. Two sets of options cannot share the name |
-| `PayPalMarks`, `PayPalMessages`                                                                              | `paypal.sdk.Marks(…)`, `paypal.sdk.Messages(…)`                                                        |
-| `PayPalCardFieldsProvider`, `PayPalHostedFieldsProvider`, `BraintreePayPalButtons`, `appSwitchWhenAvailable` | No counterpart                                                                                         |
-| During a payment, the newest functions run                                                                   | Those of the click run                                                                                 |
+| React with version 5                                                             | Svelte                                                                                                 |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `import { PayPalButtons } from '@paypal/react-paypal-js'`                        | `import { PayPalButtons } from 'svelte-third-parties/paypal/sdk-v5'`                                   |
+| The provider loads PayPal                                                        | Buttons near the viewport or `usePayPalScriptReducer` load it                                          |
+| `const [{ isPending }, dispatch] = usePayPalScriptReducer()`                     | `const [paypal, dispatch] = usePayPalScriptReducer()` and `paypal.isPending`                           |
+| `dispatch({ type: 'resetOptions', value })`                                      | The same, or change the `options` prop                                                                 |
+| `forceReRender={[style]}`                                                        | Not needed for props such as `style`                                                                   |
+| `className`                                                                      | `class`                                                                                                |
+| `options={{ 'client-id': '…' }}`                                                 | `options={{ clientId: '…' }}`                                                                          |
+| `window.paypal`                                                                  | `paypal.sdk`, or `dataNamespace: 'paypal'` in the `options`. Two sets of options cannot share the name |
+| `PayPalMarks`, `PayPalMessages`                                                  | `paypal.sdk.Marks(…)`, `paypal.sdk.Messages(…)`                                                        |
+| `PayPalCardFieldsProvider`                                                       | The [card fields](#card-fields) of version 6                                                           |
+| `PayPalHostedFieldsProvider`, `BraintreePayPalButtons`, `appSwitchWhenAvailable` | No counterpart                                                                                         |
+| During a payment, the newest functions run                                       | Those of the click run                                                                                 |
 
 `PayPalProvider` and `PayPalOneTimePaymentButton` are those for version 6, in `@paypal/react-paypal-js` 11, or in `@paypal/react-paypal-js/sdk-v6` of versions 9 and 10. The buttons for other ways to pay have no counterpart there:
 
-| React with version 6                                       | Svelte                                                                                            |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `import { PayPalProvider } from '@paypal/react-paypal-js'` | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                                    |
-| The provider loads PayPal                                  | A button near the viewport, `usePayPal` or `usePayPalOneTimePaymentSession` loads it              |
-| `const { loadingStatus } = usePayPal()`                    | `const paypal = usePayPal()` and `paypal.loadingStatus`                                           |
-| `usePayPalOneTimePaymentSession({ orderId, … })`           | The same, or `usePayPalOneTimePaymentSession(() => ({ orderId, … }))`, so that it follows changes |
-| `<paypal-button onClick={handleClick}>`                    | `<paypal-button onclick={session.handleClick}>`                                                   |
-| `handleClick` rejects when `createOrder` fails             | `onError` runs                                                                                    |
-| Other options close PayPal                                 | An open payment goes on with its own options                                                      |
+| React with version 6                                                            | Svelte                                                                                                                   |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `import { PayPalProvider } from '@paypal/react-paypal-js'`                      | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                                                           |
+| The provider loads PayPal                                                       | A button near the viewport, `usePayPal` or `usePayPalOneTimePaymentSession` loads it                                     |
+| `const { loadingStatus } = usePayPal()`                                         | `const paypal = usePayPal()` and `paypal.loadingStatus`                                                                  |
+| `usePayPalOneTimePaymentSession({ orderId, … })`                                | The same, or `usePayPalOneTimePaymentSession(() => ({ orderId, … }))`, so that it follows changes                        |
+| `<paypal-button onClick={handleClick}>`                                         | `<paypal-button onclick={session.handleClick}>`                                                                          |
+| `handleClick` rejects when `createOrder` fails                                  | `onError` runs                                                                                                           |
+| `const { submit, submitResponse } = usePayPalCardFieldsOneTimePaymentSession()` | The same with `submit`, which also returns the answer. `submitResponse` needs the object, as in `session.submitResponse` |
+| Other options of a card field are ignored                                       | They draw the fields anew                                                                                                |
+| `containerStyles={{ height: '3rem' }}`                                          | `containerStyles="height: 3rem"`                                                                                         |
+| `const { eligiblePaymentMethods } = useEligibleMethods({ payload })`            | `const eligible = useEligibleMethods({ payload })` and `eligible.eligiblePaymentMethods`                                 |
+| `fetchEligibleMethods` of `@paypal/react-paypal-js/server`                      | A request of your server to `/v2/payments/find-eligible-methods`                                                         |
+| Other options close PayPal                                                      | An open payment goes on with its own options                                                                             |
 
 ## Calendly
 
@@ -1995,56 +2111,56 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
 They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` nor a nonce for this package. Allow these sources for the components you use. With `'strict-dynamic'`, these components do not need their `script-src` sources, because the scripts of your app, which the policy has to trust already, add them:
 
-| Component                                                                                               | Directive                                             | Source                                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `GoogleTagManager`, `GoogleAnalytics`                                                                   | `script-src`                                          | `https://www.googletagmanager.com`                                                                          |
-| `MetaPixel`                                                                                             | `script-src`                                          | `https://connect.facebook.net`                                                                              |
-| `MetaPixel`                                                                                             | `img-src`, `connect-src`                              | `https://www.facebook.com`                                                                                  |
-| `TikTokPixel`                                                                                           | `script-src`                                          | `https://analytics.tiktok.com`                                                                              |
-| `TikTokPixel`                                                                                           | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
-| `Script`                                                                                                | `script-src`                                          | The host of `src`                                                                                           |
-| `YouTubeEmbed`                                                                                          | `script-src`                                          | `https://www.youtube.com`                                                                                   |
-| `YouTubeEmbed`                                                                                          | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                          |
-| `YouTubeEmbed`                                                                                          | `img-src`                                             | `https://i.ytimg.com data:`                                                                                 |
-| `VimeoEmbed`                                                                                            | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
-| `VimeoEmbed`                                                                                            | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
-| `VimeoEmbed`                                                                                            | `connect-src`                                         | `https://vimeo.com`                                                                                         |
-| `Tweet`                                                                                                 | `script-src`, `frame-src`                             | `https://platform.twitter.com`                                                                              |
-| `VimeoEmbed` with `events` or `getPlayer()`                                                             | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
-| `GoogleMapsEmbed`                                                                                       | `frame-src`                                           | `https://www.google.com`                                                                                    |
-| `Map`                                                                                                   | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
-| `Map`                                                                                                   | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
-| `Map`                                                                                                   | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
-| `Map`                                                                                                   | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
-| `Map`                                                                                                   | `font-src`                                            | `https://fonts.gstatic.com`                                                                                 |
-| `Map`                                                                                                   | `frame-src`                                           | `https://*.google.com`                                                                                      |
-| `Map`                                                                                                   | `worker-src`                                          | `blob:`                                                                                                     |
-| `Map` as a vector map                                                                                   | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                        |
-| `StaticMap`                                                                                             | `img-src`                                             | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                  | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
-| `HCaptcha`, `HCaptchaProvider`                                                                          | `script-src`, `frame-src`, `style-src`, `connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
-| `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                              | `frame-src`                                           | `https://calendly.com`                                                                                      |
-| `Turnstile`                                                                                             | `script-src`, `frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
-| `GoogleLogin`, `useGoogleOneTapLogin`, `useGoogleLogin`                                                 | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
-| `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `frame-src`, `connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
-| `GoogleLogin`, `useGoogleOneTapLogin`                                                                   | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
-| `GoogleLogin`                                                                                           | `img-src`                                             | `data:`                                                                                                     |
-| `PayPalProvider`                                                                                        | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`                                                                                    |
-| `PayPalProvider` with `environment="sandbox"`                                                           | `script-src`, `connect-src`, `frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
-| `PayPalButtons`                                                                                         | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`, and `https://www.sandbox.paypal.com` for tests                                    |
-| `PayPalButtons`                                                                                         | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
-| `PayPalButtons`                                                                                         | `style-src`                                           | `'unsafe-inline'`, or the nonce that you pass as `dataCspNonce`                                             |
-| `Cal`, `getCalApi`                                                                                      | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                       |
-| `Cal`, `getCalApi`                                                                                      | `style-src`                                           | `'unsafe-inline'`                                                                                           |
-| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
+| Component                                                                                                                                          | Directive                                             | Source                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`, `GoogleAnalytics`                                                                                                              | `script-src`                                          | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                                                                                                                        | `script-src`                                          | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                                                                                                                        | `img-src`, `connect-src`                              | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                                                                                                                      | `script-src`                                          | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                                                                                                                      | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                                                                                                                           | `script-src`                                          | The host of `src`                                                                                           |
+| `YouTubeEmbed`                                                                                                                                     | `script-src`                                          | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                                                                                                                     | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                                                                                                                     | `img-src`                                             | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                                                                                                                       | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                                                                                                                       | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                                                                                                                       | `connect-src`                                         | `https://vimeo.com`                                                                                         |
+| `Tweet`                                                                                                                                            | `script-src`, `frame-src`                             | `https://platform.twitter.com`                                                                              |
+| `VimeoEmbed` with `events` or `getPlayer()`                                                                                                        | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                                                                                                                                  | `frame-src`                                           | `https://www.google.com`                                                                                    |
+| `Map`                                                                                                                                              | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                                                                                                                              | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                                                                                                                              | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                                                                                                                              | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                                                                                                                              | `font-src`                                            | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                                                                                                                              | `frame-src`                                           | `https://*.google.com`                                                                                      |
+| `Map`                                                                                                                                              | `worker-src`                                          | `blob:`                                                                                                     |
+| `Map` as a vector map                                                                                                                              | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                        |
+| `StaticMap`                                                                                                                                        | `img-src`                                             | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                             | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                             | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                             | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
+| `HCaptcha`, `HCaptchaProvider`                                                                                                                     | `script-src`, `frame-src`, `style-src`, `connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
+| `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal`                                                                                         | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `Turnstile`                                                                                                                                        | `script-src`, `frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
+| `GoogleLogin`, `useGoogleOneTapLogin`, `useGoogleLogin`                                                                                            | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
+| `GoogleLogin`, `useGoogleOneTapLogin`                                                                                                              | `frame-src`, `connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
+| `GoogleLogin`, `useGoogleOneTapLogin`                                                                                                              | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
+| `GoogleLogin`                                                                                                                                      | `img-src`                                             | `data:`                                                                                                     |
+| `PayPalProvider`                                                                                                                                   | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`                                                                                    |
+| `PayPalProvider` with `environment="sandbox"`                                                                                                      | `script-src`, `connect-src`, `frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
+| `PayPalButtons`                                                                                                                                    | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`, and `https://www.sandbox.paypal.com` for tests                                    |
+| `PayPalButtons`                                                                                                                                    | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
+| `PayPalButtons`                                                                                                                                    | `style-src`                                           | `'unsafe-inline'`, or the nonce that you pass as `dataCspNonce`                                             |
+| `Cal`, `getCalApi`                                                                                                                                 | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                       |
+| `Cal`, `getCalApi`                                                                                                                                 | `style-src`                                           | `'unsafe-inline'`                                                                                           |
+| `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `InlineWidget` with `style`, PayPal card fields with `containerStyles` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonce as `dataCspNonce` in the `options`, so that the browser does not block it.
 

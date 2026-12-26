@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { setProvider } from './context.js';
-  import { loadPayPal } from './sdk.js';
+  import { checkAccess, loadPayPal } from './sdk.js';
   import { INSTANCE_LOADING_STATE, type PayPalProviderProps, type SdkInstance } from './types.js';
 
   let {
@@ -19,12 +19,14 @@
     partnerAttributionId,
     shopperSessionId,
     testBuyerCountry,
+    eligibleMethodsResponse,
     children
   }: PayPalProviderProps = $props();
 
   let sdkInstance = $state.raw<SdkInstance | null>(null);
   let loadingStatus = $state<INSTANCE_LOADING_STATE>(INSTANCE_LOADING_STATE.PENDING);
   let error = $state.raw<Error | null>(null);
+  let accessError = $state.raw<Error | null>(null);
   let isHydrated = $state(false);
   let attempt = $state(0);
 
@@ -69,9 +71,11 @@
         const [paypal, id] = await Promise.all([loading, value]);
         // The page can pass it later
         if (!id || !current) return;
+        const access = name === 'clientId' ? checkAccess(id) : null;
         const instance = await paypal.createInstance({ ...settings, [name]: id });
         if (!current) return;
         sdkInstance = instance;
+        accessError = access;
         loadingStatus = INSTANCE_LOADING_STATE.RESOLVED;
       } catch (reason) {
         if (!current) return;
@@ -98,8 +102,14 @@
     get isHydrated() {
       return isHydrated;
     },
-    load() {
-      if (!attempt || loadingStatus === INSTANCE_LOADING_STATE.REJECTED) attempt++;
+    get eligibleMethodsResponse() {
+      return eligibleMethodsResponse;
+    },
+    get accessError() {
+      return accessError;
+    },
+    load(failure = error) {
+      if (!attempt || (error && error === failure)) attempt++;
     }
   });
 </script>
