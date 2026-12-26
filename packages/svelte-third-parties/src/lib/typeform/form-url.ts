@@ -70,6 +70,9 @@ export const getPageInfo = (): PageInfo => ({
   heading: !!document.querySelector('h1')
 });
 
+/** The ID alone, also when `id` is the address of the form. */
+export const getFormId = (id: string): string => parseHttpsUrl(id)?.pathname.match(/[^/]+(?=\/?$)/)?.[0] ?? id;
+
 /** The address of the form inside of `page`, or `undefined` when it would not be an `https` URL. */
 export function getFormUrl(
   { id, region, domain, hidden, preselect, transitiveSearchParams, tracking, hubspot, ...options }: FormUrlOptions,

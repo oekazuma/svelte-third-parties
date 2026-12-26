@@ -5,6 +5,7 @@
   let log = $state<string[]>([]);
   let popover = $state<Popover>();
   let shown = $state(true);
+  let first = $state('first');
 
   const params = page.url.searchParams;
   const kind = params.get('kind');
@@ -22,6 +23,7 @@
 <button onclick={() => popover?.open()}>Open it</button>
 <button onclick={() => (opening = { ...opening })}>New props</button>
 <button onclick={() => (shown = false)}>Remove</button>
+<button onclick={() => (first = 'other')}>Other form</button>
 
 {#if !shown}
   <p>Removed</p>
@@ -34,7 +36,7 @@
 {:else if kind === 'slider'}
   <SliderButton id="abc" {...opening} {onClose}>Slide</SliderButton>
 {:else if kind === 'two'}
-  <Popover id="first" open="load" {onClose} />
+  <Popover id={first} open="load" autoClose={1000} {onClose} />
   <Sidetab id={params.get('id')!} {...opening} {onClose} />
 {:else if params.has('custom')}
   <Popover

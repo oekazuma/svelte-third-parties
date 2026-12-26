@@ -2264,7 +2264,7 @@ Place it once, for example in the root layout. The button appears when the JavaS
 
 ### Forms that open by themselves
 
-With `open` each of the four popups opens by itself, once per page load:
+With `open` each of the four popups opens by itself, once for each time the component appears:
 
 ```svelte
 <script>
@@ -2282,6 +2282,7 @@ With `open` each of the four popups opens by itself, once per page load:
 | `exit`   | When the mouse leaves the page towards the top        | Distance from the top of the window in pixels, such as `20`. |
 
 - `PopupButton` and `SliderButton` show no button when they have `open` and no content.
+- In a layout that stays while the visitor moves between pages, that means once until the site loads again. In a page it happens again when the visitor comes back to that page, unless you set `preventReopenOnClose`.
 - When the visitor opens the form first, it does not open by itself any more.
 - `Popover` and `Sidetab` do not take the focus from a visitor who is typing in your page. The other two, and every form in a small window, cover the page and take it.
 - A finger on a touch screen does not count for `exit`, only a mouse or a pen.

@@ -1,7 +1,7 @@
 export type Opening = 'load' | 'exit' | 'scroll' | 'time';
 
-/** The popups that are open in the page, with the IDs of their forms. */
-export const openForms = new Map<object, string>();
+/** The popups that are open in the page. Each one gives the ID of its form. */
+export const openForms = new Set<() => string>();
 
 /** Calls `open` once, and returns a function that keeps it from doing so. */
 export function openItself(when: Opening, value: number | undefined, open: () => void): (() => void) | undefined {

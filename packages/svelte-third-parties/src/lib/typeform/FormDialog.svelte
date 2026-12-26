@@ -25,7 +25,7 @@
   import { openForms, openItself, rememberClosed, wasClosed } from './automatic-opening.js';
   import CloseButton from './CloseButton.svelte';
   import Form, { type Theme } from './Form.svelte';
-  import type { EmbedType } from './form-url.js';
+  import { getFormId, type EmbedType } from './form-url.js';
 
   interface Props extends PopupProps {
     embedType: Exclude<EmbedType, 'embed-widget'>;
@@ -66,9 +66,10 @@
   let quiet = $state(false);
   let theme = $state.raw<Theme>({});
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const self = {};
 
   const beside = $derived((place === 'popover' || place === 'tab') && !small);
+  const formId = $derived(getFormId(options.id));
+  const getId = () => formId;
   const present = $derived(shown || (keepSession && used));
 
   onMount(() => {
@@ -80,9 +81,14 @@
     mounted = true;
     return () => {
       query.removeEventListener('change', update);
-      clearTimeout(timer);
-      openForms.delete(self);
+      openForms.delete(getId);
     };
+  });
+
+  // Another form in the same popup must not close because the one before it was sent
+  $effect(() => {
+    void formId;
+    return () => clearTimeout(timer);
   });
 
   // The element stays in the page while it is closed, because only `close` gives the focus back
@@ -102,9 +108,9 @@
     if (!mounted || used || !when) return;
     return openItself(when, value, () =>
       untrack(() => {
-        if (preventReopenOnClose && wasClosed(options.id)) return;
+        if (preventReopenOnClose && wasClosed(formId)) return;
         if (respectOpenModals === 'all' && openForms.size) return;
-        if (respectOpenModals === 'same' && [...openForms.values()].includes(options.id)) return;
+        if (respectOpenModals === 'same' && [...openForms].some((other) => other() === formId)) return;
         show(true);
       })
     );
@@ -118,7 +124,7 @@
     }
     shown = true;
     used = true;
-    openForms.set(self, options.id);
+    openForms.add(getId);
     onopen?.();
   }
 
@@ -131,10 +137,10 @@
     if (!shown) return;
     const inside = dialog?.contains(document.activeElement);
     shown = false;
-    openForms.delete(self);
+    openForms.delete(getId);
     dialog?.close();
     if (inside && beside) button?.focus({ preventScroll: true });
-    if (preventReopenOnClose) rememberClosed(options.id);
+    if (preventReopenOnClose) rememberClosed(formId);
     onClose?.();
   }
 

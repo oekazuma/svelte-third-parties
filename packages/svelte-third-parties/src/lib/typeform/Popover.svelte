@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import FormDialog, { type PopupProps } from './FormDialog.svelte';
+  import { getFormId } from './form-url.js';
   import Launcher, { type LauncherProps } from './Launcher.svelte';
   import { hideUnread, isUnread } from './unread.js';
 
@@ -36,7 +37,7 @@
   // Only in the browser, because the button needs JavaScript anyway, and its color would need inline styles in a CSP
   onMount(() => {
     mounted = true;
-    unread = !!options.enableSandbox || isUnread(options.id);
+    unread = !!notificationDays && (!!options.enableSandbox || isUnread(getFormId(options.id)));
   });
 
   export const open = () => dialog.open();
@@ -79,7 +80,7 @@
   onopen={() => {
     message = false;
     unread = false;
-    if (notificationDays && !options.enableSandbox) hideUnread(options.id, notificationDays);
+    if (notificationDays && !options.enableSandbox) hideUnread(getFormId(options.id), notificationDays);
   }}
 />
 

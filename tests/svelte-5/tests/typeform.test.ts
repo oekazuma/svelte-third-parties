@@ -631,6 +631,20 @@ test.describe('beside the page', () => {
     });
   }
 
+  test('the page above and below the tab can be clicked', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.goto('/typeformPopover');
+    const covered = (x: number) => page.evaluate((x) => !!document.elementFromPoint(x, 150)?.closest('.sidetab'), x);
+    await expect(tab(page)).toBeVisible();
+    expect(await covered(980)).toBe(false);
+    await tab(page).click();
+    await ready(page, 'tab');
+    expect(await covered(580)).toBe(false);
+    expect(await covered(980)).toBe(true);
+    await tab(page).click();
+    await expect(popup(page)).toHaveCount(0);
+  });
+
   test('Escape closes the form, and only a visitor who was in it gets back to the button', async ({ page }) => {
     await page.goto('/typeformPopover');
     for (const [button, id] of [
@@ -926,11 +940,40 @@ test.describe('opening by itself', () => {
       ['other', '', 2],
       ['other', 'all', 1],
       ['other', 'same', 2],
-      ['first', 'same', 1]
+      ['first', 'same', 1],
+      ['https://form.typeform.com/to/first', 'same', 1]
     ] as const) {
       await page.goto(`/typeformPopover?kind=two&id=${id}&open=load${respect && `&respect=${respect}`}`);
       await ready(page, 'first');
       await expect(popup(page), `${id} ${respect}`).toHaveCount(forms);
     }
+  });
+
+  test('the form that is there counts, not the one before it', async ({ page }) => {
+    await page.goto('/typeformPopover?kind=two&id=first&open=time&value=2500&respect=same');
+    await ready(page, 'first');
+    await say(page, 'form-submit', {}, 'first');
+    await click(page, 'Other form');
+    await ready(page, 'other');
+    await ready(page, 'first');
+    await expect(popup(page)).toHaveCount(2);
+    await expect(log(page)).toHaveText('');
+  });
+
+  test('nothing but the ID of the form is saved, and only when the page asks for it', async ({ page, context }) => {
+    await page.addInitScript(() => {
+      const { getItem } = Storage.prototype;
+      Storage.prototype.getItem = function (key) {
+        document.documentElement.dataset.read = key;
+        return getItem.call(this, key);
+      };
+    });
+    const id = encodeURIComponent('https://form.typeform.com/to/abc?utm_source=mail#name=Ada');
+    await page.goto(`/typeformPopover?kind=two&id=${id}&open=load&prevent`);
+    await ready(page);
+    await click(page, 'Launch me');
+    await expect(popup(page)).toHaveCount(1);
+    expect((await context.cookies()).map(({ name }) => name)).toEqual(['tf-abc-closed']);
+    await expect(page.locator('html')).not.toHaveAttribute('data-read', 'tfNotificationData');
   });
 });

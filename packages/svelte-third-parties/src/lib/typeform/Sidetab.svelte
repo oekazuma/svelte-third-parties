@@ -113,6 +113,12 @@
     max-width: 100%;
     max-height: 100%;
     margin: auto 0;
+    /* It is as high as the form, also while only the button is there */
+    pointer-events: none;
+  }
+
+  .sidetab > :global(*) {
+    pointer-events: auto;
   }
 
   .top {
