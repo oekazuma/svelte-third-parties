@@ -16,6 +16,7 @@ description: Set up svelte-third-parties, the Svelte components for Google Analy
 | `svelte-third-parties/hcaptcha`         | `HCaptcha`, `HCaptchaProvider`, `useHCaptcha`                                                                                                                                                               |
 | `svelte-third-parties/meta`             | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                                                                                                           |
 | `svelte-third-parties/paypal`           | `PayPalProvider`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, `usePayPal`, `INSTANCE_LOADING_STATE`                                                                                     |
+| `svelte-third-parties/paypal/sdk-v5`    | `PayPalScriptProvider`, `PayPalButtons`, `usePayPalScriptReducer`, `FUNDING`, `DISPATCH_ACTION`, `SCRIPT_LOADING_STATE`                                                                                     |
 | `svelte-third-parties/script`           | `Script`, as the default export                                                                                                                                                                             |
 | `svelte-third-parties/tiktok`           | `TikTokPixel`, `sendTikTokEvent`, `updateTikTokConsent`                                                                                                                                                     |
 | `svelte-third-parties/turnstile`        | `Turnstile`                                                                                                                                                                                                 |
@@ -211,23 +212,25 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 
 ## 7. PayPal
 
-`PayPalOneTimePaymentButton` from `svelte-third-parties/paypal` takes a payment, inside of a `PayPalProvider`. It uses version 6 of the SDK. Read the "PayPal" section of the README, which has the example for SvelteKit with the order and the capture on the server.
+`PayPalOneTimePaymentButton` from `svelte-third-parties/paypal` takes a payment, inside of a `PayPalProvider`. It uses version 6 of the SDK. `PayPalButtons` from `svelte-third-parties/paypal/sdk-v5`, inside of a `PayPalScriptProvider`, is for version 5. Keep the version that the project uses, and take version 6 for a new one. Do not show both on one page. Read the "PayPal" section of the README, which has the example for SvelteKit with the order and the capture on the server.
 
 | Hand-written                                                                                     | Replacement                                                                                                              |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `<script src="https://www.paypal.com/web-sdk/v6/core">`                                          | Nothing. The components load the script                                                                                  |
 | `paypal.createInstance({ clientId, components, … })`                                             | `<PayPalProvider clientId="…" environment="…">`, with the other settings as props of the same name                       |
 | `createPayPalOneTimePaymentSession({ onApprove, … })` with `session.start({ … }, createOrder())` | `<PayPalOneTimePaymentButton {createOrder} {onApprove} />`, or `usePayPalOneTimePaymentSession` for a button of your own |
+| `<script src="https://www.paypal.com/sdk/js?client-id=…&currency=…">`                            | `<PayPalScriptProvider options={{ clientId: '…', currency: '…' }}>`                                                      |
+| `paypal.Buttons({ … }).render('#buttons')`                                                       | `<PayPalButtons … />` with the same options as props                                                                     |
 | Other sessions, such as Venmo or Pay Later                                                       | Keep them, with `sdkInstance` of `usePayPal()`                                                                           |
 
-- `https://www.paypal.com/sdk/js` with `paypal.Buttons({ … })`, and `PayPalScriptProvider` with `PayPalButtons`, are version 5. They also show buttons for cards, Pay Later and others, which this package has no component for. Tell the user what would go away, and replace them only when they agree.
-- When you replace version 5: `createOrder` returns `{ orderId }` in place of the ID, `data.orderID` is `data.orderId`, and there is no `actions.order`. The server has to create and capture the order.
+- When you change from version 5 to 6, which only the user can decide: the buttons for cards, Pay Later and others go away, `createOrder` returns `{ orderId }` in place of the ID, and `data.orderID` is `data.orderId`.
+- `actions.order.create` and `actions.order.capture` let the browser set the amount and take the money. They still work in version 5, but offer to move both to the server.
 - Keep the endpoints that the project has. When there are none, add those of the README. The amount comes from the server, never from the browser. Store what the order is for, and deliver only after the server has captured it.
-- `environment` is required. Ask the user whether they want to test or take real payments, and take `sandbox` when they do not know. The address of the API on the server has to match, and so do the client ID and the secret.
+- `environment` is required for `PayPalProvider`. Ask the user whether they want to test or take real payments, and take `sandbox` when they do not know. The address of the API on the server has to match, and so do the client ID and the secret.
 - Never ask for the secret, and never write it into the code. Name the environment variable, which must not be public, and let the user set it.
 - Pages for `return_url` and `cancel_url` have to show the button again, only with `presentationMode="redirect"`.
 - On pages with `export const csr = false` the button does nothing. Leave the existing one there, and tell the user.
-- `@paypal/react-paypal-js` has the same names for version 6 of the SDK: in version 11 without a path, in versions 9 and 10 with `/sdk-v6`. Everything else there is version 5. The section "Migrating from `@paypal/react-paypal-js`" of the README lists what changes.
+- `@paypal/react-paypal-js` has the same names. Version 6 of the SDK is there in version 11 without a path, in versions 9 and 10 with `/sdk-v6`. Everything else there is version 5. The section "Migrating from `@paypal/react-paypal-js`" of the README lists what changes.
 
 ## 8. Calendly and Cal.com
 

@@ -1500,7 +1500,7 @@ export const actions = {
 
 ## PayPal
 
-`PayPalOneTimePaymentButton` は、[PayPal](https://developer.paypal.com/) のボタンを表示し、支払いを受け付けます。PayPal は、ボタンが画面に近づいたときに読み込まれます。それまでボタンの場所を空けておくので、ページの表示はずれません。
+`PayPalOneTimePaymentButton` は、[PayPal](https://developer.paypal.com/) のボタンを表示し、支払いを受け付けます。PayPal は、ボタンが画面に近づいたときに読み込まれます。それまでボタンの場所を空けておくので、ページの表示はずれません。PayPal の SDK はバージョン 6 を使います。`PayPalButtons` については[バージョン 5](#バージョン-5-の-sdk) をご覧ください。
 
 [PayPal のダッシュボード](https://developer.paypal.com/dashboard/applications/sandbox)でアプリを作ってください。クライアント ID は公開して構いませんが、シークレットはブラウザに渡してはいけません。
 
@@ -1651,13 +1651,96 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 `usePayPal()` は、ページの読み込みが終わってから PayPal を読み込み、`sdkInstance`、`loadingStatus`、`error`、`isHydrated` を持つオブジェクトを返します。`loadingStatus` は `pending`、`resolved`、`rejected` のいずれかです。値は変化するので、分割代入はしないでください。このパッケージにコンポーネントがない機能も、`sdkInstance` から使えます。その場合は、`venmo-payments` などの機能名を `components` に加えてください。
 
-バージョン 5 の SDK（`https://www.paypal.com/sdk/js`）と同じページで使えます。`window.paypal` は変更しません。
+### バージョン 5 の SDK
+
+`svelte-third-parties/paypal/sdk-v5` は、バージョン 5 の SDK 用です。`PayPalButtons` は、PayPal、カード、後払いなど、訪問者の国で使える支払い方法のボタンをまとめて表示します。同じ名前を使っているコードを移すときに使ってください。それ以外では、PayPal は[バージョン 6 を勧めています](https://developer.paypal.com/pay-later/upgrade)。バージョン 5 に届くのはセキュリティの修正だけで、新機能は増えません。
+
+```svelte
+<script>
+  import { PayPalButtons, PayPalScriptProvider } from 'svelte-third-parties/paypal/sdk-v5';
+
+  let message = $state('');
+
+  const send = (method, body) => fetch('/orders', { method, body: JSON.stringify(body) });
+</script>
+
+<PayPalScriptProvider options={{ clientId: 'XYZ', currency: 'USD' }}>
+  <PayPalButtons
+    createOrder={async () => (await (await send('POST')).json()).orderId}
+    onApprove={async ({ orderID }) => {
+      const response = await send('PUT', { orderId: orderID }).catch(() => undefined);
+      if (response?.status === 402) message = '支払いが承認されませんでした。もう一度お試しください。';
+      else message = response?.status === 200 ? 'ありがとうございました。' : '入金を確認できしだい、お知らせします。';
+    }}
+    onError={() => (message = '支払いに失敗しました。もう一度お試しください。')}
+  />
+</PayPalScriptProvider>
+
+<p>{message}</p>
+```
+
+サーバーは最初の例と同じです。テストかどうかは PayPal がクライアント ID から判断するので、`environment` は不要です。`currency` は注文の通貨に合わせてください。
+
+ボタンは、表示領域に近づいたときに PayPal を読み込みます。ボタンの高さは訪問者によって変わるため、表示されると下の内容が動きます。`min-height` を指定した `class` を付けると、場所を空けておけます。`Cross-Origin-Opener-Policy` が `same-origin` だと、このバージョンも正しく動きません。
+
+通貨などの `options` や、`style` などの prop を変えると、PayPal はボタンを描き直し、進行中の支払いを閉じます。変更前の設定で支払われることはありません。ほかの `PayPalScriptProvider` のボタンはそのままです。進行中の支払いでは、クリックした時点の関数が最後まで使われます。
+
+`PayPalButtons` には、[`paypal.Buttons` のオプション](https://developer.paypal.com/sdk/js/reference/#buttons)と次の prop を渡せます。
+
+| Prop            | 型                                   | 説明                                                                                                                      |
+| --------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `createOrder`   | `(data, actions) => Promise<string>` | サーバーで注文を作り、その ID を返します。                                                                                |
+| `onApprove`     | `(data, actions) => Promise<void>`   | 訪問者が支払いを承認すると、`orderID` と `payerID` を付けて呼ばれます。                                                   |
+| `onCancel`      | `(data, actions) => void`            | 訪問者が PayPal を閉じると呼ばれます。                                                                                    |
+| `onError`       | `(error) => void`                    | 支払いの失敗、`createOrder` の失敗、PayPal の読み込みや表示の失敗で呼ばれます。指定しないと、エラーはコンソールに出ます。 |
+| `onClick`       | `(data, actions) => void`            | 支払いの前に呼ばれます。フォームに不備があるときなどは、`actions.reject()` を返すと止められます。                         |
+| `onInit`        | `(data, actions) => void`            | ボタンが表示されると呼ばれます。`actions` には `disable` と `enable` があります。                                         |
+| `fundingSource` | `string`                             | `FUNDING.CARD` のように、1 つの支払い方法のボタンだけを表示します。`FUNDING` はこのパッケージにあります。                 |
+| `children`      | `Snippet`                            | 訪問者がそのボタンを使えないときに表示します。                                                                            |
+| `style`         | `object`                             | ボタンの[色、形、文言、並べ方、高さ](https://developer.paypal.com/sdk/js/reference/#style)。                              |
+| `message`       | `object`                             | `{ amount: 100 }` のように渡すと、分割払いの案内を表示します。`components` に `messages` が必要です。                     |
+| `disabled`      | `boolean`                            | 支払いを始められないようにし、ボタンを薄く表示します。                                                                    |
+| `forceReRender` | `unknown[]`                          | 配列の中の値が変わると、ボタンを描き直します。                                                                            |
+| `class`         | `string`                             | ボタンを囲む要素のクラス。                                                                                                |
+
+`PayPalScriptProvider` の `options` には、[スクリプトのオプション](https://developer.paypal.com/sdk/js/configuration/)を `disableFunding` や `dataCspNonce` のような書き方で渡します。`deferLoading` を付けると、`dispatch` を呼ぶまで読み込みません。
+
+```svelte
+<script>
+  import { usePayPalScriptReducer } from 'svelte-third-parties/paypal/sdk-v5';
+
+  const [paypal, dispatch] = usePayPalScriptReducer();
+</script>
+
+{#if paypal.isPending}<p>読み込み中</p>{/if}
+<button onclick={() => dispatch({ type: 'setLoadingStatus', value: 'pending' })}>支払う</button>
+```
+
+`usePayPalScriptReducer` は、プロバイダーの中のコンポーネントで呼んでください。`deferLoading` がなければ、ページの読み込みが終わってから PayPal を読み込みます。`paypal` には `isInitial`、`isPending`、`isResolved`、`isRejected`、`loadingStatusErrorMessage`、`options` があります。値は変化するので、分割代入はしないでください。このパッケージにコンポーネントがない機能は、SDK そのものである `paypal.sdk` から使えます。たとえば `components` に `marks` を加えると、`paypal.sdk.Marks().render('#marks')` が動きます。
+
+どちらのバージョンも `window.paypal` を変更しないので、クライアント側で画面を移っても互いに影響しません。ただし PayPal は、[1 つのページで両方を使わないよう案内しています](https://developer.paypal.com/pay-later/upgrade)。同時には表示しないでください。
 
 ### `@paypal/react-paypal-js` からの移行
 
-名前は、バージョン 6 の SDK 用のものに合わせています。React 版では、`@paypal/react-paypal-js` のバージョン 11 か、バージョン 9 と 10 の `@paypal/react-paypal-js/sdk-v6` です。`PayPalScriptProvider` や `PayPalButtons` などのバージョン 5 用の API と、ほかの支払い方法のボタンには対応していません。
+`PayPalScriptProvider` と `PayPalButtons` は、バージョン 5 の SDK 用の名前です。React 版のバージョン 11 では `@paypal/react-paypal-js/sdk-v5`、それより前ではパスなしの `@paypal/react-paypal-js` にあります。
 
-| React                                                      | Svelte                                                                                      |
+| React（バージョン 5）                                                                                        | Svelte                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `import { PayPalButtons } from '@paypal/react-paypal-js'`                                                    | `import { PayPalButtons } from 'svelte-third-parties/paypal/sdk-v5'`                                           |
+| プロバイダーが PayPal を読み込む                                                                             | 画面に近づいたボタンか `usePayPalScriptReducer` が読み込む                                                     |
+| `const [{ isPending }, dispatch] = usePayPalScriptReducer()`                                                 | `const [paypal, dispatch] = usePayPalScriptReducer()` と `paypal.isPending`                                    |
+| `dispatch({ type: 'resetOptions', value })`                                                                  | 同じ書き方。`options` を変えるだけでも反映されます                                                             |
+| `forceReRender={[style]}`                                                                                    | `style` などの prop には不要                                                                                   |
+| `className`                                                                                                  | `class`                                                                                                        |
+| `options={{ 'client-id': '…' }}`                                                                             | `options={{ clientId: '…' }}`                                                                                  |
+| `window.paypal`                                                                                              | `paypal.sdk`。`options` に `dataNamespace: 'paypal'` を渡しても使えますが、設定の異なる 2 つでは共有できません |
+| `PayPalMarks`、`PayPalMessages`                                                                              | `paypal.sdk.Marks(…)`、`paypal.sdk.Messages(…)`                                                                |
+| `PayPalCardFieldsProvider`、`PayPalHostedFieldsProvider`、`BraintreePayPalButtons`、`appSwitchWhenAvailable` | 対応なし                                                                                                       |
+| 支払い中も最新の関数が呼ばれる                                                                               | クリックした時点の関数が呼ばれる                                                                               |
+
+`PayPalProvider` と `PayPalOneTimePaymentButton` は、バージョン 6 の SDK 用の名前です。React 版では、`@paypal/react-paypal-js` のバージョン 11 か、バージョン 9 と 10 の `@paypal/react-paypal-js/sdk-v6` にあります。ほかの支払い方法のボタンには対応していません。
+
+| React（バージョン 6）                                      | Svelte                                                                                      |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `import { PayPalProvider } from '@paypal/react-paypal-js'` | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                              |
 | プロバイダーが PayPal を読み込む                           | 画面に近づいたボタン、`usePayPal`、`usePayPalOneTimePaymentSession` のいずれかが読み込む    |
@@ -1912,7 +1995,7 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -1956,9 +2039,14 @@ onMount(async () => {
 | `GoogleLogin`                                                                                              | `img-src`                                             | `data:`                                                                                                     |
 | `PayPalProvider`                                                                                           | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`                                                                                    |
 | `environment="sandbox"` の `PayPalProvider`                                                                | `script-src`、`connect-src`、`frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
+| `PayPalButtons`                                                                                            | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`。テストでは `https://www.sandbox.paypal.com` も必要                                |
+| `PayPalButtons`                                                                                            | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
+| `PayPalButtons`                                                                                            | `style-src`                                           | `'unsafe-inline'`。`dataCspNonce` を渡すときは、その nonce                                                  |
 | `Cal`、`getCalApi`                                                                                         | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
 | `Cal`、`getCalApi`                                                                                         | `style-src`                                           | `'unsafe-inline'`                                                                                           |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
+
+バージョン 5 の PayPal の SDK は、ページにインラインスクリプトを追加します。ブラウザに止められないように、`options` の `dataCspNonce` に nonce を渡してください。
 
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
