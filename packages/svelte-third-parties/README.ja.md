@@ -1500,7 +1500,7 @@ export const actions = {
 
 ## PayPal
 
-`PayPalOneTimePaymentButton` は、[PayPal](https://developer.paypal.com/) のボタンを表示し、支払いを受け付けます。PayPal は、ボタンが画面に近づいたときに読み込まれます。それまでボタンの場所を空けておくので、ページの表示はずれません。PayPal の SDK はバージョン 6 を使います。カード番号をページの中で入力してもらう場合は[カードの入力欄](#カードの入力欄)、`PayPalButtons` については[バージョン 5](#バージョン-5-の-sdk) をご覧ください。
+`PayPalOneTimePaymentButton` は、[PayPal](https://developer.paypal.com/) のボタンを表示し、支払いを受け付けます。PayPal は、ボタンが画面に近づいたときに読み込まれます。それまでボタンの場所を空けておくので、ページの表示はずれません。PayPal の SDK はバージョン 6 を使います。ページの中に置く[カードの入力欄](#カードの入力欄)、[ほかの支払い方法](#後払いログイン不要のカード払いなど)、[定期購入](#定期購入)、[アカウントの保存](#カードやアカウントの保存)にも対応しています。`PayPalButtons` については、[バージョン 5](#バージョン-5-の-sdk) をご覧ください。
 
 [PayPal のダッシュボード](https://developer.paypal.com/dashboard/applications/sandbox)でアプリを作ってください。クライアント ID は公開して構いませんが、シークレットはブラウザに渡してはいけません。
 
@@ -1718,7 +1718,7 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 `PayPalCardFieldsProvider` には、`{ value: '10.00', currencyCode: 'USD' }` のような `amount` と、2 つのブランドを持つカードでブランドを選べるようにする `isCobrandedEligible` を渡せます。`change`、`focus`、`blur`、`empty`、`notempty`、`validitychange`、`cardtypechange` と、Enter キーで呼ばれる `inputsubmit` には、関数を渡します。関数は `{ data, sender }` を受け取ります。番号が正しく入力されたかは `data.number.isValid`、カードの種類の候補は `data.cards` で分かります。
 
-欄を表示できないときや、PayPal が `amount` を受け付けないときは、`usePayPalCardFields()` の `error` に理由が入ります。`usePayPalCardFieldsSavePaymentSession()` は、支払いをせずにカードを保存します。`submit` に、サーバーで作った[セットアップトークン](https://developer.paypal.com/api/payment-tokens/v3)を渡すと、`data.vaultSetupToken` が返ります。この場合は、`clientId` の代わりに `clientToken` が必要です。1 つの `PayPalCardFieldsProvider` でできるのは、支払いか保存のどちらかです。
+欄を表示できないときや、PayPal が `amount` を受け付けないときは、`usePayPalCardFields()` の `error` に理由が入ります。`usePayPalCardFieldsSavePaymentSession()` は、支払いをせずに[カードを保存](#カードやアカウントの保存)します。
 
 ### 訪問者が使える支払い方法
 
@@ -1743,6 +1743,145 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 カードの入力欄とこの問い合わせに必要な許可を、PayPal は 1 つのページで最初の `clientId` にだけ出します。別の `clientId` に変えると、ページ全体を読み込み直すまで、どちらも `error` になります。ボタンはそのまま使えます。
 
+### 後払い、ログイン不要のカード払いなど
+
+次のボタンも、`PayPalProvider` の内側で使います。表に書いた違いのほかは、`PayPalOneTimePaymentButton` と同じ props を受け取ります。プロバイダーの `components` に、必要な機能を書いてください。
+
+| ボタン                                                                               | `components` に書く機能 | 用途                                                                                                                |
+| ------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `PayLaterOneTimePaymentButton`                                                       | `paypal-payments`       | 後払いと分割払い。`type` はありません。                                                                             |
+| `PayPalCreditOneTimePaymentButton`                                                   | `paypal-payments`       | PayPal Credit。`type` はありません。                                                                                |
+| `PayPalGuestPaymentButton`                                                           | `paypal-guest-payments` | PayPal のアカウントが要らないカード払い。入力欄はボタンの下に開きます。`type` と `presentationMode` はありません。  |
+| `VenmoOneTimePaymentButton`                                                          | `venmo-payments`        | 米国の訪問者向けの Venmo。配送先に関する関数はなく、`presentationMode` は `auto`、`popup`、`modal` のいずれかです。 |
+| `PayPalSubscriptionButton`                                                           | `paypal-subscriptions`  | [定期購入](#定期購入)。`createSubscription` を渡します。`redirect` と `direct-app-switch` は使えません。            |
+| `PayPalSavePaymentButton`、`PayPalCreditSavePaymentButton`、`VenmoSavePaymentButton` | 支払い用のボタンと同じ  | 次回以降のための[アカウントの保存](#カードやアカウントの保存)。`createVaultToken` を渡します。                      |
+
+```svelte
+<!-- Buttons.svelte -->
+<script>
+  import {
+    PayLaterOneTimePaymentButton,
+    PayPalGuestPaymentButton,
+    PayPalOneTimePaymentButton,
+    useEligibleMethods
+  } from 'svelte-third-parties/paypal';
+
+  // 最初の例の `createOrder`、`onApprove`、`onError`
+  const payment = $props();
+
+  useEligibleMethods({ payload: { currencyCode: 'USD', paymentFlow: 'ONE_TIME_PAYMENT' } });
+</script>
+
+<PayPalOneTimePaymentButton {...payment} />
+<PayLaterOneTimePaymentButton {...payment} />
+<PayPalGuestPaymentButton {...payment} />
+```
+
+```svelte
+<PayPalProvider clientId="XYZ" environment="sandbox" components={['paypal-payments', 'paypal-guest-payments']}>
+  <Buttons {createOrder} {onApprove} {onError} />
+</PayPalProvider>
+```
+
+後払いと PayPal Credit のボタンは、訪問者が使えると PayPal が答えた場合だけ表示されます。同じプロバイダーの内側で `useEligibleMethods` を呼ぶか、プロバイダーに `eligibleMethodsResponse` を渡してください。表示されない間は場所を取らないので、`{#if}` で囲む必要はありません。ほかのボタンを出すかどうかは、`isEligible` で決められます。使われるのは最後に届いた応答です。`paymentFlow` には、ボタンの用途に合わせて `ONE_TIME_PAYMENT`、`RECURRING_PAYMENT`、`VAULT_WITHOUT_PAYMENT` のいずれかを指定してください。テスト環境で試したところ、PayPal Credit を使えるという応答は、後ろの 2 つでだけ返りました。
+
+どの支払い方法を受け付けられるかは、[お店のアカウントの国](https://developer.paypal.com/expanded/eligibility)によって変わります。後払いは米国、英国、ドイツ、フランス、イタリア、スペイン、オーストラリア、PayPal Credit は米国と英国、Venmo は米国が対象です。日本は、どれにも含まれていません。テスト環境では、`testBuyerCountry="US"` を指定すると、米国の訪問者向けの表示を試せます。
+
+自分で用意したボタンには、`usePayLaterOneTimePaymentSession`、`usePayPalCreditOneTimePaymentSession`、`usePayPalGuestPaymentSession`、`useVenmoOneTimePaymentSession`、`usePayPalSubscriptionPaymentSession`、`usePayPalSavePaymentSession`、`usePayPalCreditSavePaymentSession`、`useVenmoSavePaymentSession` を使います。アカウントが要らないカード払いだけは、PayPal のボタンが必要です。入力欄は、その下に開きます。
+
+```svelte
+<script>
+  import { usePayPalGuestPaymentSession } from 'svelte-third-parties/paypal';
+
+  let { createOrder, onApprove } = $props();
+
+  const session = usePayPalGuestPaymentSession(() => ({ createOrder, onApprove }));
+</script>
+
+<paypal-basic-card-container>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <paypal-basic-card-button bind:this={session.buttonRef.current} onclick={session.handleClick}
+  ></paypal-basic-card-button>
+</paypal-basic-card-container>
+```
+
+`presentationMode="redirect"` で支払いから戻ったときは、訪問者がどのボタンを使ったかにかかわらず、支払い用の最初のボタンが結果を受け取ります。`onApprove` には、どのボタンにも同じ関数を渡してください。アカウントの保存から戻ったときは、保存用の最初のボタンが受け取ります。
+
+### 定期購入
+
+PayPal で[プラン](https://developer.paypal.com/docs/subscriptions/)を作ってください。サーバーでは、そのプランで定期購入を作ります。最初の例の `paypal` 関数を `src/lib/server/paypal.js` に移し、そこから export して使ってください。
+
+```js
+// src/routes/subscriptions/+server.js
+import { json } from '@sveltejs/kit';
+import { paypal } from '$lib/server/paypal';
+
+export async function POST() {
+  const { id } = await paypal('/v1/billing/subscriptions', { plan_id: 'P-XYZ' });
+  // 誰の申し込みかを、この ID と一緒に記録しておく
+  return json({ subscriptionId: id });
+}
+```
+
+```svelte
+<PayPalProvider clientId="XYZ" environment="sandbox" components={['paypal-subscriptions']}>
+  <PayPalSubscriptionButton
+    createSubscription={async () => (await fetch('/subscriptions', { method: 'POST' })).json()}
+    onApprove={async () => {
+      message = 'ありがとうございます。定期購入が始まったらお知らせします。';
+    }}
+  />
+</PayPalProvider>
+```
+
+ここでも、`onApprove` は申し込みの証明にはなりません。商品やサービスを提供する前に、記録しておいた ID を使って、サーバーから PayPal の `/v1/billing/subscriptions/ID` に GET で問い合わせてください。`status` が `ACTIVE` なら有効です。上の `paypal` 関数で送れるのは POST だけです。解約などの変化は [webhook](https://developer.paypal.com/api/rest/webhooks/) で分かります。
+
+### カードやアカウントの保存
+
+訪問者がその場にいなくても次回以降の代金を受け取れるように、支払い方法を保存できます。サーバーでは 2 つの処理が必要です。訪問者の承認の前にセットアップトークンを作り、承認のあとで支払い用トークンに交換します。交換しなければ、何も保存されません。同じ `paypal` 関数を使うと、次のように書けます。
+
+```js
+// src/routes/payment-methods/+server.js
+import { json } from '@sveltejs/kit';
+import { paypal } from '$lib/server/paypal';
+
+export async function POST() {
+  const { id } = await paypal('/v3/vault/setup-tokens', {
+    payment_source: {
+      paypal: {
+        usage_type: 'MERCHANT',
+        experience_context: { return_url: 'https://example.com/account', cancel_url: 'https://example.com/account' }
+      }
+    }
+  });
+  return json({ vaultSetupToken: id });
+}
+
+// 訪問者が承認したあとに呼ばれる
+export async function PUT({ request }) {
+  const { vaultSetupToken } = await request.json();
+  const { id } = await paypal('/v3/vault/payment-tokens', {
+    payment_source: { token: { id: vaultSetupToken, type: 'SETUP_TOKEN' } }
+  });
+  // この ID を訪問者のアカウントに記録する。支払いに使えるので、ブラウザには渡さない
+  return new Response();
+}
+```
+
+```svelte
+<PayPalSavePaymentButton
+  createVaultToken={async () => (await fetch('/payment-methods', { method: 'POST' })).json()}
+  onApprove={async ({ vaultSetupToken }) => {
+    const response = await fetch('/payment-methods', { method: 'PUT', body: JSON.stringify({ vaultSetupToken }) });
+    if (!response.ok) throw new Error('アカウントを保存できませんでした');
+  }}
+/>
+```
+
+カードを保存する場合は、セットアップトークンを `payment_source: { card: {} }` で作り、ボタンの代わりに[カードの入力欄](#カードの入力欄)を使います。`usePayPalCardFieldsSavePaymentSession()` の `submit` にセットアップトークンを渡し、`state` が `succeeded` なら、`data.vaultSetupToken` をサーバーに送って交換してください。カードの保存には、`clientId` の代わりに `clientToken` が必要です。1 つの `PayPalCardFieldsProvider` でできるのは、支払いか保存のどちらかです。
+
+交換するのは、同じ訪問者のためにサーバーで作ったセットアップトークンだけにしてください。どちらの処理も、ログインした訪問者だけが使えるようにします。代金を受け取るときは、支払い用トークンを `vault_id` に指定して注文を作ります。`payment_source: { paypal: { vault_id: '…' } }` のように書き、カードの場合は `paypal` を `card` に変えます。
+
 ### `PayPalProvider`
 
 | Prop                                                                                             | 型                          | 説明                                                                                                   |
@@ -1759,7 +1898,7 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 | `dataNamespace`                                                                                  | `string`                    | `window` に置く SDK の名前。                                                                           |
 | `nonce`                                                                                          | `string`                    | スクリプトに付ける CSP の nonce。                                                                      |
 
-`usePayPal()` は、ページの読み込みが終わってから PayPal を読み込み、`sdkInstance`、`loadingStatus`、`error`、`isHydrated` を持つオブジェクトを返します。`loadingStatus` は `pending`、`resolved`、`rejected` のいずれかです。値は変化するので、分割代入はしないでください。このパッケージにコンポーネントがない機能も、`sdkInstance` から使えます。その場合は、`venmo-payments` などの機能名を `components` に加えてください。
+`usePayPal()` は、ページの読み込みが終わってから PayPal を読み込み、`sdkInstance`、`loadingStatus`、`error`、`isHydrated`、`eligiblePaymentMethods` を持つオブジェクトを返します。`eligiblePaymentMethods` は、`useEligibleMethods` に最後に届いた応答です。`loadingStatus` は `pending`、`resolved`、`rejected` のいずれかです。値は変化するので、分割代入はしないでください。このパッケージにコンポーネントがない機能も、`sdkInstance` から使えます。その場合は、`paypal-messages` などの機能名を `components` に加えてください。
 
 ### バージョン 5 の SDK
 
@@ -1849,7 +1988,7 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 | `PayPalHostedFieldsProvider`、`BraintreePayPalButtons`、`appSwitchWhenAvailable` | 対応なし                                                                                                       |
 | 支払い中も最新の関数が呼ばれる                                                   | クリックした時点の関数が呼ばれる                                                                               |
 
-`PayPalProvider` と `PayPalOneTimePaymentButton` は、バージョン 6 の SDK 用の名前です。React 版では、`@paypal/react-paypal-js` のバージョン 11 か、バージョン 9 と 10 の `@paypal/react-paypal-js/sdk-v6` にあります。ほかの支払い方法のボタンには対応していません。
+`PayPalProvider` と `PayPalOneTimePaymentButton` は、バージョン 6 の SDK 用の名前です。React 版では、`@paypal/react-paypal-js` のバージョン 11 か、バージョン 9 と 10 の `@paypal/react-paypal-js/sdk-v6` にあります。ほかのボタンと、それぞれの `use…Session` 関数も、同じ名前です。Apple Pay、Google Pay、後払いの案内の表示、国ごとの支払い方法には対応していません。
 
 | React（バージョン 6）                                                           | Svelte                                                                                                                   |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -2111,7 +2250,7 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -2155,6 +2294,7 @@ onMount(async () => {
 | `GoogleLogin`                                                                                                                                                | `img-src`                                             | `data:`                                                                                                     |
 | `PayPalProvider`                                                                                                                                             | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`                                                                                    |
 | `environment="sandbox"` の `PayPalProvider`                                                                                                                  | `script-src`、`connect-src`、`frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
+| PayPal Credit のボタン                                                                                                                                       | `img-src`                                             | `https://www.paypalobjects.com`                                                                             |
 | `PayPalButtons`                                                                                                                                              | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`。テストでは `https://www.sandbox.paypal.com` も必要                                |
 | `PayPalButtons`                                                                                                                                              | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
 | `PayPalButtons`                                                                                                                                              | `style-src`                                           | `'unsafe-inline'`。`dataCspNonce` を渡すときは、その nonce                                                  |

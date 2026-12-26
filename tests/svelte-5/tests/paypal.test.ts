@@ -1,127 +1,13 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-
-interface StandIn {
-  /** The browser opens no window. PayPal shows a layer on the page then, unless the page wants a window. */
-  blocked?: boolean;
-  fake: { instances: Record<string, unknown>[]; sessions: number; canceled: number; starts: object[] };
-}
+import { click, consoleError, fake, log, ordered, standIn, windows, type StandIn } from './paypal-stand-in';
 
 const API = 'https://www.sandbox.paypal.com/web-sdk/v6/core';
 
-/** Behaves as the real one was measured to do. The window of PayPal is a box on the page. */
-const api = `(() => {
-  // Only the first script of a page counts, and it leaves the older SDK alone
-  if (window.fake) return;
-  window.fake = { instances: [], sessions: 0, canceled: 0, starts: [] };
-  customElements.define('paypal-button', class extends HTMLElement {
-    constructor() {
-      super();
-      this.attachShadow({ mode: 'open' }).innerHTML =
-        '<style>:host { display: inline-block; line-height: 0; vertical-align: middle; width: 135px; height: 45px }' +
-        ':host([type]:not([type=""])) { width: 225px } button { width: 100%; height: 100% }</style><button>PayPal</button>';
-      this.disabled = this.hasAttribute('disabled');
-    }
-    get disabled() { return this.shadowRoot.querySelector('button').disabled; }
-    set disabled(value) { this.shadowRoot.querySelector('button').disabled = !!value; }
-  });
-
-  const session = (options) => {
-    window.fake.sessions++;
-    let box;
-    let ended = false;
-    const close = () => { box?.remove(); ended = true; };
-    const finish = async (name, data, state) => {
-      close();
-      try {
-        await options[name]?.(data);
-      } catch (error) {
-        options.onError?.(error);
-        state = 'error';
-      }
-      options.onComplete?.({ paymentSessionState: state });
-    };
-    const params = new URLSearchParams(location.search);
-    return {
-      async start(mode, order) {
-        // There is an event only in the step of the click, in which browsers allow a window
-        window.fake.starts.push({ ...mode, during: window.event?.type });
-        if (!options.onApprove) throw new Error('the onApprove callback is required for this presentationMode');
-        if (window.blocked && mode.presentationMode === 'popup') throw Object.assign(new Error('unable to open popup'), { code: 'ERR_DEV_UNABLE_TO_OPEN_POPUP' });
-        let orderId = options.orderId;
-        if (mode.presentationMode === 'redirect') return { redirectURL: 'https://paypal.example/' + orderId };
-        box = document.createElement('div');
-        box.className = 'paypal-window';
-        const add = (name, run) => {
-          const button = document.createElement('button');
-          button.textContent = name;
-          button.onclick = run;
-          box.append(button);
-          return button;
-        };
-        // The visitor sees the order before
-        const approve = add('Approve', () => finish('onApprove', { orderId, payerId: 'visitor' }, 'approved'));
-        approve.disabled = true;
-        add('Close', () => finish('onCancel', orderId ? { orderId } : {}, 'canceled'));
-        document.body.append(box);
-        // It looks at the order only when its window is there
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        try {
-          orderId ??= (await order)?.orderId;
-          if (typeof orderId !== 'string') throw new Error('order ID must be a string');
-          approve.disabled = false;
-        } catch (error) {
-          close();
-          throw error;
-        }
-      },
-      cancel() {
-        window.fake.canceled++;
-        if (box && !ended) finish('onCancel', options.orderId ? { orderId: options.orderId } : {}, 'canceled');
-      },
-      destroy: close,
-      hasReturned: () => params.has('token'),
-      async resume() {
-        const orderId = params.get('token');
-        const payerId = params.get('PayerID');
-        await (payerId
-          ? finish('onApprove', { orderId, payerId }, 'approved')
-          : finish('onCancel', { orderId }, 'canceled'));
-      }
-    };
-  };
-
-  window[document.currentScript.dataset.namespace || 'paypal'] ??= {
-    version: '6.74.0',
-    async createInstance(options) {
-      window.fake.instances.push(options);
-      return options.components.includes('paypal-payments') ? { createPayPalOneTimePaymentSession: session } : {};
-    }
-  };
-})();`;
-
-test.beforeEach(async ({ page }) => {
-  await page.route(/paypal\.com\/web-sdk\/v6\/core/, (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: api })
-  );
-});
+test.beforeEach(({ page }) => standIn(page));
 
 const scripts = (page: Page) => page.locator('script[src*="paypal.com/web-sdk"]');
 const paypal = (page: Page) => page.locator('paypal-button').getByRole('button');
-const windows = (page: Page) => page.locator('.paypal-window');
-const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
-const log = (page: Page) => page.locator('output');
-/** The order has reached PayPal. */
-const ordered = (page: Page) => expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
-const fake = (page: Page) => page.evaluate(() => (window as unknown as StandIn).fake);
-
-/** An error in the console. In Firefox its text has no message. */
-const consoleError = (page: Page, message: string) =>
-  page.waitForEvent(
-    'console',
-    async (entry) =>
-      entry.type() === 'error' && (await entry.args()[0]?.evaluate((error: Error) => error.message)) === message
-  );
 
 /** Errors that nobody has caught, for example rejected promises. */
 function watchErrors(page: Page) {
@@ -148,6 +34,17 @@ test('the button loads PayPal when it comes near, and the page does not move', a
   await expect(scripts(page)).toHaveAttribute('src', API);
   expect(await scripts(page).evaluate((script) => (script as HTMLScriptElement).nonce)).toBe('abc');
   expect((await fake(page)).instances).toEqual([{ clientId: 'test', components: ['paypal-payments'] }]);
+});
+
+test('the button works after a client-side navigation', async ({ page }) => {
+  await page.goto('/');
+  // The router of SvelteKit takes this link as well
+  await page.evaluate(() => {
+    document.body.prepend(Object.assign(document.createElement('a'), { href: '/paypal', textContent: 'PayPal' }));
+  });
+  await page.getByRole('link', { name: 'PayPal' }).click();
+  await paypal(page).click();
+  await expect(windows(page)).toHaveCount(1);
 });
 
 test('the visitor approves the payment, or closes PayPal', async ({ page }) => {

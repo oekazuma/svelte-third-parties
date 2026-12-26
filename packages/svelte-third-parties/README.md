@@ -1500,7 +1500,7 @@ With `implicit`, `login` takes an object that changes `scope`, `prompt`, `login_
 
 ## PayPal
 
-`PayPalOneTimePaymentButton` shows the button of [PayPal](https://developer.paypal.com/) and takes a payment. PayPal loads when the button comes near the viewport, and the page keeps its place free until then. It uses version 6 of the SDK of PayPal. For a form with the card on your page, see [card fields](#card-fields), and for `PayPalButtons` [version 5](#version-5-of-the-sdk).
+`PayPalOneTimePaymentButton` shows the button of [PayPal](https://developer.paypal.com/) and takes a payment. PayPal loads when the button comes near the viewport, and the page keeps its place free until then. It uses version 6 of the SDK of PayPal. There are also [card fields](#card-fields) on your page, [other ways to pay](#pay-later-cards-without-an-account-and-other-ways-to-pay), [subscriptions](#subscriptions) and [saved accounts](#saving-a-card-or-an-account). For `PayPalButtons`, see [version 5](#version-5-of-the-sdk).
 
 Create an app in the [dashboard of PayPal](https://developer.paypal.com/dashboard/applications/sandbox). It has a client ID, which is public, and a secret, which must never get into the browser:
 
@@ -1718,7 +1718,7 @@ Another value of the first three rows draws all fields anew, which empties them.
 
 `PayPalCardFieldsProvider` takes `amount`, for example `{ value: '10.00', currencyCode: 'USD' }`, `isCobrandedEligible`, which lets the visitor choose the brand of a card that has two, and these functions: `change`, `focus`, `blur`, `empty`, `notempty`, `validitychange`, `cardtypechange` and `inputsubmit`, which runs at the Enter key. They get `{ data, sender }`: `data.number.isValid` says whether the number is complete, and `data.cards` which cards it can be.
 
-`usePayPalCardFields()` has the `error` when there are no fields, or when PayPal refuses the `amount`. `usePayPalCardFieldsSavePaymentSession()` saves a card without a payment: `submit` takes a [setup token](https://developer.paypal.com/api/payment-tokens/v3) of your server and gives `data.vaultSetupToken`. It needs `clientToken` in place of `clientId`. A `PayPalCardFieldsProvider` either takes payments or saves cards.
+`usePayPalCardFields()` has the `error` when there are no fields, or when PayPal refuses the `amount`. `usePayPalCardFieldsSavePaymentSession()` [saves a card](#saving-a-card-or-an-account) without a payment.
 
 ### Which ways to pay the visitor has
 
@@ -1743,6 +1743,145 @@ When your server has already asked `/v2/payments/find-eligible-methods`, pass it
 
 PayPal gives the access to card fields and to this list once per page, for the first `clientId`. With another one both have an `error` until the page is loaded anew, while buttons go on working.
 
+### Pay Later, cards without an account, and other ways to pay
+
+These buttons go into a `PayPalProvider` too. They take the props of `PayPalOneTimePaymentButton`, apart from what the table says. Name their part in the `components` of the provider:
+
+| Button                                                                               | Part in `components`    | For                                                                                                                 |
+| ------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `PayLaterOneTimePaymentButton`                                                       | `paypal-payments`       | Paying later or in installments. No `type`.                                                                         |
+| `PayPalCreditOneTimePaymentButton`                                                   | `paypal-payments`       | PayPal Credit. No `type`.                                                                                           |
+| `PayPalGuestPaymentButton`                                                           | `paypal-guest-payments` | A card, without an account at PayPal. The form opens below the button. No `type` and no `presentationMode`.         |
+| `VenmoOneTimePaymentButton`                                                          | `venmo-payments`        | Venmo, for visitors in the US. No functions for the shipping, and `presentationMode` is `auto`, `popup` or `modal`. |
+| `PayPalSubscriptionButton`                                                           | `paypal-subscriptions`  | [Subscriptions](#subscriptions), with `createSubscription`. No `redirect` and no `direct-app-switch`.               |
+| `PayPalSavePaymentButton`, `PayPalCreditSavePaymentButton`, `VenmoSavePaymentButton` | the same as for paying  | [Saving an account](#saving-a-card-or-an-account) for later, with `createVaultToken`.                               |
+
+```svelte
+<!-- Buttons.svelte -->
+<script>
+  import {
+    PayLaterOneTimePaymentButton,
+    PayPalGuestPaymentButton,
+    PayPalOneTimePaymentButton,
+    useEligibleMethods
+  } from 'svelte-third-parties/paypal';
+
+  // `createOrder`, `onApprove` and `onError` of the first example
+  const payment = $props();
+
+  useEligibleMethods({ payload: { currencyCode: 'USD', paymentFlow: 'ONE_TIME_PAYMENT' } });
+</script>
+
+<PayPalOneTimePaymentButton {...payment} />
+<PayLaterOneTimePaymentButton {...payment} />
+<PayPalGuestPaymentButton {...payment} />
+```
+
+```svelte
+<PayPalProvider clientId="XYZ" environment="sandbox" components={['paypal-payments', 'paypal-guest-payments']}>
+  <Buttons {createOrder} {onApprove} {onError} />
+</PayPalProvider>
+```
+
+Pay Later and PayPal Credit show their button only when PayPal offers them to the visitor. They need the answer of `useEligibleMethods` in the same provider, or `eligibleMethodsResponse`, and take no space without it. An `{#if}` around them is not necessary. Around the other buttons, `isEligible` tells whether to show them. The last answer counts, so ask with the `paymentFlow` that your buttons have: `ONE_TIME_PAYMENT`, `RECURRING_PAYMENT` or `VAULT_WITHOUT_PAYMENT`. In our tests PayPal offered Credit only for the last two.
+
+Which of them your account can take [depends on its country](https://developer.paypal.com/expanded/eligibility): Pay Later is for the US, the UK, Germany, France, Italy, Spain and Australia, PayPal Credit for the US and the UK, and Venmo for the US. The test environment shows them to visitors in the US with `testBuyerCountry="US"`.
+
+For buttons of your own there are `usePayLaterOneTimePaymentSession`, `usePayPalCreditOneTimePaymentSession`, `usePayPalGuestPaymentSession`, `useVenmoOneTimePaymentSession`, `usePayPalSubscriptionPaymentSession`, `usePayPalSavePaymentSession`, `usePayPalCreditSavePaymentSession` and `useVenmoSavePaymentSession`. The one for guests needs the button of PayPal, below which it opens the form:
+
+```svelte
+<script>
+  import { usePayPalGuestPaymentSession } from 'svelte-third-parties/paypal';
+
+  let { createOrder, onApprove } = $props();
+
+  const session = usePayPalGuestPaymentSession(() => ({ createOrder, onApprove }));
+</script>
+
+<paypal-basic-card-container>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <paypal-basic-card-button bind:this={session.buttonRef.current} onclick={session.handleClick}
+  ></paypal-basic-card-button>
+</paypal-basic-card-container>
+```
+
+With `presentationMode="redirect"` a return for a payment goes to the first button that takes payments, whichever the visitor has used. Give them the same `onApprove`. A return for a saved account goes to the first button that saves one.
+
+### Subscriptions
+
+Create a [plan](https://developer.paypal.com/docs/subscriptions/) at PayPal. Your server creates the subscription with it. Move the `paypal` function of the first example to `src/lib/server/paypal.js` and export it there:
+
+```js
+// src/routes/subscriptions/+server.js
+import { json } from '@sveltejs/kit';
+import { paypal } from '$lib/server/paypal';
+
+export async function POST() {
+  const { id } = await paypal('/v1/billing/subscriptions', { plan_id: 'P-XYZ' });
+  // Remember with the ID who has subscribed
+  return json({ subscriptionId: id });
+}
+```
+
+```svelte
+<PayPalProvider clientId="XYZ" environment="sandbox" components={['paypal-subscriptions']}>
+  <PayPalSubscriptionButton
+    createSubscription={async () => (await fetch('/subscriptions', { method: 'POST' })).json()}
+    onApprove={async () => {
+      message = 'Thank you! We will tell you when your subscription has begun.';
+    }}
+  />
+</PayPalProvider>
+```
+
+`onApprove` proves nothing here either. Before you deliver, let your server send a GET request to `/v1/billing/subscriptions/ID` at PayPal, with the ID that it has remembered: `status` has to be `ACTIVE`. The `paypal` function above sends only POST requests. A [webhook](https://developer.paypal.com/api/rest/webhooks/) tells you when that changes, for example when the visitor cancels.
+
+### Saving a card or an account
+
+To take payments later without the visitor, save the way to pay. That takes two steps on your server: a setup token before the visitor agrees, and its exchange for a payment token after that. Without the exchange nothing is saved. With the same `paypal` function:
+
+```js
+// src/routes/payment-methods/+server.js
+import { json } from '@sveltejs/kit';
+import { paypal } from '$lib/server/paypal';
+
+export async function POST() {
+  const { id } = await paypal('/v3/vault/setup-tokens', {
+    payment_source: {
+      paypal: {
+        usage_type: 'MERCHANT',
+        experience_context: { return_url: 'https://example.com/account', cancel_url: 'https://example.com/account' }
+      }
+    }
+  });
+  return json({ vaultSetupToken: id });
+}
+
+// After the visitor has agreed
+export async function PUT({ request }) {
+  const { vaultSetupToken } = await request.json();
+  const { id } = await paypal('/v3/vault/payment-tokens', {
+    payment_source: { token: { id: vaultSetupToken, type: 'SETUP_TOKEN' } }
+  });
+  // Remember the ID with the account of the visitor. It takes payments, so it must not get into the browser
+  return new Response();
+}
+```
+
+```svelte
+<PayPalSavePaymentButton
+  createVaultToken={async () => (await fetch('/payment-methods', { method: 'POST' })).json()}
+  onApprove={async ({ vaultSetupToken }) => {
+    const response = await fetch('/payment-methods', { method: 'PUT', body: JSON.stringify({ vaultSetupToken }) });
+    if (!response.ok) throw new Error('The account was not saved');
+  }}
+/>
+```
+
+For a card, the setup token has `payment_source: { card: {} }`, and [card fields](#card-fields) take the place of the button. `usePayPalCardFieldsSavePaymentSession()` has a `submit` that takes the setup token. When its `state` is `succeeded`, send `data.vaultSetupToken` to your server for the exchange. Saving a card needs `clientToken` in place of `clientId`, and a `PayPalCardFieldsProvider` either takes payments or saves cards.
+
+Accept only a setup token that your server has created for the same visitor, and let only visitors who are signed in use both routes. For a payment, create an order with the payment token as `vault_id`, for example `payment_source: { paypal: { vault_id: '…' } }`, or `card` in place of `paypal`.
+
 ### `PayPalProvider`
 
 | Prop                                                                                             | Type                        | Description                                                                                                |
@@ -1759,7 +1898,7 @@ PayPal gives the access to card fields and to this list once per page, for the f
 | `dataNamespace`                                                                                  | `string`                    | Name for the SDK on `window`.                                                                              |
 | `nonce`                                                                                          | `string`                    | CSP nonce for the scripts.                                                                                 |
 
-`usePayPal()` loads PayPal after the page and returns an object with `sdkInstance`, `loadingStatus`, which is `pending`, `resolved` or `rejected`, `error` and `isHydrated`. Do not destructure it, because they change. `sdkInstance` has the functions of PayPal that this package has no component for: name their part in `components`, for example `venmo-payments`.
+`usePayPal()` loads PayPal after the page and returns an object with `sdkInstance`, `loadingStatus`, which is `pending`, `resolved` or `rejected`, `error`, `isHydrated` and `eligiblePaymentMethods`, the last answer to `useEligibleMethods`. Do not destructure it, because they change. `sdkInstance` has the functions of PayPal that this package has no component for: name their part in `components`, for example `paypal-messages`.
 
 ### Version 5 of the SDK
 
@@ -1849,7 +1988,7 @@ Neither version touches `window.paypal`, so they do not get in the way of each o
 | `PayPalHostedFieldsProvider`, `BraintreePayPalButtons`, `appSwitchWhenAvailable` | No counterpart                                                                                         |
 | During a payment, the newest functions run                                       | Those of the click run                                                                                 |
 
-`PayPalProvider` and `PayPalOneTimePaymentButton` are those for version 6, in `@paypal/react-paypal-js` 11, or in `@paypal/react-paypal-js/sdk-v6` of versions 9 and 10. The buttons for other ways to pay have no counterpart there:
+`PayPalProvider` and `PayPalOneTimePaymentButton` are those for version 6, in `@paypal/react-paypal-js` 11, or in `@paypal/react-paypal-js/sdk-v6` of versions 9 and 10. The names of the buttons and of their `use…Session` functions are the same. Apple Pay, Google Pay, the messages about Pay Later and the ways to pay of single countries have no counterpart:
 
 | React with version 6                                                            | Svelte                                                                                                                   |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -2111,7 +2250,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly show no booking page there either, and `Tweet` only its link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -2155,6 +2294,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `GoogleLogin`                                                                                                                                      | `img-src`                                             | `data:`                                                                                                     |
 | `PayPalProvider`                                                                                                                                   | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`                                                                                    |
 | `PayPalProvider` with `environment="sandbox"`                                                                                                      | `script-src`, `connect-src`, `frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
+| PayPal Credit buttons                                                                                                                              | `img-src`                                             | `https://www.paypalobjects.com`                                                                             |
 | `PayPalButtons`                                                                                                                                    | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`, and `https://www.sandbox.paypal.com` for tests                                    |
 | `PayPalButtons`                                                                                                                                    | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
 | `PayPalButtons`                                                                                                                                    | `style-src`                                           | `'unsafe-inline'`, or the nonce that you pass as `dataCspNonce`                                             |

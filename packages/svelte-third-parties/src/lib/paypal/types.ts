@@ -62,31 +62,129 @@ export interface PayPalPresentationModeOptions {
   autoRedirect?: { enabled: boolean };
 }
 
-export interface PayPalOneTimePaymentSessionOptions {
-  orderId?: string;
+interface PaymentSessionOptions<Approval, Cancellation = OnCancelDataOneTimePayments> {
   /**
-   * Runs when the visitor has approved the payment. Capture the order on your server here. PayPal waits for the promise
-   * and calls `onError` when it rejects.
+   * Runs when the visitor has approved. Capture the order on your server here, or save there what has been approved.
+   * PayPal waits for the promise and calls `onError` when it rejects.
    */
-  onApprove?: (data: OnApproveDataOneTimePayments) => Promise<void>;
-  onCancel?: (data: OnCancelDataOneTimePayments) => void;
+  onApprove?: (data: Approval) => Promise<void>;
+  onCancel?: (data: Cancellation) => void;
   /** Runs when the payment fails, also when `createOrder` does. */
   onError?: (error: OnErrorData) => void;
   /** Runs last, whatever the result. */
   onComplete?: (data: OnCompleteData) => void;
-  onShippingAddressChange?: (data: OnShippingAddressChangeData) => Promise<void>;
-  onShippingOptionsChange?: (data: OnShippingOptionsChangeData) => Promise<void>;
-  /** Whether PayPal shows that the visitor pays at once (`true`) or on your page after that (`false`). */
-  commit?: boolean;
-  savePayment?: boolean;
   /** Only for `sandbox`. */
   testBuyerCountry?: string;
 }
 
-/** Takes the ID of an order that exists, or `createOrder`, which runs at the click. */
+interface ShippingOptions {
+  onShippingAddressChange?: (data: OnShippingAddressChangeData) => Promise<void>;
+  onShippingOptionsChange?: (data: OnShippingOptionsChangeData) => Promise<void>;
+}
+
+export interface PayPalOneTimePaymentSessionOptions
+  extends PaymentSessionOptions<OnApproveDataOneTimePayments>, ShippingOptions {
+  orderId?: string;
+  /** Whether PayPal shows that the visitor pays at once (`true`) or on your page after that (`false`). */
+  commit?: boolean;
+  savePayment?: boolean;
+}
+
+export interface OnApproveDataSavePayments {
+  vaultSetupToken: string;
+  payerId?: string;
+  fundingSource?: string;
+}
+
+export interface OnCancelDataSavePayments {
+  vaultSetupToken?: string;
+}
+
+export interface SavePaymentSessionOptions extends PaymentSessionOptions<
+  OnApproveDataSavePayments,
+  OnCancelDataSavePayments
+> {
+  vaultSetupToken?: string;
+  clientMetadataId?: string;
+}
+
+export interface OnApproveDataSubscriptions {
+  subscriptionId: string;
+  payerId?: string;
+  fundingSource?: string;
+}
+
+export interface PayPalSubscriptionSessionOptions
+  extends PaymentSessionOptions<OnApproveDataSubscriptions>, ShippingOptions {}
+
+export interface PayPalWarning {
+  code: string;
+  message: string;
+  name: string;
+}
+
+export interface PayPalGuestOneTimePaymentSessionOptions
+  extends PaymentSessionOptions<OnApproveDataOneTimePayments>, ShippingOptions {
+  orderId?: string;
+  onWarn?: (data: PayPalWarning) => void;
+}
+
+export interface VenmoOneTimePaymentSessionOptions extends PaymentSessionOptions<OnApproveDataOneTimePayments> {
+  orderId?: string;
+  savePayment?: boolean;
+}
+
+export interface VenmoSavePaymentSessionOptions extends PaymentSessionOptions<
+  OnApproveDataSavePayments,
+  OnCancelDataSavePayments
+> {
+  vaultSetupToken?: string;
+}
+
+/** The ID of an order that exists, or `createOrder`, which runs at the click. */
+type WithOrder =
+  | { createOrder: () => Promise<{ orderId: string }>; orderId?: never }
+  | { createOrder?: never; orderId: string };
+
+/** A setup token that exists, or `createVaultToken`, which runs at the click. */
+type WithSetupToken =
+  | { createVaultToken: () => Promise<{ vaultSetupToken: string }>; vaultSetupToken?: never }
+  | { createVaultToken?: never; vaultSetupToken: string };
+
 export type UsePayPalOneTimePaymentSessionProps = PayPalPresentationModeOptions &
   Omit<PayPalOneTimePaymentSessionOptions, 'orderId'> &
-  ({ createOrder: () => Promise<{ orderId: string }>; orderId?: never } | { createOrder?: never; orderId: string });
+  WithOrder;
+export type UsePayLaterOneTimePaymentSessionProps = UsePayPalOneTimePaymentSessionProps;
+export type UsePayPalCreditOneTimePaymentSessionProps = UsePayPalOneTimePaymentSessionProps;
+
+export type UsePayPalSavePaymentSessionProps = PayPalPresentationModeOptions &
+  Omit<SavePaymentSessionOptions, 'vaultSetupToken'> &
+  WithSetupToken;
+export type UsePayPalCreditSavePaymentSessionProps = UsePayPalSavePaymentSessionProps;
+
+export type UsePayPalGuestPaymentSessionProps = Pick<PayPalPresentationModeOptions, 'fullPageOverlay'> &
+  Omit<PayPalGuestOneTimePaymentSessionOptions, 'orderId'> &
+  WithOrder;
+
+export interface UsePayPalSubscriptionPaymentSessionProps
+  extends PayPalSubscriptionSessionOptions, Pick<PayPalPresentationModeOptions, 'fullPageOverlay'> {
+  presentationMode?: 'auto' | 'popup' | 'modal' | 'payment-handler';
+  /** Runs at the click. */
+  createSubscription: () => Promise<{ subscriptionId: string }>;
+}
+
+interface VenmoStartOptions extends Pick<PayPalPresentationModeOptions, 'fullPageOverlay'> {
+  presentationMode?: 'auto' | 'popup' | 'modal';
+  /** For tests of Venmo in `sandbox`. PayPal wants to remove it one day. */
+  sandboxSupport?: { enabled: boolean };
+}
+
+export type UseVenmoOneTimePaymentSessionProps = VenmoStartOptions &
+  Omit<VenmoOneTimePaymentSessionOptions, 'orderId'> &
+  WithOrder;
+export type UseVenmoSavePaymentSessionProps = VenmoStartOptions &
+  Omit<VenmoSavePaymentSessionOptions, 'vaultSetupToken'> &
+  WithSetupToken;
 
 export interface OneTimePaymentSession {
   start(
@@ -123,12 +221,30 @@ export interface BasePaymentSessionReturn {
   handleDestroy(): void;
 }
 
-export type PayPalOneTimePaymentButtonProps = UsePayPalOneTimePaymentSessionProps & {
-  /** The label. */
-  type?: 'pay' | 'checkout' | 'buynow' | 'donate' | 'subscribe';
+export interface PayPalGuestPaymentSessionReturn extends BasePaymentSessionReturn {
+  /** For `bind:this` of the `<paypal-basic-card-button>`. */
+  readonly buttonRef: { current: HTMLElement | null };
+}
+
+interface PlainButtonProps {
   disabled?: boolean;
   autoRedirect?: never;
-};
+}
+
+export interface ButtonProps extends PlainButtonProps {
+  /** The label. */
+  type?: 'pay' | 'checkout' | 'buynow' | 'donate' | 'subscribe';
+}
+
+export type PayPalOneTimePaymentButtonProps = UsePayPalOneTimePaymentSessionProps & ButtonProps;
+export type PayPalSavePaymentButtonProps = UsePayPalSavePaymentSessionProps & ButtonProps;
+export type PayPalSubscriptionButtonProps = UsePayPalSubscriptionPaymentSessionProps & ButtonProps;
+export type VenmoOneTimePaymentButtonProps = UseVenmoOneTimePaymentSessionProps & ButtonProps;
+export type VenmoSavePaymentButtonProps = UseVenmoSavePaymentSessionProps & ButtonProps;
+export type PayLaterOneTimePaymentButtonProps = UsePayLaterOneTimePaymentSessionProps & PlainButtonProps;
+export type PayPalCreditOneTimePaymentButtonProps = UsePayPalCreditOneTimePaymentSessionProps & PlainButtonProps;
+export type PayPalCreditSavePaymentButtonProps = UsePayPalCreditSavePaymentSessionProps & PlainButtonProps;
+export type PayPalGuestPaymentButtonProps = UsePayPalGuestPaymentSessionProps & PlainButtonProps;
 
 export interface ScriptOptions {
   /** `clientId` does not select it, and a page can have only one of them. */

@@ -2,7 +2,12 @@
   import { onMount } from 'svelte';
   import { setProvider } from './context.js';
   import { checkAccess, loadPayPal } from './sdk.js';
-  import { INSTANCE_LOADING_STATE, type PayPalProviderProps, type SdkInstance } from './types.js';
+  import {
+    INSTANCE_LOADING_STATE,
+    type EligiblePaymentMethodsOutput,
+    type PayPalProviderProps,
+    type SdkInstance
+  } from './types.js';
 
   let {
     clientId,
@@ -29,6 +34,7 @@
   let accessError = $state.raw<Error | null>(null);
   let isHydrated = $state(false);
   let attempt = $state(0);
+  let answer = $state.raw<{ sdkInstance: SdkInstance; methods: EligiblePaymentMethodsOutput }>();
 
   // As text, because all props count as changed when the page spreads a new object with the same values
   const script = $derived(JSON.stringify({ environment, debug, dataNamespace, nonce }));
@@ -46,6 +52,17 @@
   );
   const kind = $derived(clientToken ? 'clientToken' : 'clientId');
   const credential = $derived(clientToken || clientId);
+
+  /** The answer of the server, for a page that does not ask. */
+  const hydrated = $derived.by(() => {
+    if (!sdkInstance || !eligibleMethodsResponse || accessError) return null;
+    try {
+      return sdkInstance.hydrateEligibleMethods(eligibleMethodsResponse);
+    } catch (reason) {
+      console.error(reason);
+      return null;
+    }
+  });
 
   onMount(() => {
     isHydrated = true;
@@ -102,6 +119,9 @@
     get isHydrated() {
       return isHydrated;
     },
+    get eligiblePaymentMethods() {
+      return answer && answer.sdkInstance === sdkInstance ? answer.methods : hydrated;
+    },
     get eligibleMethodsResponse() {
       return eligibleMethodsResponse;
     },
@@ -110,6 +130,9 @@
     },
     load(failure = error) {
       if (!attempt || (error && error === failure)) attempt++;
+    },
+    share(sdkInstance, methods) {
+      answer = { sdkInstance, methods };
     }
   });
 </script>
