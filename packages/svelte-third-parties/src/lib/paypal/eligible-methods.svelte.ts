@@ -45,7 +45,9 @@ export function useEligibleMethods(
         : findEligibleMethods(sdkInstance, asked);
     ask().then(
       (methods) => {
-        if (current) last = { sdkInstance, payload: asked, methods };
+        if (!current) return;
+        last = { sdkInstance, payload: asked, methods };
+        provider.share(sdkInstance, methods);
       },
       (reason) => {
         if (current) last = { sdkInstance, payload: asked, error: toError(reason) };

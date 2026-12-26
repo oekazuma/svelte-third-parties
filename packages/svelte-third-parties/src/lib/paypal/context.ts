@@ -1,6 +1,11 @@
 import { getContext, onMount, setContext } from 'svelte';
 import { waitFor } from '../load-script.js';
-import type { FindEligiblePaymentMethodsResponse, INSTANCE_LOADING_STATE, SdkInstance } from './types.js';
+import type {
+  EligiblePaymentMethodsOutput,
+  FindEligiblePaymentMethodsResponse,
+  INSTANCE_LOADING_STATE,
+  SdkInstance
+} from './types.js';
 
 export interface PayPalContext {
   /** For what the components do not cover. `null` until PayPal has loaded. */
@@ -9,6 +14,10 @@ export interface PayPalContext {
   readonly error: Error | null;
   /** `false` during server-side rendering and hydration. */
   readonly isHydrated: boolean;
+  /**
+   * The last answer to `useEligibleMethods` in the provider, or that of `eligibleMethodsResponse`. `null` without one.
+   */
+  readonly eligiblePaymentMethods: EligiblePaymentMethodsOutput | null;
 }
 
 export interface Provider extends PayPalContext {
@@ -20,6 +29,8 @@ export interface Provider extends PayPalContext {
    * none, is an older one.
    */
   load(failure?: Error | null): void;
+  /** Gives an answer to the parts that show it. */
+  share(sdkInstance: SdkInstance, methods: EligiblePaymentMethodsOutput): void;
 }
 
 const KEY = Symbol('paypal');
