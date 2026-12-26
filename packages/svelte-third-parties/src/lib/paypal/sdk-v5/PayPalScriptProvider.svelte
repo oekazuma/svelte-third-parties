@@ -12,7 +12,7 @@
 
   let { options, deferLoading = false, children }: PayPalScriptProviderProps = $props();
 
-  let reset = $state.raw<PayPalScriptOptions>();
+  let reset = $state.raw<{ options: PayPalScriptOptions; given?: string }>();
   let wanted = $state(false);
   let attempt = $state(0);
   let sdk = $state.raw<PayPalNamespace | null>(null);
@@ -20,7 +20,7 @@
 
   // As text, because a new object with the same values must not close an open payment
   const given = $derived(toScript(options));
-  const current = $derived(reset ?? options);
+  const current = $derived(reset?.options ?? options);
   const script = $derived(toScript(current));
   const loadingStatus = $derived.by(() => {
     if (error) return SCRIPT_LOADING_STATE.REJECTED;
@@ -32,10 +32,9 @@
     if (!attempt || (error && error === failure)) attempt++;
   }
 
-  // The last change counts, that of the prop or that of `resetOptions`
+  // The last change counts, that of the prop or that of `resetOptions`, also when both come in one step
   $effect.pre(() => {
-    void given;
-    reset = undefined;
+    if (reset && reset.given !== given) reset = undefined;
   });
 
   $effect(() => {
@@ -43,10 +42,10 @@
   });
 
   $effect(() => {
-    if (!attempt || !script) return;
-    let live = true;
     sdk = null;
     error = null;
+    if (!attempt || !script) return;
+    let live = true;
     loadSdk(script).then(
       (value) => {
         if (live) sdk = value;
@@ -93,7 +92,7 @@
       if (!deferLoading) load(failure);
     },
     dispatch(action) {
-      if (action.type === DISPATCH_ACTION.RESET_OPTIONS) reset = action.value;
+      if (action.type === DISPATCH_ACTION.RESET_OPTIONS) reset = { options: action.value, given };
       load(error);
     }
   });

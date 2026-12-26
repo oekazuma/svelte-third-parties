@@ -5,13 +5,32 @@ const toKebabCase = (name: string) =>
   name.replace(/[A-Z]+(?![a-z])|[A-Z]/g, (match, index) => (index ? '-' : '') + match.toLowerCase());
 
 /**
+ * The same text for the same values, also when their keys have another order. Of functions only their presence counts.
+ * JSON alone fails for a `bigint` and for an object that contains itself, which `forceReRender` can have.
+ */
+export function toText(values: unknown): string {
+  const seen = new Map<object, string>();
+  return JSON.stringify(values, (_, value) => {
+    if (typeof value === 'bigint') return `${value}n`;
+    if (typeof value === 'function') return 'function';
+    if (!value || typeof value !== 'object') return value;
+    if (seen.has(value)) return seen.get(value);
+    seen.set(value, `#${seen.size}`);
+    return Array.isArray(value)
+      ? value
+      : Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
+  });
+}
+
+/**
  * The URL and the attributes of the script as text, which is the same for the same options in another order. There is
  * none without a client ID.
  */
 export function toScript({ environment, sdkBaseUrl, ...options }: PayPalScriptOptions): string | undefined {
   const url = new URL(sdkBaseUrl || `https://www.${environment === 'sandbox' ? 'sandbox.' : ''}paypal.com/sdk/js`);
   const attributes = new Map<string, string>();
-  for (const [option, value] of Object.entries(options)) {
+  // Sorted, so that a list in `merchantId` always wins over `dataMerchantId`
+  for (const [option, value] of Object.entries(options).sort()) {
     const text = String(value ?? '');
     if (!text) continue;
     const name = toKebabCase(option);

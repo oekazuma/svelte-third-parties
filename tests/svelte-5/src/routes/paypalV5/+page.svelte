@@ -70,7 +70,7 @@
         class="box"
         {disabled}
         message={{ amount: total }}
-        forceReRender={[has('force') ? total : 0]}
+        forceReRender={[has('force') ? BigInt(total) : 0]}
         fundingSource={has('venmo') ? FUNDING.VENMO : undefined}
       >
         <p id="instead">Not available</p>
@@ -93,11 +93,14 @@
 <button onclick={() => (disabled = !disabled)}>Disable</button>
 <button onclick={() => (deferLoading = false)}>Do not defer</button>
 <button onclick={() => (total += 5)}>More</button>
-<button onclick={() => (buttons = forCart('first'))}>Same buttons</button>
+<button onclick={() => (buttons = { ...forCart('first'), style: { height: 40, layout: 'vertical' } })}
+  >Same buttons</button
+>
 <button onclick={() => (buttons = forCart('second'))}>Other cart</button>
 <button onclick={() => (buttons = { ...buttons, style: { color: 'black' } })}>Black</button>
 <button onclick={() => (settings = { ...settings })}>Same settings</button>
 <button onclick={() => (settings = { ...settings, currency: 'EUR' })}>Euro</button>
 <button onclick={() => (settings = { ...settings, currency: 'USD' })}>Dollar</button>
+<button onclick={() => (settings = { ...settings, clientId: undefined })}>No client</button>
 
 <output>{log.join(' | ')}</output>

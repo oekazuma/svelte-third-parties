@@ -271,6 +271,16 @@ test('the client ID can come later', async ({ page }) => {
   await expect(scripts(page)).toHaveCount(1);
 });
 
+test('without a client ID the buttons of the former one go away', async ({ page }) => {
+  await page.goto('/paypalV5?status');
+  await paypal(page).click();
+  await ordered(page);
+  await click(page, 'No client');
+  await expect(windows(page)).toHaveCount(0);
+  await expect(page.locator('.paypal-buttons')).toHaveCount(0);
+  await expect(page.locator('#status')).toHaveText('isPending pending USD undefined');
+});
+
 test('the page is disabled until the form is valid', async ({ page }) => {
   await page.goto('/paypalV5?form');
   await ready(page);
@@ -408,4 +418,18 @@ test('`resetOptions` and the `options` prop change the currency, and the last on
   await expect(page.locator('#status')).toHaveText('isResolved resolved JPY function');
   await ready(page);
   await expect(scripts(page)).toHaveCount(3);
+});
+
+test('the last of two changes in one step counts', async ({ page }) => {
+  const both = (...names: string[]) =>
+    page.evaluate((names) => {
+      const buttons = [...document.querySelectorAll('button')];
+      for (const name of names) buttons.find((button) => button.textContent === name)!.click();
+    }, names);
+  await page.goto('/paypalV5?status');
+  await ready(page);
+  await both('Euro', 'Yen');
+  await expect(page.locator('#status')).toHaveText('isResolved resolved JPY function');
+  await both('Yen', 'Dollar');
+  await expect(page.locator('#status')).toHaveText('isResolved resolved USD function');
 });

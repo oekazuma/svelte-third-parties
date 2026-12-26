@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { toScript } from '#lib/paypal/sdk-v5/sdk.ts';
+import { toScript, toText } from '#lib/paypal/sdk-v5/sdk.ts';
 
 const parse = (options: Parameters<typeof toScript>[0]) => JSON.parse(toScript(options)!);
 
@@ -38,6 +38,31 @@ test('several merchants go to an attribute', () => {
   ]);
 });
 
+test('a list of merchants wins in any order', () => {
+  const merchantId = ['b', 'c'];
+  const script = toScript({ clientId: 'a', merchantId, dataMerchantId: 'd' });
+  expect(script).toBe(toScript({ dataMerchantId: 'd', merchantId, clientId: 'a' }));
+  expect(JSON.parse(script!)[1]).toEqual([['data-merchant-id', 'b,c']]);
+});
+
 test('there is no script without a client ID', () => {
   expect(toScript({ currency: 'EUR' })).toBeUndefined();
+});
+
+test('the same values give the same text in any order of the keys', () => {
+  expect(toText([{ style: { color: 'gold', height: 40 }, onError: () => 1 }])).toBe(
+    toText([{ onError: () => 2, style: { height: 40, color: 'gold' } }])
+  );
+  expect(toText([1, 2])).not.toBe(toText([2, 1]));
+  expect(toText({ style: { height: 40 } })).not.toBe(toText({ style: { height: 45 } }));
+});
+
+test('values that JSON does not take have a text as well', () => {
+  const cart = (total: bigint) => {
+    const cart = { total, items: [] as object[] };
+    cart.items.push({ cart });
+    return cart;
+  };
+  expect(toText([cart(10n)])).toBe(toText([cart(10n)]));
+  expect(toText([cart(10n)])).not.toBe(toText([cart(15n)]));
 });

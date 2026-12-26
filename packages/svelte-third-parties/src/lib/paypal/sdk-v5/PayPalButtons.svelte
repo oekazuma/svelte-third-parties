@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { whenNear } from '../../load-script.js';
   import { getProvider } from './context.js';
+  import { toText } from './sdk.js';
   import type {
     OnInitActions,
     PayPalButtonsComponent,
@@ -28,17 +29,9 @@
   let init = $state.raw<OnInitActions>();
   let eligible = $state(true);
 
-  // As text, because a new object with the same values must not close an open payment. Of the functions only their
-  // presence counts, because PayPal gets ones that call them.
-  const settings = $derived(
-    JSON.stringify([
-      forceReRender,
-      Object.entries(options)
-        .filter(([name, value]) => value !== undefined && name !== 'message')
-        .map(([name, value]) => [name, typeof value === 'function' ? 'function' : value])
-        .sort()
-    ])
-  );
+  // As text, because a new object with the same values must not close an open payment. Other functions need no new
+  // buttons, because PayPal gets ones that call them.
+  const settings = $derived(toText([forceReRender, { ...options, message: undefined }]));
   const message = $derived(JSON.stringify(options.message));
 
   function draw({ Buttons }: PayPalNamespace): () => void {
