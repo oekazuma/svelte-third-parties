@@ -16,6 +16,7 @@ export function toText(value: unknown, around: object[] = []): string {
   if (around.includes(value)) return `#${around.indexOf(value)}`;
   // For example a `Date`, which has no entries
   if ('toJSON' in value && typeof value.toJSON === 'function') return toText(value.toJSON(), [...around, value]);
+  if (Array.isArray(value)) return `[${value.map((entry) => toText(entry, [...around, value]))}]`;
   const entries = Object.entries(value)
     .filter(([, entry]) => entry !== undefined)
     .map(([name, entry]) => `${JSON.stringify(name)}:${toText(entry, [...around, value])}`);

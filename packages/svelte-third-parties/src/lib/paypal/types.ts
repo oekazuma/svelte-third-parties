@@ -102,6 +102,10 @@ export interface OneTimePaymentSession {
 /** The part of the SDK that the components use. The `components` of the provider add more functions. */
 export interface SdkInstance {
   createPayPalOneTimePaymentSession(options: PayPalOneTimePaymentSessionOptions): OneTimePaymentSession;
+  createCardFieldsOneTimePaymentSession(): CardFieldsSession;
+  createCardFieldsSavePaymentSession(): CardFieldsSession;
+  findEligibleMethods(options?: FindEligibleMethodsOptions): Promise<EligiblePaymentMethodsOutput>;
+  hydrateEligibleMethods(response: FindEligiblePaymentMethodsResponse): EligiblePaymentMethodsOutput;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   [name: string]: any;
 }
@@ -155,7 +159,241 @@ type Credential = string | Promise<string> | undefined;
 
 /** Takes the public client ID or a client token of your server. PayPal starts as soon as there is one. */
 export type PayPalProviderProps = ScriptOptions &
-  InstanceOptions & { children?: Snippet } & (
-    | { clientId: Credential; clientToken?: never }
-    | { clientToken: Credential; clientId?: never }
-  );
+  InstanceOptions & {
+    /**
+     * What the API of PayPal, `/v2/payments/find-eligible-methods`, has given your server. `useEligibleMethods` without a
+     * `payload` takes it in place of a request.
+     */
+    eligibleMethodsResponse?: FindEligiblePaymentMethodsResponse;
+    children?: Snippet;
+  } & ({ clientId: Credential; clientToken?: never } | { clientToken: Credential; clientId?: never });
+
+export type CardFieldType = 'number' | 'expiry' | 'cvv' | 'name';
+
+type StyleSelector =
+  | '.invalid'
+  | '.invalid.focus'
+  | 'input'
+  | 'input.disabled'
+  | 'input.focus'
+  | 'input.invalid'
+  | 'input.valid'
+  | 'input::placeholder'
+  | 'label'
+  | 'label.disabled'
+  | 'label.focus'
+  | 'label.invalid'
+  | 'label.valid'
+  | 'label::placeholder';
+
+type StyleProperty =
+  | 'appearance'
+  | 'background'
+  | 'border'
+  | 'borderRadius'
+  | 'boxShadow'
+  | 'color'
+  | 'direction'
+  | 'font'
+  | 'fontFamily'
+  | 'fontSize'
+  | 'fontSizeAdjust'
+  | 'fontStretch'
+  | 'fontStyle'
+  | 'fontVariant'
+  | 'fontVariantAlternates'
+  | 'fontVariantCaps'
+  | 'fontVariantEastAsian'
+  | 'fontVariantLigatures'
+  | 'fontVariantNumeric'
+  | 'fontWeight'
+  | 'height'
+  | 'letterSpacing'
+  | 'lineHeight'
+  | 'opacity'
+  | 'outline'
+  | 'padding'
+  | 'paddingBottom'
+  | 'paddingLeft'
+  | 'paddingRight'
+  | 'paddingTop'
+  | 'textShadow'
+  | 'transition';
+
+export type MerchantStyleObject = {
+  [selector in StyleSelector]?: { [property in StyleProperty]?: string | number };
+};
+
+/** Other values draw all fields anew, which empties them. */
+export interface CardFieldProps {
+  /** At most 20 characters, as in the other texts. */
+  placeholder?: string;
+  label?: string;
+  /** The styles inside of the field, which the CSS of the page does not reach. */
+  style?: MerchantStyleObject;
+  ariaLabel?: string;
+  ariaDescription?: string;
+  ariaInvalidErrorMessage?: string;
+  /** Class of the element around the field, for example to change its height. */
+  containerClassName?: string;
+  /** CSS for the element around the field. */
+  containerStyles?: string;
+}
+
+export interface FieldState {
+  isEmpty: boolean;
+  isFocused: boolean;
+  isPotentiallyValid: boolean;
+  isValid: boolean;
+}
+
+export interface Card {
+  code: { name: string; size: number };
+  /** For example `Visa`. */
+  niceType: string;
+  /** For example `visa`. */
+  type: string;
+}
+
+export interface EventState {
+  /** The kinds of cards that the number can still have. */
+  cards: Card[];
+  emittedBy: CardFieldType;
+  number: FieldState;
+  cvv: FieldState;
+  expiry: FieldState;
+  name?: FieldState;
+}
+
+export interface EventPayload {
+  data: EventState;
+  sender: CardFieldType;
+}
+
+export type CardFieldsEventHandler = (event: EventPayload) => void;
+
+export interface CardFieldsEventsOptions {
+  blur: CardFieldsEventHandler;
+  cardtypechange: CardFieldsEventHandler;
+  change: CardFieldsEventHandler;
+  empty: CardFieldsEventHandler;
+  focus: CardFieldsEventHandler;
+  /** The visitor has pressed Enter. */
+  inputsubmit: CardFieldsEventHandler;
+  notempty: CardFieldsEventHandler;
+  validitychange: CardFieldsEventHandler;
+}
+
+export interface OrderAmount {
+  currencyCode?: string;
+  value?: string;
+}
+
+export interface PayPalCardFieldsProviderProps extends Partial<CardFieldsEventsOptions> {
+  amount?: OrderAmount;
+  /** Lets the visitor choose the brand of a card that has two. */
+  isCobrandedEligible?: boolean;
+  children?: Snippet;
+}
+
+export interface BillingAddress {
+  addressLine1?: string;
+  addressLine2?: string;
+  adminArea1?: string;
+  adminArea2?: string;
+  countryCode?: string;
+  postalCode?: string;
+}
+
+export interface SubmitOptions {
+  billingAddress?: BillingAddress;
+  /** The name on the card, when there is no field for it. */
+  name?: string;
+}
+
+interface FlowResponse<Data> {
+  data: Data & {
+    errorCode?: string;
+    /** Whether the bank takes over the risk, after a 3D Secure check. */
+    liabilityShift?: string;
+    message?: string;
+  };
+  /** `canceled` when the visitor has closed the 3D Secure check. */
+  state: 'succeeded' | 'canceled' | 'failed';
+}
+
+export type OneTimePaymentFlowResponse = FlowResponse<{ orderId: string }>;
+export type SavePaymentFlowResponse = FlowResponse<{ vaultSetupToken: string }>;
+
+export interface CardFieldsSession {
+  createCardFieldsComponent(options: object): HTMLElement;
+  on(event: keyof CardFieldsEventsOptions, handler: CardFieldsEventHandler): Promise<void>;
+  update(options: object): void;
+  destroy(): void;
+  submit(id: string, options?: SubmitOptions): Promise<OneTimePaymentFlowResponse | SavePaymentFlowResponse>;
+}
+
+export interface UsePayPalCardFieldsOneTimePaymentSessionResult {
+  /**
+   * Sends the card for the order. It never rejects: without an answer it resolves with `undefined`, and `error` has the
+   * reason. A call during a payment sends nothing and gets the same answer.
+   */
+  submit(orderId: string | Promise<string>, options?: SubmitOptions): Promise<OneTimePaymentFlowResponse | undefined>;
+  /** The last answer. */
+  readonly submitResponse: OneTimePaymentFlowResponse | null;
+  readonly error: Error | null;
+}
+
+export interface UsePayPalCardFieldsSavePaymentSessionResult {
+  /** Sends the card for the setup token, as `submit` for a payment does. */
+  submit(
+    vaultSetupToken: string | Promise<string>,
+    options?: SubmitOptions
+  ): Promise<SavePaymentFlowResponse | undefined>;
+  /** The last answer. */
+  readonly submitResponse: SavePaymentFlowResponse | null;
+  readonly error: Error | null;
+}
+
+/** The names that PayPal gives the ways to pay. */
+export type FundingSource =
+  | 'paypal'
+  | 'paylater'
+  | 'credit'
+  | 'venmo'
+  | 'card'
+  | 'advanced_cards'
+  | 'applepay'
+  | 'googlepay'
+  // Keeps the suggestions of the editor
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  | (string & {});
+
+export interface FindEligibleMethodsOptions {
+  amount?: string;
+  currencyCode?: string;
+  paymentFlow?: 'ONE_TIME_PAYMENT' | 'RECURRING_PAYMENT' | 'VAULT_WITH_PAYMENT' | 'VAULT_WITHOUT_PAYMENT';
+}
+
+export interface EligiblePaymentMethodsOutput {
+  /** `card` is the button for guests, `advanced_cards` are the card fields. */
+  isEligible(method: FundingSource): boolean;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getDetails(method: FundingSource): any;
+}
+
+export interface FindEligiblePaymentMethodsResponse {
+  eligible_methods: Record<string, object | undefined>;
+  supplementary_data?: { buyer_country_code?: string };
+}
+
+export interface UseEligibleMethodsOptions {
+  payload?: FindEligibleMethodsOptions;
+}
+
+export interface UseEligibleMethodsResult {
+  /** `null` until PayPal has answered. */
+  readonly eligiblePaymentMethods: EligiblePaymentMethodsOutput | null;
+  readonly isLoading: boolean;
+  readonly error: Error | null;
+}

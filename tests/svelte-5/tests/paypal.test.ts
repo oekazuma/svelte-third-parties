@@ -299,6 +299,29 @@ test('a blocked script is an error, and the next component tries again', async (
   await expect(page.locator('#status')).toHaveText('true resolved');
 });
 
+test('a blocked script is requested once when a button and `usePayPal` ask for it', async ({ page }) => {
+  let requests = 0;
+  await page.route(API, (route) => {
+    requests++;
+    return route.abort();
+  });
+  // The hook waits for the page to load, so the button fails first
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/slow.png', async (route) => {
+    await held;
+    await route.abort();
+  });
+  await page.goto('/paypal?status&slowPage', { waitUntil: 'commit' });
+  await expect(page.locator('#status')).toHaveText(/^true rejected/);
+  release();
+  await page.waitForLoadState('load');
+  // The callback of the hook is ahead of this one
+  await page.evaluate(() => new Promise((resolve) => (window.requestIdleCallback ?? setTimeout)(resolve)));
+  await page.waitForTimeout(300);
+  expect(requests).toBe(1);
+});
+
 test('the test environment and the real one do not mix', async ({ page }) => {
   await page.goto('/paypal?live&status');
   await expect(page.locator('#status').first()).toHaveText('true resolved');

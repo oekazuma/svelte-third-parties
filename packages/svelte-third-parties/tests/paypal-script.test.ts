@@ -54,6 +54,7 @@ test('the same values give the same text in any order of the keys', () => {
     toText([{ onError: () => 2, style: { height: 40, color: 'gold' } }])
   );
   expect(toText([1, 2])).not.toBe(toText([2, 1]));
+  expect(toText([[]])).not.toBe(toText([{}]));
   expect(toText({ style: { height: 40 } })).not.toBe(toText({ style: { height: 45 } }));
 });
 

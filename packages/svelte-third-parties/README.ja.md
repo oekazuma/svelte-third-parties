@@ -1500,7 +1500,7 @@ export const actions = {
 
 ## PayPal
 
-`PayPalOneTimePaymentButton` は、[PayPal](https://developer.paypal.com/) のボタンを表示し、支払いを受け付けます。PayPal は、ボタンが画面に近づいたときに読み込まれます。それまでボタンの場所を空けておくので、ページの表示はずれません。PayPal の SDK はバージョン 6 を使います。`PayPalButtons` については[バージョン 5](#バージョン-5-の-sdk) をご覧ください。
+`PayPalOneTimePaymentButton` は、[PayPal](https://developer.paypal.com/) のボタンを表示し、支払いを受け付けます。PayPal は、ボタンが画面に近づいたときに読み込まれます。それまでボタンの場所を空けておくので、ページの表示はずれません。PayPal の SDK はバージョン 6 を使います。カード番号をページの中で入力してもらう場合は[カードの入力欄](#カードの入力欄)、`PayPalButtons` については[バージョン 5](#バージョン-5-の-sdk) をご覧ください。
 
 [PayPal のダッシュボード](https://developer.paypal.com/dashboard/applications/sandbox)でアプリを作ってください。クライアント ID は公開して構いませんが、シークレットはブラウザに渡してはいけません。
 
@@ -1584,7 +1584,7 @@ export async function PUT({ request }) {
 
 `onApprove` はブラウザで呼ばれるので、支払いの証明にはなりません。商品は、サーバーで代金を受け取ってから渡してください。受け取りの状態が `PENDING` のときは、あとから入金されることがあります。応答が途中で失われたときは、すでに入金されているかもしれません。どちらの場合も、訪問者にもう一度支払うよう求めないでください。結果は [webhook](https://developer.paypal.com/api/rest/webhooks/) で分かります。
 
-`environment="sandbox"` はテスト用です。[PayPal が用意するテスト用アカウント](https://developer.paypal.com/tools/sandbox/accounts/)で支払いを試せます。本番の支払いと、米国以外向けのテストには、PayPal のビジネスアカウントが必要です。本番では `production` を指定し、本番用アプリのクライアント ID とシークレットを使い、サーバーの接続先も変えてください。クライアント ID を変えるだけでは、環境は切り替わりません。一方の環境を読み込んだページでは、ページ全体を読み込み直すまで、もう一方を使えません。`clientId="test"` を指定すると、アカウントがなくてもボタンを表示して PayPal を開けます。支払いはできません。
+`environment="sandbox"` はテスト用です。[PayPal が用意するテスト用アカウント](https://developer.paypal.com/tools/sandbox/accounts/)で支払いを試せます。本番の支払いと、米国以外向けのテストには、PayPal のビジネスアカウントが必要です。本番では `production` を指定し、本番用アプリのクライアント ID とシークレットを使い、サーバーの接続先も変えてください。クライアント ID を変えるだけでは、環境は切り替わりません。一方の環境を読み込んだページでは、ページ全体を読み込み直すまで、もう一方を使えません。`clientId="test"` を指定すると、アカウントがなくてもボタンを表示して PayPal を開けます。支払いはできません。カードの入力欄と `useEligibleMethods` には、自分のクライアント ID が必要です。
 
 ボタンの大きさは、幅 225 ピクセル、高さ 45 ピクセルです。`:global(paypal-button) { width: 100%; }` のように、ボタンに届く CSS で変えられます。
 
@@ -1634,20 +1634,130 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 `presentationMode: 'redirect'` と `autoRedirect: { enabled: false }` を指定すると、`handleClick` は `redirectURL` を返します。ページは移動しません。
 
+### カードの入力欄
+
+訪問者は、あなたのページの中でカードの情報を入力します。PayPal のアカウントは要りません。それぞれの欄は PayPal の `<iframe>` なので、カードの情報があなたのコードに渡ることはありません。[37 か国](https://developer.paypal.com/expanded/eligibility)で使え、日本も含まれます。PayPal のアカウントで、カード払いが許可されている必要があります。PayPal は、欄が画面に近づいたときに読み込まれます。同じプロバイダーでボタンも使う場合は、`components` に `paypal-payments` も加えてください。
+
+```svelte
+<script>
+  import {
+    PayPalCardCvvField,
+    PayPalCardExpiryField,
+    PayPalCardFieldsProvider,
+    PayPalCardNumberField,
+    PayPalProvider
+  } from 'svelte-third-parties/paypal';
+  import Pay from './Pay.svelte';
+</script>
+
+<PayPalProvider clientId="XYZ" environment="sandbox" components={['card-fields']}>
+  <PayPalCardFieldsProvider>
+    <PayPalCardNumberField placeholder="カード番号" />
+    <PayPalCardExpiryField placeholder="月/年" />
+    <PayPalCardCvvField placeholder="CVV" />
+    <Pay />
+  </PayPalCardFieldsProvider>
+</PayPalProvider>
+```
+
+```svelte
+<!-- Pay.svelte -->
+<script>
+  import { usePayPalCardFields, usePayPalCardFieldsOneTimePaymentSession } from 'svelte-third-parties/paypal';
+
+  const card = usePayPalCardFields();
+  const { submit } = usePayPalCardFieldsOneTimePaymentSession();
+
+  let message = $state('');
+  let paying = $state(false);
+
+  const send = (method, body) => fetch('/orders', { method, body: JSON.stringify(body) });
+
+  async function createOrder() {
+    const response = await send('POST');
+    return (await response.json()).orderId;
+  }
+
+  function retry(reason) {
+    message = reason;
+    paying = false;
+  }
+
+  async function pay() {
+    paying = true;
+    const result = await submit(createOrder());
+    if (result?.state === 'canceled') return retry('');
+    if (result?.state !== 'succeeded') return retry('支払いに失敗しました。カードの情報をご確認ください。');
+    const response = await send('PUT', { orderId: result.data.orderId }).catch(() => undefined);
+    if (response?.status === 402) return retry('カードが承認されませんでした。');
+    // 応答がないときも、ボタンは押せないままにする。入金済みかもしれず、もう一度支払うと二重になる
+    message = response?.status === 200 ? 'ありがとうございました。' : '入金を確認できしだい、お知らせします。';
+  }
+</script>
+
+<button onclick={pay} disabled={paying || card.error !== null}>支払う</button>
+<p>{message}</p>
+```
+
+サーバーは最初の例と同じです。ボタンと同じく、支払いの証明になるのは、サーバーでの代金の受け取りです。
+
+`submit` には、注文の ID かその Promise を渡します。オプションとして `billingAddress` と `name` も渡せます。`submit` は reject されません。PayPal から応答があれば、それを返します。応答の `state` は `succeeded`、`failed` のほか、銀行の本人確認を訪問者が閉じたときの `canceled` です。欄が空のときなど、応答がなければ `undefined` を返し、理由はセッションの `error` に入ります。支払い中にもう一度呼んでも、二重には送られず、同じ応答が返ります。支払い中に欄がページから消えると、`error` で終わります。カードの情報は PayPal に届いているかもしれないので、支払いが済んでいるかをサーバーで調べてください。
+
+3D セキュアを使うには、[注文](https://developer.paypal.com/expanded/3d-secure)の `payment_source.card.attributes.verification.method` に `SCA_WHEN_REQUIRED` か `SCA_ALWAYS` を指定します。PayPal は、銀行の本人確認をページの上に表示します。`data.liabilityShift` で、[不正利用の責任を銀行が負うか](https://developer.paypal.com/platforms/checkout/advanced/customize/3d-secure/response-parameters)が分かります。ブラウザから届く値は訪問者が変えられるので、代金を受け取るかどうかはサーバーで判断してください。
+
+`PayPalCardNumberField` は必須です。`PayPalCardExpiryField`、`PayPalCardCvvField`、`PayPalCardNameField` は、`{#if}` などで出し入れできます。どの欄も、次の props を受け取ります。
+
+| Prop                                                      | 型       | 説明                                                                                                                                |
+| --------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `placeholder`、`label`                                    | `string` | 欄の中の文言。20 文字までです。                                                                                                     |
+| `ariaLabel`、`ariaDescription`、`ariaInvalidErrorMessage` | `string` | スクリーンリーダー向けの文言。こちらも 20 文字までです。                                                                            |
+| `style`                                                   | `object` | 欄の中のスタイル。ページの CSS は届かないので、`{ input: { fontSize: '1rem' }, '.invalid': { color: 'red' } }` のように指定します。 |
+| `containerClassName`、`containerStyles`                   | `string` | 欄を囲む要素のクラスと CSS。欄は、この要素と同じ大きさになります。高さは、指定しなければ 3rem です。                                |
+
+最初の 3 行の値を変えると、すべての欄が作り直され、入力した内容は消えます。支払い中に変えた場合は、支払いが終わってから作り直されます。
+
+`PayPalCardFieldsProvider` には、`{ value: '10.00', currencyCode: 'USD' }` のような `amount` と、2 つのブランドを持つカードでブランドを選べるようにする `isCobrandedEligible` を渡せます。`change`、`focus`、`blur`、`empty`、`notempty`、`validitychange`、`cardtypechange` と、Enter キーで呼ばれる `inputsubmit` には、関数を渡します。関数は `{ data, sender }` を受け取ります。番号が正しく入力されたかは `data.number.isValid`、カードの種類の候補は `data.cards` で分かります。
+
+欄を表示できないときや、PayPal が `amount` を受け付けないときは、`usePayPalCardFields()` の `error` に理由が入ります。`usePayPalCardFieldsSavePaymentSession()` は、支払いをせずにカードを保存します。`submit` に、サーバーで作った[セットアップトークン](https://developer.paypal.com/api/payment-tokens/v3)を渡すと、`data.vaultSetupToken` が返ります。この場合は、`clientId` の代わりに `clientToken` が必要です。1 つの `PayPalCardFieldsProvider` でできるのは、支払いか保存のどちらかです。
+
+### 訪問者が使える支払い方法
+
+`useEligibleMethods` は、使える支払い方法を PayPal に問い合わせます。プロバイダーの内側のコンポーネントで使います。
+
+```svelte
+<!-- Methods.svelte -->
+<script>
+  import { useEligibleMethods } from 'svelte-third-parties/paypal';
+
+  const eligible = useEligibleMethods({ payload: { currencyCode: 'USD' } });
+</script>
+
+{#if eligible.eligiblePaymentMethods?.isEligible('advanced_cards')}
+  <p>カードで支払えます。</p>
+{/if}
+```
+
+`payload` には `currencyCode`、`amount`、`paymentFlow` を指定できます。支払い方法の名前は、`paypal`、`venmo`、`paylater`、`credit`、ログインせずに使うカード用ボタンの `card`、カードの入力欄の `advanced_cards` などです。PayPal は、`components` に書いた機能についてだけ答えます。返り値は、`eligiblePaymentMethods`、`isLoading`、`error` を持つオブジェクトです。`eligiblePaymentMethods` は、応答が届くまで `null` です。値は変化するので、分割代入はしないでください。オプションが変化する場合は、オプションを返す関数を渡します。同じ内容の問い合わせは、コンポーネントがいくつあっても 1 回で済みます。
+
+サーバーで `/v2/payments/find-eligible-methods` に問い合わせ済みなら、その応答をプロバイダーの `eligibleMethodsResponse` に渡してください。`payload` のない `useEligibleMethods` は、それを使い、問い合わせをしません。
+
+カードの入力欄とこの問い合わせに必要な許可を、PayPal は 1 つのページで最初の `clientId` にだけ出します。別の `clientId` に変えると、ページ全体を読み込み直すまで、どちらも `error` になります。ボタンはそのまま使えます。
+
 ### `PayPalProvider`
 
-| Prop                                                                                             | 型                          | 説明                                                                                                          |
-| ------------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `clientId`                                                                                       | `string \| Promise<string>` | クライアント ID。PayPal は値が届いてから始まるので、最初は `undefined` でも構いません。                       |
-| `clientToken`                                                                                    | `string \| Promise<string>` | サーバーで発行したクライアントトークン。`clientId` の代わりに指定します。                                     |
-| `environment`                                                                                    | `'sandbox' \| 'production'` | 必須。                                                                                                        |
-| `components`                                                                                     | `string[]`                  | 読み込む [PayPal の機能](https://developer.paypal.com/sdk/js/v6/reference/)。既定値は `['paypal-payments']`。 |
-| `locale`                                                                                         | `string`                    | `ja-JP` などの言語。指定しなければ、ブラウザの言語が使われます。                                              |
-| `pageType`                                                                                       | `string`                    | `checkout` や `product-details` など、PayPal の統計に使われるページの種類。                                   |
-| `merchantId`、`partnerAttributionId`、`clientMetadataId`、`shopperSessionId`、`testBuyerCountry` | `string`                    | そのまま PayPal に渡されます。                                                                                |
-| `debug`                                                                                          | `boolean`                   | PayPal がコンソールに出す情報を増やします。                                                                   |
-| `dataNamespace`                                                                                  | `string`                    | `window` に置く SDK の名前。                                                                                  |
-| `nonce`                                                                                          | `string`                    | スクリプトに付ける CSP の nonce。                                                                             |
+| Prop                                                                                             | 型                          | 説明                                                                                                   |
+| ------------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `clientId`                                                                                       | `string \| Promise<string>` | クライアント ID。PayPal は値が届いてから始まるので、最初は `undefined` でも構いません。                |
+| `clientToken`                                                                                    | `string \| Promise<string>` | サーバーで発行したクライアントトークン。`clientId` の代わりに指定します。                              |
+| `environment`                                                                                    | `'sandbox' \| 'production'` | 必須。                                                                                                 |
+| `components`                                                                                     | `string[]`                  | 読み込む [PayPal の機能](https://developer.paypal.com/sdk/js/set-up)。既定値は `['paypal-payments']`。 |
+| `locale`                                                                                         | `string`                    | `ja-JP` などの言語。指定しなければ、ブラウザの言語が使われます。                                       |
+| `pageType`                                                                                       | `string`                    | `checkout` や `product-details` など、PayPal の統計に使われるページの種類。                            |
+| `merchantId`、`partnerAttributionId`、`clientMetadataId`、`shopperSessionId`、`testBuyerCountry` | `string`                    | そのまま PayPal に渡されます。                                                                         |
+| `eligibleMethodsResponse`                                                                        | `object`                    | サーバーで受け取った、`useEligibleMethods` 用の応答。                                                  |
+| `debug`                                                                                          | `boolean`                   | PayPal がコンソールに出す情報を増やします。                                                            |
+| `dataNamespace`                                                                                  | `string`                    | `window` に置く SDK の名前。                                                                           |
+| `nonce`                                                                                          | `string`                    | スクリプトに付ける CSP の nonce。                                                                      |
 
 `usePayPal()` は、ページの読み込みが終わってから PayPal を読み込み、`sdkInstance`、`loadingStatus`、`error`、`isHydrated` を持つオブジェクトを返します。`loadingStatus` は `pending`、`resolved`、`rejected` のいずれかです。値は変化するので、分割代入はしないでください。このパッケージにコンポーネントがない機能も、`sdkInstance` から使えます。その場合は、`venmo-payments` などの機能名を `components` に加えてください。
 
@@ -1724,31 +1834,37 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 `PayPalScriptProvider` と `PayPalButtons` は、バージョン 5 の SDK 用の名前です。React 版のバージョン 11 では `@paypal/react-paypal-js/sdk-v5`、それより前ではパスなしの `@paypal/react-paypal-js` にあります。
 
-| React（バージョン 5）                                                                                        | Svelte                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `import { PayPalButtons } from '@paypal/react-paypal-js'`                                                    | `import { PayPalButtons } from 'svelte-third-parties/paypal/sdk-v5'`                                           |
-| プロバイダーが PayPal を読み込む                                                                             | 画面に近づいたボタンか `usePayPalScriptReducer` が読み込む                                                     |
-| `const [{ isPending }, dispatch] = usePayPalScriptReducer()`                                                 | `const [paypal, dispatch] = usePayPalScriptReducer()` と `paypal.isPending`                                    |
-| `dispatch({ type: 'resetOptions', value })`                                                                  | 同じ書き方。`options` を変えるだけでも反映されます                                                             |
-| `forceReRender={[style]}`                                                                                    | `style` などの prop には不要                                                                                   |
-| `className`                                                                                                  | `class`                                                                                                        |
-| `options={{ 'client-id': '…' }}`                                                                             | `options={{ clientId: '…' }}`                                                                                  |
-| `window.paypal`                                                                                              | `paypal.sdk`。`options` に `dataNamespace: 'paypal'` を渡しても使えますが、設定の異なる 2 つでは共有できません |
-| `PayPalMarks`、`PayPalMessages`                                                                              | `paypal.sdk.Marks(…)`、`paypal.sdk.Messages(…)`                                                                |
-| `PayPalCardFieldsProvider`、`PayPalHostedFieldsProvider`、`BraintreePayPalButtons`、`appSwitchWhenAvailable` | 対応なし                                                                                                       |
-| 支払い中も最新の関数が呼ばれる                                                                               | クリックした時点の関数が呼ばれる                                                                               |
+| React（バージョン 5）                                                            | Svelte                                                                                                         |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `import { PayPalButtons } from '@paypal/react-paypal-js'`                        | `import { PayPalButtons } from 'svelte-third-parties/paypal/sdk-v5'`                                           |
+| プロバイダーが PayPal を読み込む                                                 | 画面に近づいたボタンか `usePayPalScriptReducer` が読み込む                                                     |
+| `const [{ isPending }, dispatch] = usePayPalScriptReducer()`                     | `const [paypal, dispatch] = usePayPalScriptReducer()` と `paypal.isPending`                                    |
+| `dispatch({ type: 'resetOptions', value })`                                      | 同じ書き方。`options` を変えるだけでも反映されます                                                             |
+| `forceReRender={[style]}`                                                        | `style` などの prop には不要                                                                                   |
+| `className`                                                                      | `class`                                                                                                        |
+| `options={{ 'client-id': '…' }}`                                                 | `options={{ clientId: '…' }}`                                                                                  |
+| `window.paypal`                                                                  | `paypal.sdk`。`options` に `dataNamespace: 'paypal'` を渡しても使えますが、設定の異なる 2 つでは共有できません |
+| `PayPalMarks`、`PayPalMessages`                                                  | `paypal.sdk.Marks(…)`、`paypal.sdk.Messages(…)`                                                                |
+| `PayPalCardFieldsProvider`                                                       | バージョン 6 の[カードの入力欄](#カードの入力欄)                                                               |
+| `PayPalHostedFieldsProvider`、`BraintreePayPalButtons`、`appSwitchWhenAvailable` | 対応なし                                                                                                       |
+| 支払い中も最新の関数が呼ばれる                                                   | クリックした時点の関数が呼ばれる                                                                               |
 
 `PayPalProvider` と `PayPalOneTimePaymentButton` は、バージョン 6 の SDK 用の名前です。React 版では、`@paypal/react-paypal-js` のバージョン 11 か、バージョン 9 と 10 の `@paypal/react-paypal-js/sdk-v6` にあります。ほかの支払い方法のボタンには対応していません。
 
-| React（バージョン 6）                                      | Svelte                                                                                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `import { PayPalProvider } from '@paypal/react-paypal-js'` | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                              |
-| プロバイダーが PayPal を読み込む                           | 画面に近づいたボタン、`usePayPal`、`usePayPalOneTimePaymentSession` のいずれかが読み込む    |
-| `const { loadingStatus } = usePayPal()`                    | `const paypal = usePayPal()` と `paypal.loadingStatus`                                      |
-| `usePayPalOneTimePaymentSession({ orderId, … })`           | 同じ書き方。`usePayPalOneTimePaymentSession(() => ({ orderId, … }))` なら変化が反映されます |
-| `<paypal-button onClick={handleClick}>`                    | `<paypal-button onclick={session.handleClick}>`                                             |
-| `createOrder` が失敗すると `handleClick` が reject する    | `onError` が呼ばれる                                                                        |
-| オプションが変わると PayPal が閉じる                       | 進行中の支払いは、元のオプションのまま続く                                                  |
+| React（バージョン 6）                                                           | Svelte                                                                                                                   |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `import { PayPalProvider } from '@paypal/react-paypal-js'`                      | `import { PayPalProvider } from 'svelte-third-parties/paypal'`                                                           |
+| プロバイダーが PayPal を読み込む                                                | 画面に近づいたボタン、`usePayPal`、`usePayPalOneTimePaymentSession` のいずれかが読み込む                                 |
+| `const { loadingStatus } = usePayPal()`                                         | `const paypal = usePayPal()` と `paypal.loadingStatus`                                                                   |
+| `usePayPalOneTimePaymentSession({ orderId, … })`                                | 同じ書き方。`usePayPalOneTimePaymentSession(() => ({ orderId, … }))` なら変化が反映されます                              |
+| `<paypal-button onClick={handleClick}>`                                         | `<paypal-button onclick={session.handleClick}>`                                                                          |
+| `createOrder` が失敗すると `handleClick` が reject する                         | `onError` が呼ばれる                                                                                                     |
+| `const { submit, submitResponse } = usePayPalCardFieldsOneTimePaymentSession()` | `submit` は同じ書き方で、応答も返します。`submitResponse` は `session.submitResponse` のように、オブジェクトから読みます |
+| カードの欄のオプションを変えても反映されない                                    | 欄が作り直される                                                                                                         |
+| `containerStyles={{ height: '3rem' }}`                                          | `containerStyles="height: 3rem"`                                                                                         |
+| `const { eligiblePaymentMethods } = useEligibleMethods({ payload })`            | `const eligible = useEligibleMethods({ payload })` と `eligible.eligiblePaymentMethods`                                  |
+| `@paypal/react-paypal-js/server` の `fetchEligibleMethods`                      | サーバーから `/v2/payments/find-eligible-methods` に問い合わせる                                                         |
+| オプションが変わると PayPal が閉じる                                            | 進行中の支払いは、元のオプションのまま続く                                                                               |
 
 ## Calendly
 
@@ -1995,56 +2111,56 @@ onMount(async () => {
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly 用のコンポーネントも、そこでは予約ページを表示しません。`Tweet` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
 インラインスクリプトは出力しないので、このパッケージのために `script-src` へ `'unsafe-inline'` や nonce を加える必要はありません。使うコンポーネントに応じて、次のソースを許可してください。`'strict-dynamic'` を使っている場合、これらのコンポーネントの `script-src` のソースは不要です。ポリシーがすでに信頼しているアプリのスクリプトが、これらを追加するためです。
 
-| コンポーネント                                                                                             | ディレクティブ                                        | ソース                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `GoogleTagManager`、`GoogleAnalytics`                                                                      | `script-src`                                          | `https://www.googletagmanager.com`                                                                          |
-| `MetaPixel`                                                                                                | `script-src`                                          | `https://connect.facebook.net`                                                                              |
-| `MetaPixel`                                                                                                | `img-src`、`connect-src`                              | `https://www.facebook.com`                                                                                  |
-| `TikTokPixel`                                                                                              | `script-src`                                          | `https://analytics.tiktok.com`                                                                              |
-| `TikTokPixel`                                                                                              | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
-| `Script`                                                                                                   | `script-src`                                          | `src` のホスト                                                                                              |
-| `YouTubeEmbed`                                                                                             | `script-src`                                          | `https://www.youtube.com`                                                                                   |
-| `YouTubeEmbed`                                                                                             | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                          |
-| `YouTubeEmbed`                                                                                             | `img-src`                                             | `https://i.ytimg.com data:`                                                                                 |
-| `VimeoEmbed`                                                                                               | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
-| `VimeoEmbed`                                                                                               | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
-| `VimeoEmbed`                                                                                               | `connect-src`                                         | `https://vimeo.com`                                                                                         |
-| `Tweet`                                                                                                    | `script-src`、`frame-src`                             | `https://platform.twitter.com`                                                                              |
-| `events` か `getPlayer()` を使う `VimeoEmbed`                                                              | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
-| `GoogleMapsEmbed`                                                                                          | `frame-src`                                           | `https://www.google.com`                                                                                    |
-| `Map`                                                                                                      | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
-| `Map`                                                                                                      | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
-| `Map`                                                                                                      | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
-| `Map`                                                                                                      | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
-| `Map`                                                                                                      | `font-src`                                            | `https://fonts.gstatic.com`                                                                                 |
-| `Map`                                                                                                      | `frame-src`                                           | `https://*.google.com`                                                                                      |
-| `Map`                                                                                                      | `worker-src`                                          | `blob:`                                                                                                     |
-| `Map` のベクター地図                                                                                       | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                        |
-| `StaticMap`                                                                                                | `img-src`                                             | `https://maps.googleapis.com`                                                                               |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
-| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                     | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
-| `HCaptcha`、`HCaptchaProvider`                                                                             | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
-| `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                 | `frame-src`                                           | `https://calendly.com`                                                                                      |
-| `Turnstile`                                                                                                | `script-src`、`frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
-| `GoogleLogin`、`useGoogleOneTapLogin`、`useGoogleLogin`                                                    | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
-| `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `frame-src`、`connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
-| `GoogleLogin`、`useGoogleOneTapLogin`                                                                      | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
-| `GoogleLogin`                                                                                              | `img-src`                                             | `data:`                                                                                                     |
-| `PayPalProvider`                                                                                           | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`                                                                                    |
-| `environment="sandbox"` の `PayPalProvider`                                                                | `script-src`、`connect-src`、`frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
-| `PayPalButtons`                                                                                            | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`。テストでは `https://www.sandbox.paypal.com` も必要                                |
-| `PayPalButtons`                                                                                            | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
-| `PayPalButtons`                                                                                            | `style-src`                                           | `'unsafe-inline'`。`dataCspNonce` を渡すときは、その nonce                                                  |
-| `Cal`、`getCalApi`                                                                                         | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
-| `Cal`、`getCalApi`                                                                                         | `style-src`                                           | `'unsafe-inline'`                                                                                           |
-| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget` | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
+| コンポーネント                                                                                                                                               | ディレクティブ                                        | ソース                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GoogleTagManager`、`GoogleAnalytics`                                                                                                                        | `script-src`                                          | `https://www.googletagmanager.com`                                                                          |
+| `MetaPixel`                                                                                                                                                  | `script-src`                                          | `https://connect.facebook.net`                                                                              |
+| `MetaPixel`                                                                                                                                                  | `img-src`、`connect-src`                              | `https://www.facebook.com`                                                                                  |
+| `TikTokPixel`                                                                                                                                                | `script-src`                                          | `https://analytics.tiktok.com`                                                                              |
+| `TikTokPixel`                                                                                                                                                | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                            |
+| `Script`                                                                                                                                                     | `script-src`                                          | `src` のホスト                                                                                              |
+| `YouTubeEmbed`                                                                                                                                               | `script-src`                                          | `https://www.youtube.com`                                                                                   |
+| `YouTubeEmbed`                                                                                                                                               | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                          |
+| `YouTubeEmbed`                                                                                                                                               | `img-src`                                             | `https://i.ytimg.com data:`                                                                                 |
+| `VimeoEmbed`                                                                                                                                                 | `frame-src`                                           | `https://player.vimeo.com`                                                                                  |
+| `VimeoEmbed`                                                                                                                                                 | `img-src`                                             | `https://i.vimeocdn.com`                                                                                    |
+| `VimeoEmbed`                                                                                                                                                 | `connect-src`                                         | `https://vimeo.com`                                                                                         |
+| `Tweet`                                                                                                                                                      | `script-src`、`frame-src`                             | `https://platform.twitter.com`                                                                              |
+| `events` か `getPlayer()` を使う `VimeoEmbed`                                                                                                                | `script-src`                                          | `https://player.vimeo.com`                                                                                  |
+| `GoogleMapsEmbed`                                                                                                                                            | `frame-src`                                           | `https://www.google.com`                                                                                    |
+| `Map`                                                                                                                                                        | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                      |
+| `Map`                                                                                                                                                        | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:` |
+| `Map`                                                                                                                                                        | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                           |
+| `Map`                                                                                                                                                        | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                              |
+| `Map`                                                                                                                                                        | `font-src`                                            | `https://fonts.gstatic.com`                                                                                 |
+| `Map`                                                                                                                                                        | `frame-src`                                           | `https://*.google.com`                                                                                      |
+| `Map`                                                                                                                                                        | `worker-src`                                          | `blob:`                                                                                                     |
+| `Map` のベクター地図                                                                                                                                         | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                        |
+| `StaticMap`                                                                                                                                                  | `img-src`                                             | `https://maps.googleapis.com`                                                                               |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                       | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                      |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                       | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                 |
+| `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                       | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                         |
+| `HCaptcha`、`HCaptchaProvider`                                                                                                                               | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                               |
+| `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                                                                   | `frame-src`                                           | `https://calendly.com`                                                                                      |
+| `Turnstile`                                                                                                                                                  | `script-src`、`frame-src`                             | `https://challenges.cloudflare.com`                                                                         |
+| `GoogleLogin`、`useGoogleOneTapLogin`、`useGoogleLogin`                                                                                                      | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                    |
+| `GoogleLogin`、`useGoogleOneTapLogin`                                                                                                                        | `frame-src`、`connect-src`                            | `https://accounts.google.com/gsi/`                                                                          |
+| `GoogleLogin`、`useGoogleOneTapLogin`                                                                                                                        | `style-src`                                           | `'unsafe-inline' https://accounts.google.com/gsi/style`                                                     |
+| `GoogleLogin`                                                                                                                                                | `img-src`                                             | `data:`                                                                                                     |
+| `PayPalProvider`                                                                                                                                             | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`                                                                                    |
+| `environment="sandbox"` の `PayPalProvider`                                                                                                                  | `script-src`、`connect-src`、`frame-src`              | `https://www.sandbox.paypal.com https://www.paypal.com`                                                     |
+| `PayPalButtons`                                                                                                                                              | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`。テストでは `https://www.sandbox.paypal.com` も必要                                |
+| `PayPalButtons`                                                                                                                                              | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                       |
+| `PayPalButtons`                                                                                                                                              | `style-src`                                           | `'unsafe-inline'`。`dataCspNonce` を渡すときは、その nonce                                                  |
+| `Cal`、`getCalApi`                                                                                                                                           | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                       |
+| `Cal`、`getCalApi`                                                                                                                                           | `style-src`                                           | `'unsafe-inline'`                                                                                           |
+| `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`style` を使う `InlineWidget`、`containerStyles` を使う PayPal のカードの入力欄 | `style-src-attr`                                      | `'unsafe-inline'`                                                                                           |
 
 バージョン 5 の PayPal の SDK は、ページにインラインスクリプトを追加します。ブラウザに止められないように、`options` の `dataCspNonce` に nonce を渡してください。
 

@@ -44,6 +44,7 @@
 </script>
 
 {#if has('below')}<div style="height: 3000px"></div>{/if}
+{#if has('slowPage')}<img src="/slow.png" alt="" />{/if}
 
 {#if shown}
   <PayPalProvider {...settings}>

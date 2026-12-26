@@ -106,7 +106,9 @@ export function createSession(
   }
 
   onMount(() => {
-    const stop = element && !returns ? whenNear(element(), provider.load) : waitFor('idle', provider.load);
+    const failure = provider.error;
+    const stop =
+      element && !returns ? whenNear(element(), () => provider.load()) : waitFor('idle', () => provider.load(failure));
     return () => {
       removed = true;
       stop();
