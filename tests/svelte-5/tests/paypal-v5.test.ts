@@ -8,6 +8,7 @@ interface StandIn {
 /** Behaves as the real one was measured to do. The window of PayPal is a box on the page. */
 const api = `(() => {
   const name = document.currentScript.dataset.namespace || 'paypal';
+  const currency = new URL(document.currentScript.src).searchParams.get('currency');
   const fake = (window.fake ??= { names: [], drawn: 0, updates: [] });
   fake.names.push(name);
   // Another script with the same name takes away what the former one has drawn, and closes its window without a call
@@ -67,6 +68,7 @@ const api = `(() => {
           root.className = 'paypal-buttons';
           root.style.height = '162px';
           root.dataset.color = options.style?.color ?? 'gold';
+          root.dataset.currency = currency;
           container.append(root);
           drawn.add(close);
           await new Promise((resolve) => setTimeout(resolve, 20));
@@ -103,6 +105,9 @@ const click = (page: Page, name: string) => page.getByRole('button', { name, exa
 const log = (page: Page) => page.locator('output');
 /** PayPal has called `onInit`. */
 const ready = (page: Page, name = '.box') => expect(page.locator(`${name} [data-ready]`)).toBeVisible();
+/** The buttons come from the script for this currency. */
+const readyIn = (page: Page, currency: string) =>
+  expect(page.locator(`.box [data-ready][data-currency="${currency}"]`)).toBeVisible();
 const ordered = (page: Page) => expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
 const fake = (page: Page) => page.evaluate(() => (window as unknown as StandIn).fake);
 
@@ -263,6 +268,31 @@ test('with a name of the page, the former script is loaded again', async ({ page
   await paypal(page).click();
   await click(page, 'Approve');
   await expect(log(page)).toHaveText(/approved/);
+});
+
+test('with a name of the page, a slow script does not take away the buttons of the next one', async ({ page }) => {
+  await page.route(/currency=USD/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.fallback();
+  });
+  const slow = page.waitForRequest(/currency=USD/);
+  await page.goto('/paypalV5?pinned&status');
+  await slow;
+  await click(page, 'Euro');
+  await expect.poll(async () => (await fake(page))?.names.length).toBe(2);
+  await readyIn(page, 'EUR');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.paypal-buttons')).toHaveCount(1);
+  await expect(page.locator('#status')).toHaveText('isResolved resolved EUR function');
+});
+
+test('with a name of the page, the former PayPal does not count for a script that does not run', async ({ page }) => {
+  await page.route(/currency=EUR/, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await page.goto('/paypalV5?pinned&status');
+  await ready(page);
+  await click(page, 'Euro');
+  await expect(page.locator('#status')).toHaveText('isRejected rejected EUR undefined');
+  await expect(log(page)).toHaveText('first error svelte-third-parties: PayPal did not run');
 });
 
 test('the client ID can come later', async ({ page }) => {
@@ -430,6 +460,8 @@ test('the last of two changes in one step counts', async ({ page }) => {
   await ready(page);
   await both('Euro', 'Yen');
   await expect(page.locator('#status')).toHaveText('isResolved resolved JPY function');
+  await readyIn(page, 'JPY');
   await both('Yen', 'Dollar');
   await expect(page.locator('#status')).toHaveText('isResolved resolved USD function');
+  await readyIn(page, 'USD');
 });

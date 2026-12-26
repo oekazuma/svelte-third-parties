@@ -66,3 +66,11 @@ test('values that JSON does not take have a text as well', () => {
   expect(toText([cart(10n)])).toBe(toText([cart(10n)]));
   expect(toText([cart(10n)])).not.toBe(toText([cart(15n)]));
 });
+
+test('a value has a text of its own, and the same one where it is shared', () => {
+  const values = [10, 10n, '10', '10n', () => 1, 'function', null, 'null', new Date(0), new Date(1)];
+  const texts = values.map((value) => toText(value));
+  expect(new Set(texts).size).toBe(texts.length);
+  const style = { height: 40 };
+  expect(toText([[style], { style }])).toBe(toText([[style], { style: { ...style } }]));
+});
