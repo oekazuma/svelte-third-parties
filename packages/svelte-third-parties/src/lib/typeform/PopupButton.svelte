@@ -26,6 +26,7 @@
   bind:this={modal}
   {...props}
   embedType="popup-blank"
+  place="center"
   width={fixed ? width! : side}
   height={fixed ? height! : side}
 />

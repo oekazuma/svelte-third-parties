@@ -2250,6 +2250,42 @@ The ID is the last part of the address of your form, after `/to/`. Typeform show
 
 The Escape key and the button in the corner close the form, and the focus goes back to your button. In a window up to 480 pixels wide, or less than 428 pixels high, the form fills the screen.
 
+`Popover` adds a round button to the corner of the window, and `Sidetab` a tab to its right edge. In a larger window the form opens beside your page, which the visitor can still use:
+
+```svelte
+<script>
+  import { Popover } from 'svelte-third-parties/typeform';
+</script>
+
+<Popover id="your-form-id" tooltip="Any questions?" notificationDays={7} />
+```
+
+Place it once, for example in the root layout. The button appears when the JavaScript of your page has started.
+
+### Forms that open by themselves
+
+With `open` each of the four popups opens by itself, once per page load:
+
+```svelte
+<script>
+  import { PopupButton } from 'svelte-third-parties/typeform';
+</script>
+
+<PopupButton id="your-form-id" open="scroll" openValue={60} preventReopenOnClose />
+```
+
+| `open`   | Opens                                                 | `openValue`                                                  |
+| -------- | ----------------------------------------------------- | ------------------------------------------------------------ |
+| `load`   | At once                                               | Not used                                                     |
+| `time`   | After some time                                       | Milliseconds                                                 |
+| `scroll` | When the visitor has scrolled this far, or to the end | Percent of the page. Without it only the end counts          |
+| `exit`   | When the mouse leaves the page towards the top        | Distance from the top of the window in pixels, such as `20`. |
+
+- `PopupButton` and `SliderButton` show no button when they have `open` and no content.
+- When the visitor opens the form first, it does not open by itself any more.
+- `Popover` and `Sidetab` do not take the focus from a visitor who is typing in your page. The other two, and every form in a small window, cover the page and take it.
+- A finger on a touch screen does not count for `exit`, only a mouse or a pen.
+
 ### Props of the forms
 
 `Widget`:
@@ -2267,19 +2303,43 @@ The Escape key and the button in the corner close the form, and the focus goes b
 
 `PopupButton` and `SliderButton`:
 
-| Prop              | Component      | Type                | Description                                                                                                |
-| ----------------- | -------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `class`, `style`  | Both           | `string`            | For the button.                                                                                            |
-| `buttonProps`     | Both           | `object`            | Other attributes for the button. Your `onclick` runs too.                                                  |
-| `as`              | Both           | `string`            | Another element in place of the `button`, such as `a`.                                                     |
-| `autoClose`       | Both           | `boolean \| number` | Closes the form after the visitor has sent it, with a number after so many milliseconds. The least is 500. |
-| `keepSession`     | Both           | `boolean`           | Lets the visitor go on with the same question after closing the form.                                      |
-| `size`            | `PopupButton`  | `number`            | Size in percent of the window. Default: `100`, which leaves a border of 40 pixels.                         |
-| `width`, `height` | `PopupButton`  | `number \| string`  | Size of the popup, when both are there.                                                                    |
-| `position`        | `SliderButton` | `string`            | `right`, the default, or `left`.                                                                           |
-| `width`           | `SliderButton` | `number \| string`  | Default: 800 pixels.                                                                                       |
+| Prop              | Component      | Type               | Description                                                                        |
+| ----------------- | -------------- | ------------------ | ---------------------------------------------------------------------------------- |
+| `class`, `style`  | Both           | `string`           | For the button.                                                                    |
+| `buttonProps`     | Both           | `object`           | Other attributes for the button. Your `onclick` runs too.                          |
+| `as`              | Both           | `string`           | Another element in place of the `button`, such as `a`.                             |
+| `size`            | `PopupButton`  | `number`           | Size in percent of the window. Default: `100`, which leaves a border of 40 pixels. |
+| `width`, `height` | `PopupButton`  | `number \| string` | Size of the popup, when both are there.                                            |
+| `position`        | `SliderButton` | `string`           | `right`, the default, or `left`.                                                   |
+| `width`           | `SliderButton` | `number \| string` | Default: 800 pixels.                                                               |
 
-All three take these props:
+`Popover` and `Sidetab`:
+
+| Prop                                | Component | Type                         | Description                                                                                                                                     |
+| ----------------------------------- | --------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `width`, `height`                   | Both      | `number \| string`           | Size of the form. Default: 400 and 580 pixels. A small window makes it smaller.                                                                 |
+| `buttonColor`                       | Both      | `string`                     | Color of the button. Default: `#3a7685`. The icon and the text are black on light colors and white on dark ones.                                |
+| `customIcon`                        | Both      | `string \| Snippet`          | In place of the speech bubble: the address of an image, which starts with `https://`, `/` or `./`, a short text such as an emoji, or a snippet. |
+| `buttonProps`                       | Both      | `object`                     | Other attributes for the button. The `aria-label` of the `Popover` is `Open form` by default.                                                   |
+| `tooltip`                           | `Popover` | `string \| Snippet`          | Message beside the button, until the visitor opens the form or hides the message.                                                               |
+| `notificationDays`                  | `Popover` | `number`                     | Shows a dot on the button. After the visitor has opened the form, it stays away for so many days. The browser keeps that in `localStorage`.     |
+| `buttonText`                        | `Sidetab` | `string \| Snippet`          | Default: `Launch me`.                                                                                                                           |
+| `buttonTextColor`, `buttonTextSize` | `Sidetab` | `string`, `number \| string` | Color of the text and the icon, and their size.                                                                                                 |
+| `buttonWidth`, `buttonHeight`       | `Sidetab` | `number \| string`           | Size of the tab as the visitor sees it. Default: 48 pixels, and as high as the text needs.                                                      |
+| `buttonAlign`                       | `Sidetab` | `string`                     | Where the tab is at the form: `top`, `center`, the default, or `bottom`.                                                                        |
+| `top`, `bottom`                     | `Sidetab` | `number \| string`           | Distance between the form and that edge of the window. By default the form is in the middle.                                                    |
+
+`PopupButton`, `SliderButton`, `Popover` and `Sidetab`:
+
+| Prop                   | Type                | Description                                                                                                                         |
+| ---------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `autoClose`            | `boolean \| number` | Closes the form after the visitor has sent it, with a number after so many milliseconds. The least is 500.                          |
+| `keepSession`          | `boolean`           | Lets the visitor go on with the same question after closing the form.                                                               |
+| `open`, `openValue`    | `string`, `number`  | Open the form by itself, as described above.                                                                                        |
+| `preventReopenOnClose` | `boolean`           | After the visitor has closed the form, it does not open by itself any more until the browser is closed. Sets a cookie on your site. |
+| `respectOpenModals`    | `'all' \| 'same'`   | Does not open the form by itself while another one is open in a popup: `all` for any form, `same` for one with the same ID.         |
+
+All of them take these props:
 
 | Prop                                | Type                     | Description                                                                                                                                                                      |
 | ----------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2314,12 +2374,12 @@ They also take these handlers:
 | `onSubmit`            | `{ formId, responseId }`  | The visitor has sent the form.                                                                     |
 | `onEndingButtonClick` | `{ formId, ref }`         | The visitor uses the button of the last screen. With this handler the button opens nothing itself. |
 | `onDuplicateDetected` | `{ formId }`              | The visitor has answered as often as the form allows.                                              |
-| `onClose`             | Nothing                   | A popup, a slider or the form that fills a phone is closed.                                        |
+| `onClose`             | Nothing                   | A popup or the form that fills a phone is closed.                                                  |
 
 - Another value for the form, such as a hidden field, loads the form again. New objects with the same values and other handlers do not.
 - Hidden fields stay out of the request for the page of the form, but Typeform saves them with the answer. Visitors can change them, so do not rely on them for anything that counts.
 - The browser reports `onSubmit`, so a visitor can make it up. For anything that counts, use the [webhooks](https://www.typeform.com/developers/webhooks/) of Typeform on your server.
-- `bind:this` gives you `refresh()` and `focus()`, and `open()`, `close()` and `toggle()` of `PopupButton` and `SliderButton`.
+- `bind:this` gives you `refresh()` and `focus()`, and for the four popups `open()`, `close()` and `toggle()`.
 
 ### Migrating from `@typeform/embed-react`
 
@@ -2333,7 +2393,9 @@ They also take these handlers:
 | `Widget` loads at once, `lazy` changes that     | `Widget` waits until it is near the viewport, `lazy={false}` changes that |
 | `Widget` has no height of its own               | 500 pixels, unless you set one                                            |
 | `container`                                     | Not needed                                                                |
-| `Popover`, `Sidetab`, `open`, `openValue`       | Not available                                                             |
+| `Popover` is at least 360 pixels wide and high  | 400 by 580 pixels, unless you set `width` and `height`                    |
+| HTML in `customIcon`, `buttonText` or `tooltip` | A snippet. A string is shown as text                                      |
+| `buttonProps={{ ariaLabel }}`                   | `buttonProps={{ 'aria-label': … }}`                                       |
 
 ## Other scripts
 
@@ -2406,7 +2468,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                                                                         | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                                            |
 | `HCaptcha`, `HCaptchaProvider`                                                                                                                                                                 | `script-src`, `frame-src`, `style-src`, `connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                                                  |
 | `InlineWidget`, `PopupButton`, `PopupWidget`, `PopupModal` of Calendly                                                                                                                         | `frame-src`                                           | `https://calendly.com`                                                                                                         |
-| `Widget`, `PopupButton`, `SliderButton` of Typeform                                                                                                                                            | `frame-src`                                           | `https://form.typeform.com`, with `region="eu"` `https://form.typeform.eu`. With `domain` or a whole address as `id`, its host |
+| `Widget`, `PopupButton`, `SliderButton`, `Popover`, `Sidetab` of Typeform                                                                                                                      | `frame-src`                                           | `https://form.typeform.com`, with `region="eu"` `https://form.typeform.eu`. With `domain` or a whole address as `id`, its host |
+| `Popover`, `Sidetab` with an image as `customIcon`                                                                                                                                             | `img-src`                                             | The host of the image, when it is another one                                                                                  |
 | `Turnstile`                                                                                                                                                                                    | `script-src`, `frame-src`                             | `https://challenges.cloudflare.com`                                                                                            |
 | `GoogleLogin`, `useGoogleOneTapLogin`, `useGoogleLogin`                                                                                                                                        | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                                       |
 | `GoogleLogin`, `useGoogleOneTapLogin`                                                                                                                                                          | `frame-src`, `connect-src`                            | `https://accounts.google.com/gsi/`                                                                                             |

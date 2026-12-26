@@ -2250,6 +2250,42 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 フォームは Escape キーと角のボタンで閉じ、フォーカスは元のボタンに戻ります。幅が 480 ピクセル以下か、高さが 428 ピクセル未満のウィンドウでは、フォームが画面全体に広がります。
 
+`Popover` はウィンドウの角に丸いボタンを、`Sidetab` は右端にタブを追加します。大きなウィンドウでは、フォームはページの横に開き、訪問者はページをそのまま使えます。
+
+```svelte
+<script>
+  import { Popover } from 'svelte-third-parties/typeform';
+</script>
+
+<Popover id="your-form-id" tooltip="質問はありますか？" notificationDays={7} />
+```
+
+ルートレイアウトなどに 1 つだけ置いてください。ボタンは、ページの JavaScript が動き始めてから表示されます。
+
+### 自動で開くフォーム
+
+`open` を渡すと、4 種類のポップアップはどれも、ページを読み込むたびに 1 回だけ自動で開きます。
+
+```svelte
+<script>
+  import { PopupButton } from 'svelte-third-parties/typeform';
+</script>
+
+<PopupButton id="your-form-id" open="scroll" openValue={60} preventReopenOnClose />
+```
+
+| `open`   | 開くとき                                           | `openValue`                                                                     |
+| -------- | -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `load`   | すぐ                                               | 使いません                                                                      |
+| `time`   | 一定の時間がたったとき                             | ミリ秒                                                                          |
+| `scroll` | 指定した位置か、ページの最後までスクロールしたとき | ページ全体に対する割合（%）。省略すると、最後までスクロールしたときだけ開きます |
+| `exit`   | マウスがページの上端に向かって出ていくとき         | ウィンドウの上端からの距離（ピクセル）。`20` など                               |
+
+- `PopupButton` と `SliderButton` は、`open` があって中身がないとき、ボタンを表示しません。
+- 訪問者が先にフォームを開いたときは、自動では開きません。
+- `Popover` と `Sidetab` は、ページで入力している訪問者からフォーカスを奪いません。残りの 2 つと、小さなウィンドウで開くフォームは、ページを覆い、フォーカスも移します。
+- `exit` で開くのは、マウスかペンの動きだけです。タッチ画面に指で触れても開きません。
+
 ### フォームの prop
 
 `Widget` の prop は次のとおりです。
@@ -2267,19 +2303,43 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 `PopupButton` と `SliderButton` の prop は次のとおりです。
 
-| Prop              | コンポーネント | 型                  | 説明                                                                                       |
-| ----------------- | -------------- | ------------------- | ------------------------------------------------------------------------------------------ |
-| `class`、`style`  | 両方           | `string`            | ボタンに付けます。                                                                         |
-| `buttonProps`     | 両方           | `object`            | ボタンのそのほかの属性。`onclick` も実行されます。                                         |
-| `as`              | 両方           | `string`            | `button` の代わりに使う要素。`a` など。                                                    |
-| `autoClose`       | 両方           | `boolean \| number` | 送信のあとでフォームを閉じます。数値は閉じるまでのミリ秒で、最短は 500 です。              |
-| `keepSession`     | 両方           | `boolean`           | フォームを閉じたあと、同じ質問から続けられるようにします。                                 |
-| `size`            | `PopupButton`  | `number`            | ウィンドウに対する大きさ（%）。デフォルトは `100` で、周りに 40 ピクセルの余白が残ります。 |
-| `width`、`height` | `PopupButton`  | `number \| string`  | ポップアップの大きさ。両方を指定したときに使われます。                                     |
-| `position`        | `SliderButton` | `string`            | `right`（デフォルト）か `left`。                                                           |
-| `width`           | `SliderButton` | `number \| string`  | デフォルトは 800 ピクセル。                                                                |
+| Prop              | コンポーネント | 型                 | 説明                                                                                       |
+| ----------------- | -------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `class`、`style`  | 両方           | `string`           | ボタンに付けます。                                                                         |
+| `buttonProps`     | 両方           | `object`           | ボタンのそのほかの属性。`onclick` も実行されます。                                         |
+| `as`              | 両方           | `string`           | `button` の代わりに使う要素。`a` など。                                                    |
+| `size`            | `PopupButton`  | `number`           | ウィンドウに対する大きさ（%）。デフォルトは `100` で、周りに 40 ピクセルの余白が残ります。 |
+| `width`、`height` | `PopupButton`  | `number \| string` | ポップアップの大きさ。両方を指定したときに使われます。                                     |
+| `position`        | `SliderButton` | `string`           | `right`（デフォルト）か `left`。                                                           |
+| `width`           | `SliderButton` | `number \| string` | デフォルトは 800 ピクセル。                                                                |
 
-3 つのコンポーネントには、共通して次の prop があります。
+`Popover` と `Sidetab` の prop は次のとおりです。
+
+| Prop                                | コンポーネント | 型                           | 説明                                                                                                                                     |
+| ----------------------------------- | -------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `width`、`height`                   | 両方           | `number \| string`           | フォームの大きさ。デフォルトは 400 と 580 ピクセルです。小さなウィンドウでは、収まるように縮みます。                                     |
+| `buttonColor`                       | 両方           | `string`                     | ボタンの色。デフォルトは `#3a7685` です。アイコンと文字は、明るい色の上では黒、暗い色の上では白になります。                              |
+| `customIcon`                        | 両方           | `string \| Snippet`          | 吹き出しの代わりに表示するもの。`https://`、`/`、`./` のどれかで始まる画像のアドレス、絵文字などの短い文字、またはスニペットを渡します。 |
+| `buttonProps`                       | 両方           | `object`                     | ボタンのそのほかの属性。`Popover` の `aria-label` のデフォルトは `Open form` です。                                                      |
+| `tooltip`                           | `Popover`      | `string \| Snippet`          | ボタンの横のメッセージ。訪問者がフォームを開くか、メッセージを閉じるまで表示します。                                                     |
+| `notificationDays`                  | `Popover`      | `number`                     | ボタンに点を付けます。訪問者がフォームを開くと、指定した日数だけ表示しません。その期限は、ブラウザの `localStorage` に保存されます。     |
+| `buttonText`                        | `Sidetab`      | `string \| Snippet`          | デフォルトは `Launch me`。                                                                                                               |
+| `buttonTextColor`、`buttonTextSize` | `Sidetab`      | `string`、`number \| string` | 文字とアイコンの色と大きさ。                                                                                                             |
+| `buttonWidth`、`buttonHeight`       | `Sidetab`      | `number \| string`           | 画面に見えるタブの幅と高さ。デフォルトの幅は 48 ピクセルで、高さは文字に合わせます。                                                     |
+| `buttonAlign`                       | `Sidetab`      | `string`                     | フォームに対するタブの位置。`top`、`center`（デフォルト）、`bottom`。                                                                    |
+| `top`、`bottom`                     | `Sidetab`      | `number \| string`           | フォームとウィンドウの上端、または下端との距離。デフォルトでは中央に表示します。                                                         |
+
+`PopupButton`、`SliderButton`、`Popover`、`Sidetab` には、共通して次の prop があります。
+
+| Prop                   | 型                  | 説明                                                                                                                                |
+| ---------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `autoClose`            | `boolean \| number` | 送信のあとでフォームを閉じます。数値は閉じるまでのミリ秒で、最短は 500 です。                                                       |
+| `keepSession`          | `boolean`           | フォームを閉じたあと、同じ質問から続けられるようにします。                                                                          |
+| `open`、`openValue`    | `string`、`number`  | 上で説明したように、フォームを自動で開きます。                                                                                      |
+| `preventReopenOnClose` | `boolean`           | 訪問者がフォームを閉じたら、ブラウザを終了するまで自動では開きません。自分のサイトに Cookie を保存します。                          |
+| `respectOpenModals`    | `'all' \| 'same'`   | ほかのフォームがポップアップで開いている間は、自動では開きません。`all` はすべてのフォーム、`same` は同じ ID のフォームが対象です。 |
+
+すべてのコンポーネントには、共通して次の prop があります。
 
 | Prop                                | 型                       | 説明                                                                                                                                                                                     |
 | ----------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2314,26 +2374,28 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `onSubmit`            | `{ formId, responseId }`  | 訪問者がフォームを送信したとき。                                                       |
 | `onEndingButtonClick` | `{ formId, ref }`         | 最後の画面のボタンが押されたとき。このハンドラーを渡すと、ボタン自体は何も開きません。 |
 | `onDuplicateDetected` | `{ formId }`              | 訪問者が、フォームで許された回数だけ回答し終えているとき。                             |
-| `onClose`             | なし                      | ポップアップ、スライダー、スマートフォンで画面全体に広がったフォームが閉じたとき。     |
+| `onClose`             | なし                      | ポップアップか、スマートフォンで画面全体に広がったフォームが閉じたとき。               |
 
 - hidden field などの値が変わると、フォームは読み込み直されます。値が同じ新しいオブジェクトや、別のハンドラーを渡しても、読み込み直しません。
 - hidden field は、フォームのページへのリクエストには含まれません。ただし、Typeform は回答と一緒に保存します。訪問者が書き換えられる値なので、確かさが必要な処理には使わないでください。
 - `onSubmit` はブラウザが知らせるので、訪問者が偽ることもできます。確かさが必要な処理には、サーバーで Typeform の [Webhook](https://www.typeform.com/developers/webhooks/) を使ってください。
-- `bind:this` で `refresh()` と `focus()` を呼び出せます。`PopupButton` と `SliderButton` には、`open()`、`close()`、`toggle()` もあります。
+- `bind:this` で `refresh()` と `focus()` を呼び出せます。4 種類のポップアップには、`open()`、`close()`、`toggle()` もあります。
 
 ### `@typeform/embed-react` からの移行
 
-| React                                       | Svelte                                                                              |
-| ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `import { … } from '@typeform/embed-react'` | `import { … } from 'svelte-third-parties/typeform'`                                 |
-| `style={{ height: '600px' }}`               | `style="height: 600px"`                                                             |
-| `className`                                 | `class`                                                                             |
-| `embedRef={ref}` と `ref.current.open()`    | `bind:this={popup}` と `popup.open()`                                               |
-| 開く処理を置き換える `buttonProps.onClick`  | `buttonProps` の `onclick` は、フォームが開く前に実行されます                       |
-| `Widget` はすぐ読み込み、`lazy` で遅らせる  | `Widget` は表示領域に近づくまで待ちます。すぐ読み込むには `lazy={false}` を渡します |
-| `Widget` に決まった高さがない               | 高さを指定しなければ 500 ピクセル                                                   |
-| `container`                                 | 不要                                                                                |
-| `Popover`、`Sidetab`、`open`、`openValue`   | ありません                                                                          |
+| React                                         | Svelte                                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `import { … } from '@typeform/embed-react'`   | `import { … } from 'svelte-third-parties/typeform'`                                 |
+| `style={{ height: '600px' }}`                 | `style="height: 600px"`                                                             |
+| `className`                                   | `class`                                                                             |
+| `embedRef={ref}` と `ref.current.open()`      | `bind:this={popup}` と `popup.open()`                                               |
+| 開く処理を置き換える `buttonProps.onClick`    | `buttonProps` の `onclick` は、フォームが開く前に実行されます                       |
+| `Widget` はすぐ読み込み、`lazy` で遅らせる    | `Widget` は表示領域に近づくまで待ちます。すぐ読み込むには `lazy={false}` を渡します |
+| `Widget` に決まった高さがない                 | 高さを指定しなければ 500 ピクセル                                                   |
+| `container`                                   | 不要                                                                                |
+| `Popover` の幅と高さは 360 ピクセル以上       | `width` と `height` を指定しなければ、400 × 580 ピクセル                            |
+| `customIcon`、`buttonText`、`tooltip` の HTML | スニペットを渡します。文字列は、そのまま文字として表示します                        |
+| `buttonProps={{ ariaLabel }}`                 | `buttonProps={{ 'aria-label': … }}`                                                 |
 
 ## そのほかのスクリプト
 
@@ -2406,7 +2468,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                                                                           | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                                                  |
 | `HCaptcha`、`HCaptchaProvider`                                                                                                                                                                                   | `script-src`、`frame-src`、`style-src`、`connect-src` | `https://hcaptcha.com https://*.hcaptcha.com`                                                                                        |
 | Calendly の `InlineWidget`、`PopupButton`、`PopupWidget`、`PopupModal`                                                                                                                                           | `frame-src`                                           | `https://calendly.com`                                                                                                               |
-| Typeform の `Widget`、`PopupButton`、`SliderButton`                                                                                                                                                              | `frame-src`                                           | `https://form.typeform.com`。`region="eu"` では `https://form.typeform.eu`。`domain` か、`id` にアドレス全体を渡すときは、そのホスト |
+| Typeform の `Widget`、`PopupButton`、`SliderButton`、`Popover`、`Sidetab`                                                                                                                                        | `frame-src`                                           | `https://form.typeform.com`。`region="eu"` では `https://form.typeform.eu`。`domain` か、`id` にアドレス全体を渡すときは、そのホスト |
+| `customIcon` に画像を渡した `Popover`、`Sidetab`                                                                                                                                                                 | `img-src`                                             | 画像のホスト（別のホストにあるとき）                                                                                                 |
 | `Turnstile`                                                                                                                                                                                                      | `script-src`、`frame-src`                             | `https://challenges.cloudflare.com`                                                                                                  |
 | `GoogleLogin`、`useGoogleOneTapLogin`、`useGoogleLogin`                                                                                                                                                          | `script-src`                                          | `https://accounts.google.com/gsi/client`                                                                                             |
 | `GoogleLogin`、`useGoogleOneTapLogin`                                                                                                                                                                            | `frame-src`、`connect-src`                            | `https://accounts.google.com/gsi/`                                                                                                   |
