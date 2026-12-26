@@ -164,7 +164,7 @@ const api = `(() => {
         ...Object.fromEntries(functions.map(([method, id]) => [method, session(method, id)])),
         async findEligibleMethods(payload) {
           window.fake.finds.push(payload ?? null);
-          await new Promise((resolve) => setTimeout(resolve, 200));
+          await new Promise((resolve) => (window.held ? (window.answer = resolve) : setTimeout(resolve, 200)));
           if (payload?.currencyCode === 'JPY') return methods({ paypal: {} });
           return methods(
             payload?.paymentFlow === 'VAULT_WITHOUT_PAYMENT'

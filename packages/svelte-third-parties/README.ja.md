@@ -1787,7 +1787,7 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 どの支払い方法を受け付けられるかは、[お店のアカウントの国](https://developer.paypal.com/expanded/eligibility)によって変わります。後払いは米国、英国、ドイツ、フランス、イタリア、スペイン、オーストラリア、PayPal Credit は米国と英国、Venmo は米国が対象です。日本は、どれにも含まれていません。テスト環境では、`testBuyerCountry="US"` を指定すると、米国の訪問者向けの表示を試せます。
 
-自分で用意したボタンには、`usePayLaterOneTimePaymentSession`、`usePayPalCreditOneTimePaymentSession`、`usePayPalGuestPaymentSession`、`useVenmoOneTimePaymentSession`、`usePayPalSubscriptionPaymentSession`、`usePayPalSavePaymentSession`、`usePayPalCreditSavePaymentSession`、`useVenmoSavePaymentSession` を使います。アカウントが要らないカード払いだけは、PayPal のボタンが必要です。入力欄は、その下に開きます。
+自分で用意したボタンには、`usePayLaterOneTimePaymentSession`、`usePayPalCreditOneTimePaymentSession`、`usePayPalGuestPaymentSession`、`useVenmoOneTimePaymentSession`、`usePayPalSubscriptionPaymentSession`、`usePayPalSavePaymentSession`、`usePayPalCreditSavePaymentSession`、`useVenmoSavePaymentSession` を使います。アカウントが要らないカード払いだけは、PayPal のボタンが必要です。入力欄は、その下に開きます。このボタンは、入力欄が開いている間は PayPal が無効にし、閉じると有効に戻します。支払いを始めさせたくないときは、`handleClick` を呼ばないでください。
 
 ```svelte
 <script>
@@ -1809,7 +1809,7 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 ### 定期購入
 
-PayPal で[プラン](https://developer.paypal.com/docs/subscriptions/)を作ってください。サーバーでは、そのプランで定期購入を作ります。最初の例の `paypal` 関数を `src/lib/server/paypal.js` に移し、そこから export して使ってください。
+PayPal で[プラン](https://developer.paypal.com/docs/subscriptions/)を作ってください。サーバーでは、そのプランで定期購入を作ります。最初の例の `API`、`post`、`paypal` を、必要な import と一緒に `src/lib/server/paypal.js` に移し、`paypal` を export して使ってください。
 
 ```js
 // src/routes/subscriptions/+server.js

@@ -77,10 +77,16 @@ for (const [name, tag, label, method, part, data] of buttons) {
 }
 
 test('Pay Later appears when PayPal offers it, and leaves no gap before', async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { held: true }));
+  const answer = async (request: number) => {
+    await expect.poll(async () => (await fake(page)).finds.length).toBe(request);
+    await page.evaluate(() => (window as unknown as { answer(): void }).answer());
+  };
   await page.goto('/paypalMethods?eligible&button=PayLaterOneTimePaymentButton');
   const button = page.locator('paypal-pay-later-button');
   await expect(page.locator('.eligible')).toContainText('loading');
   expect(await button.evaluate((element) => element.getBoundingClientRect().height)).toBe(0);
+  await answer(1);
   await expect(button).toBeVisible();
 
   // PayPal is asked again for another amount. A button that goes away in the meantime would close PayPal.
@@ -89,12 +95,14 @@ test('Pay Later appears when PayPal offers it, and leaves no gap before', async 
   await click(page, 'Other amount');
   await expect(page.locator('.eligible')).toContainText('loading');
   await expect(button).toBeVisible();
+  await answer(2);
+  await expect(page.locator('.eligible')).toContainText('done');
   await click(page, 'Approve');
   await expect(log(page)).toHaveText(/approved$/);
 
   await click(page, 'Yen');
+  await answer(3);
   await expect(button).toBeHidden();
-  expect((await fake(page)).finds).toHaveLength(3);
 });
 
 test('Pay Later appears with the answer that the server has', async ({ page }) => {

@@ -1787,7 +1787,7 @@ Pay Later and PayPal Credit show their button only when PayPal offers them to th
 
 Which of them your account can take [depends on its country](https://developer.paypal.com/expanded/eligibility): Pay Later is for the US, the UK, Germany, France, Italy, Spain and Australia, PayPal Credit for the US and the UK, and Venmo for the US. The test environment shows them to visitors in the US with `testBuyerCountry="US"`.
 
-For buttons of your own there are `usePayLaterOneTimePaymentSession`, `usePayPalCreditOneTimePaymentSession`, `usePayPalGuestPaymentSession`, `useVenmoOneTimePaymentSession`, `usePayPalSubscriptionPaymentSession`, `usePayPalSavePaymentSession`, `usePayPalCreditSavePaymentSession` and `useVenmoSavePaymentSession`. The one for guests needs the button of PayPal, below which it opens the form:
+For buttons of your own there are `usePayLaterOneTimePaymentSession`, `usePayPalCreditOneTimePaymentSession`, `usePayPalGuestPaymentSession`, `useVenmoOneTimePaymentSession`, `usePayPalSubscriptionPaymentSession`, `usePayPalSavePaymentSession`, `usePayPalCreditSavePaymentSession` and `useVenmoSavePaymentSession`. The one for guests needs the button of PayPal, below which it opens the form. PayPal disables that button while the form is open and enables it afterwards, so when there must be no payment, do not call `handleClick`:
 
 ```svelte
 <script>
@@ -1809,7 +1809,7 @@ With `presentationMode="redirect"` a return for a payment goes to the first butt
 
 ### Subscriptions
 
-Create a [plan](https://developer.paypal.com/docs/subscriptions/) at PayPal. Your server creates the subscription with it. Move the `paypal` function of the first example to `src/lib/server/paypal.js` and export it there:
+Create a [plan](https://developer.paypal.com/docs/subscriptions/) at PayPal. Your server creates the subscription with it. Move `API`, `post` and `paypal` of the first example with their imports to `src/lib/server/paypal.js`, and export `paypal` there:
 
 ```js
 // src/routes/subscriptions/+server.js
