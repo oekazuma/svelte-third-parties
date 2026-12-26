@@ -1678,20 +1678,20 @@ The visitor types the card into your page and needs no account at PayPal. Each f
     return (await response.json()).orderId;
   }
 
-  async function pay() {
-    paying = true;
-    message = await tryToPay();
+  function retry(reason) {
+    message = reason;
     paying = false;
   }
 
-  async function tryToPay() {
+  async function pay() {
+    paying = true;
     const result = await submit(createOrder());
-    if (result?.state === 'canceled') return '';
-    if (result?.state !== 'succeeded') return 'The payment has failed. Please check your card.';
+    if (result?.state === 'canceled') return retry('');
+    if (result?.state !== 'succeeded') return retry('The payment has failed. Please check your card.');
     const response = await send('PUT', { orderId: result.data.orderId }).catch(() => undefined);
-    if (response?.status === 402) return 'The card was declined.';
-    // Also without an answer, because the money may have arrived, and another payment would be a second one
-    return response?.status === 200 ? 'Thank you!' : 'We will tell you when your payment has arrived.';
+    if (response?.status === 402) return retry('The card was declined.');
+    // The button stays disabled, also without an answer: the money may have arrived, and another payment would be a second one
+    message = response?.status === 200 ? 'Thank you!' : 'We will tell you when your payment has arrived.';
   }
 </script>
 
@@ -1718,7 +1718,7 @@ Another value of the first three rows draws all fields anew, which empties them.
 
 `PayPalCardFieldsProvider` takes `amount`, for example `{ value: '10.00', currencyCode: 'USD' }`, `isCobrandedEligible`, which lets the visitor choose the brand of a card that has two, and these functions: `change`, `focus`, `blur`, `empty`, `notempty`, `validitychange`, `cardtypechange` and `inputsubmit`, which runs at the Enter key. They get `{ data, sender }`: `data.number.isValid` says whether the number is complete, and `data.cards` which cards it can be.
 
-`usePayPalCardFields()` has the `error` when there are no fields. `usePayPalCardFieldsSavePaymentSession()` saves a card without a payment: `submit` takes a [setup token](https://developer.paypal.com/api/payment-tokens/v3) of your server and gives `data.vaultSetupToken`. It needs `clientToken` in place of `clientId`. A `PayPalCardFieldsProvider` either takes payments or saves cards.
+`usePayPalCardFields()` has the `error` when there are no fields, or when PayPal refuses the `amount`. `usePayPalCardFieldsSavePaymentSession()` saves a card without a payment: `submit` takes a [setup token](https://developer.paypal.com/api/payment-tokens/v3) of your server and gives `data.vaultSetupToken`. It needs `clientToken` in place of `clientId`. A `PayPalCardFieldsProvider` either takes payments or saves cards.
 
 ### Which ways to pay the visitor has
 

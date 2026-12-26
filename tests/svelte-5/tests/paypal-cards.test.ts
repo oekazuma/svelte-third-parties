@@ -58,7 +58,10 @@ const api = `(() => {
       async on(name, run) {
         listeners.push([name, run]);
       },
-      update: (options) => entry.updates.push(options),
+      update(options) {
+        if (options.amount && !/^\\d+(\\.\\d{1,2})?$/.test(options.amount.value)) throw new Error('Invalid amount format');
+        entry.updates.push(options);
+      },
       destroy() {
         destroyed = true;
         for (const field of fields.values()) field.remove();
@@ -91,6 +94,7 @@ const api = `(() => {
   window[document.currentScript.dataset.namespace] = {
     version: '6.74.0',
     async createInstance(options) {
+      await window.held;
       if (window.refuses) throw new Error('no such locale');
       fake.instances.push(options);
       return {
@@ -324,6 +328,20 @@ test('a payment goes on when PayPal refuses the new settings', async ({ page }) 
   await expect(page.locator('#card')).toHaveText('no such locale');
 });
 
+test('while PayPal loads anew, only a payment that has begun goes on', async ({ page }) => {
+  await page.goto('/paypalCards');
+  await field(page, 'number').fill('4111');
+  await pay(page);
+  await page.evaluate(() => Object.assign(window, { held: new Promise(() => {}) }));
+  await click(page, 'Japanese');
+  await click(page, 'Pay');
+  await answer(page, 'succeeded');
+  await expect(log(page)).toHaveText('first number | succeeded order | succeeded order');
+  await click(page, 'Pay');
+  await expect(log(page)).toHaveText(/order \| none .*PayPal has not loaded yet$/);
+  expect(await submits(page)).toBe(1);
+});
+
 test('a second field of one kind takes the place of the first', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/paypalCards?twice');
@@ -343,6 +361,33 @@ test('events reach the latest handlers, and the amount PayPal', async ({ page })
   expect(sessions.map(({ updates }) => updates)).toEqual([
     [{ amount: { value: '10.00', currencyCode: 'USD' } }, { amount: { value: '20.00', currencyCode: 'USD' } }]
   ]);
+});
+
+test('settings that the page removes go away, and wait for the end of a payment', async ({ page }) => {
+  await page.goto('/paypalCards');
+  await field(page, 'number').fill('4111');
+  await pay(page);
+  await click(page, 'No amount');
+  await page.waitForTimeout(100);
+  const updates = async () => (await fake(page)).sessions.map(({ updates }) => updates);
+  expect(await updates()).toEqual([[{ amount: { value: '10.00', currencyCode: 'USD' } }]]);
+  await answer(page, 'succeeded');
+  await expect.poll(updates).toEqual([[{ amount: { value: '10.00', currencyCode: 'USD' } }, {}]]);
+  await expect(field(page, 'number')).toHaveValue('4111');
+});
+
+test('an amount that PayPal refuses is an error, and the visitor can pay', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/paypalCards');
+  await field(page, 'number').fill('4111');
+  await click(page, 'Empty amount');
+  await expect(page.locator('#card')).toHaveText('Invalid amount format');
+  await pay(page);
+  await answer(page, 'succeeded');
+  await expect(page.locator('#result')).toHaveText('succeeded');
+  await click(page, 'Other cart');
+  await expect(page.locator('#card')).toHaveText('fine');
+  expect(errors).toEqual([]);
 });
 
 test('a card is saved with a client token', async ({ page }) => {
@@ -405,4 +450,12 @@ test('another client ID is an error, because PayPal keeps the access of the firs
   const eligible = page.locator('.eligible');
   await expect(eligible.first()).toHaveText('done true');
   await expect(eligible.last()).toHaveText(/^done\s+unknown\s.*already uses PayPal with another clientId/);
+});
+
+test('the answer for one client ID is not that for the next', async ({ page }) => {
+  await page.goto('/paypalCards?eligible');
+  const eligible = page.locator('.eligible');
+  await expect(eligible).toHaveText('done true');
+  await click(page, 'Other shop');
+  await expect(eligible).toHaveText(/^done\s+unknown\s.*already uses PayPal with another clientId/);
 });

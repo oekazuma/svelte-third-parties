@@ -25,6 +25,7 @@
   let numberShown = $state(!has('noNumber'));
   let second = $state(false);
   let locale = $state<string>();
+  let shop = $state('first');
   let number = $state.raw<CardFieldProps>({ placeholder: 'Number', style: { input: { color: 'red' } } });
   let payload = $state.raw<FindEligibleMethodsOptions | undefined>(
     has('hydrated') || has('noPayload') ? undefined : { currencyCode: 'USD' }
@@ -36,7 +37,7 @@
   let answer: (value: string | Error) => void = () => {};
 
   const credential = $derived<Pick<PayPalProviderProps, 'clientId'> | Pick<PayPalProviderProps, 'clientToken'>>(
-    has('token') ? { clientToken: 'token' } : { clientId: 'first' }
+    has('token') ? { clientToken: 'token' } : { clientId: shop }
   );
 
   function order() {
@@ -105,6 +106,9 @@
       change: ({ sender }) => log.push(`second ${sender}`)
     })}>Other cart</button
 >
+<button onclick={() => (card = {})}>No amount</button>
+<button onclick={() => (card = { amount: { value: '', currencyCode: 'USD' } })}>Empty amount</button>
+<button onclick={() => (shop = 'second')}>Other shop</button>
 <button onclick={() => (second = true)}>Second</button>
 <button onclick={() => (payload = { currencyCode: 'USD' })}>Same payload</button>
 <button onclick={() => (payload = { currencyCode: 'XXX' })}>Other payload</button>

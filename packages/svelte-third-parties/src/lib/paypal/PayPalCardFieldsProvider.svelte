@@ -2,12 +2,13 @@
   import { untrack } from 'svelte';
   import { setCardFields, toError, type CardFieldsSessionType } from './card-fields.svelte.js';
   import { getProvider } from './context.js';
-  import type {
-    CardFieldsSession,
-    CardFieldType,
-    PayPalCardFieldsProviderProps,
-    SdkInstance,
-    SubmitOptions
+  import {
+    INSTANCE_LOADING_STATE,
+    type CardFieldsSession,
+    type CardFieldType,
+    type PayPalCardFieldsProviderProps,
+    type SdkInstance,
+    type SubmitOptions
   } from './types.js';
 
   let { amount, isCobrandedEligible, children, ...handlers }: PayPalCardFieldsProviderProps = $props();
@@ -27,6 +28,7 @@
     session: CardFieldsSession;
     /** One element for each type. PayPal makes no second one, and to destroy one removes all of them. */
     fields: Map<CardFieldType, { element: HTMLElement; options: string }>;
+    settings: string;
   }
 
   const provider = getProvider('PayPalCardFieldsProvider');
@@ -46,7 +48,7 @@
   let abandon: (() => void) | undefined;
 
   const error = $derived(missing ?? failure);
-  const update = $derived(JSON.stringify({ amount, isCobrandedEligible }));
+  const settings = $derived(JSON.stringify({ amount, isCobrandedEligible }));
 
   $effect(() => {
     if (error) console.error(error);
@@ -79,7 +81,7 @@
       return;
     }
     for (const event of EVENTS) void session.on(event, (payload) => handlers[event]?.(payload));
-    form = { session, fields: new Map() };
+    form = { session, fields: new Map(), settings: '{}' };
     return () => {
       abandon?.();
       session.destroy();
@@ -88,7 +90,14 @@
   });
 
   $effect(() => {
-    if (update !== '{}') form?.session.update(JSON.parse(update));
+    if (!form || paying || form.settings === settings) return;
+    form.settings = settings;
+    try {
+      form.session.update(JSON.parse(settings));
+      failure = null;
+    } catch (reason) {
+      failure = toError(reason);
+    }
   });
 
   async function pay({ session }: Form, id: string | Promise<string>, options?: SubmitOptions) {
@@ -145,8 +154,10 @@
     async submit(use, id, options) {
       // The page can create an order for each click. Only that of the first one counts.
       void Promise.resolve(id).catch(() => {});
-      if (error) throw error;
-      if (!form) throw new Error('svelte-third-parties: PayPal has not loaded yet');
+      const early = new Error('svelte-third-parties: PayPal has not loaded yet');
+      // With a form, the error is only about its settings. The order has the amount that counts.
+      if (!form) throw error ?? early;
+      if (!payment && provider.loadingStatus === INSTANCE_LOADING_STATE.PENDING) throw early;
       if (use !== type) {
         throw new Error('svelte-third-parties: a PayPalCardFieldsProvider can take a payment or save a card, not both');
       }

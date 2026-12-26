@@ -316,6 +316,8 @@ test('a blocked script is requested once when a button and `usePayPal` ask for i
   await expect(page.locator('#status')).toHaveText(/^true rejected/);
   release();
   await page.waitForLoadState('load');
+  // The callback of the hook is ahead of this one
+  await page.evaluate(() => new Promise((resolve) => (window.requestIdleCallback ?? setTimeout)(resolve)));
   await page.waitForTimeout(300);
   expect(requests).toBe(1);
 });

@@ -1678,20 +1678,20 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
     return (await response.json()).orderId;
   }
 
-  async function pay() {
-    paying = true;
-    message = await tryToPay();
+  function retry(reason) {
+    message = reason;
     paying = false;
   }
 
-  async function tryToPay() {
+  async function pay() {
+    paying = true;
     const result = await submit(createOrder());
-    if (result?.state === 'canceled') return '';
-    if (result?.state !== 'succeeded') return '支払いに失敗しました。カードの情報をご確認ください。';
+    if (result?.state === 'canceled') return retry('');
+    if (result?.state !== 'succeeded') return retry('支払いに失敗しました。カードの情報をご確認ください。');
     const response = await send('PUT', { orderId: result.data.orderId }).catch(() => undefined);
-    if (response?.status === 402) return 'カードが承認されませんでした。';
-    // 応答がないときも、入金済みかもしれない。もう一度支払うと二重になる
-    return response?.status === 200 ? 'ありがとうございました。' : '入金を確認できしだい、お知らせします。';
+    if (response?.status === 402) return retry('カードが承認されませんでした。');
+    // 応答がないときも、ボタンは押せないままにする。入金済みかもしれず、もう一度支払うと二重になる
+    message = response?.status === 200 ? 'ありがとうございました。' : '入金を確認できしだい、お知らせします。';
   }
 </script>
 
@@ -1718,7 +1718,7 @@ PayPal はウィンドウで開きます。`Cross-Origin-Opener-Policy` が `sam
 
 `PayPalCardFieldsProvider` には、`{ value: '10.00', currencyCode: 'USD' }` のような `amount` と、2 つのブランドを持つカードでブランドを選べるようにする `isCobrandedEligible` を渡せます。`change`、`focus`、`blur`、`empty`、`notempty`、`validitychange`、`cardtypechange` と、Enter キーで呼ばれる `inputsubmit` には、関数を渡します。関数は `{ data, sender }` を受け取ります。番号が正しく入力されたかは `data.number.isValid`、カードの種類の候補は `data.cards` で分かります。
 
-欄を表示できないときは、`usePayPalCardFields()` の `error` に理由が入ります。`usePayPalCardFieldsSavePaymentSession()` は、支払いをせずにカードを保存します。`submit` に、サーバーで作った[セットアップトークン](https://developer.paypal.com/api/payment-tokens/v3)を渡すと、`data.vaultSetupToken` が返ります。この場合は、`clientId` の代わりに `clientToken` が必要です。1 つの `PayPalCardFieldsProvider` でできるのは、支払いか保存のどちらかです。
+欄を表示できないときや、PayPal が `amount` を受け付けないときは、`usePayPalCardFields()` の `error` に理由が入ります。`usePayPalCardFieldsSavePaymentSession()` は、支払いをせずにカードを保存します。`submit` に、サーバーで作った[セットアップトークン](https://developer.paypal.com/api/payment-tokens/v3)を渡すと、`data.vaultSetupToken` が返ります。この場合は、`clientId` の代わりに `clientToken` が必要です。1 つの `PayPalCardFieldsProvider` でできるのは、支払いか保存のどちらかです。
 
 ### 訪問者が使える支払い方法
 

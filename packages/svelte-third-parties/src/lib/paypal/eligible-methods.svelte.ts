@@ -3,7 +3,12 @@ import { waitFor } from '../load-script.js';
 import { toError } from './card-fields.svelte.js';
 import { getProvider } from './context.js';
 import { findEligibleMethods } from './sdk.js';
-import type { EligiblePaymentMethodsOutput, UseEligibleMethodsOptions, UseEligibleMethodsResult } from './types.js';
+import type {
+  EligiblePaymentMethodsOutput,
+  SdkInstance,
+  UseEligibleMethodsOptions,
+  UseEligibleMethodsResult
+} from './types.js';
 
 /**
  * Asks PayPal which ways to pay the visitor has. Call it during the initialization of a component inside of
@@ -14,9 +19,14 @@ export function useEligibleMethods(
 ): UseEligibleMethodsResult {
   const provider = getProvider('useEligibleMethods');
   const payload = $derived(JSON.stringify((typeof options === 'function' ? options() : options).payload));
-  let last = $state.raw<{ payload?: string; methods?: EligiblePaymentMethodsOutput; error?: Error }>();
+  let last = $state.raw<{
+    sdkInstance: SdkInstance;
+    payload?: string;
+    methods?: EligiblePaymentMethodsOutput;
+    error?: Error;
+  }>();
 
-  const answer = $derived(last?.payload === payload ? last : undefined);
+  const answer = $derived(last?.sdkInstance === provider.sdkInstance && last?.payload === payload ? last : undefined);
   const error = $derived(provider.error ?? provider.accessError ?? answer?.error ?? null);
 
   onMount(() => {
@@ -35,10 +45,10 @@ export function useEligibleMethods(
         : findEligibleMethods(sdkInstance, asked);
     ask().then(
       (methods) => {
-        if (current) last = { payload: asked, methods };
+        if (current) last = { sdkInstance, payload: asked, methods };
       },
       (reason) => {
-        if (current) last = { payload: asked, error: toError(reason) };
+        if (current) last = { sdkInstance, payload: asked, error: toError(reason) };
       }
     );
     return () => {
