@@ -18,7 +18,7 @@ Run from the repo root. If `vp` is not installed globally, use `pnpm install` an
 
 ```bash
 vp install                 # install workspace deps
-vp run package             # svelte-kit sync && svelte-package && publint (library output -> packages/svelte-third-parties/dist)
+vp run package             # svelte-kit sync && svelte-package && compile with the lowest Svelte && publint (library output -> packages/svelte-third-parties/dist)
 vp run check               # svelte-check across workspaces
 vp run lint                # vp check (Oxfmt + Oxlint) && eslint .
 vp run format              # vp fmt .
@@ -118,6 +118,9 @@ Each vendor has its own entry point: `svelte-third-parties/cal`, `/calendly`, `/
 - Do not move the focus into a form of Typeform when a popup opens. In Safari Escape does nothing then until the visitor clicks or presses Tab. The `embed-focus` message alone moves the focus only to a text field, so `focus` focuses the iframe first.
 - For checks with the real Typeform use its demo form `HLjqXS5W`, always with `enableSandbox`, and send no personal data.
 - `createTweet` of X resolves with nothing for a post that does not exist, and never for an ID that is no number, so `Tweet` checks the ID itself. X adds a post to the end of its element and cannot change it, so each one gets a new element. For checks with the real X use the posts `20` and `1628832338187636740`.
+- Before 5.25.6 the server throws for a component with a `bind:` other than `bind:this` on another component, when `esrap` is 1.4.9. Components of the library therefore pass the value and a handler to each other.
+- Before 5.57.2 Svelte puts a `<svelte:element>` in place again while it hydrates, so the iframe of `GoogleMapsEmbed` loads twice.
+- The app in `tests/svelte-5` needs a recent Svelte, because of SvelteKit 3. To run its tests with an old one, copy it out of the repository and use SvelteKit 2 there. Its pages have types in the markup, `bind:` on components and `<svelte:boundary>`, which Svelte 5.0.0 does not take. The stand-in for PayPal does not observe `disabled`, as the real buttons do, so its tests fail before 5.59.2 although the components work.
 - Code written for `@next/third-parties` must keep working after the import is changed: same names, same props, and every attribute it passes through.
 
 ## Agent skill
@@ -146,6 +149,8 @@ Do **not** bump versions or edit `CHANGELOG.md` manually. `pnpm-workspace.yaml` 
 - **Oxfmt** breaks a single-quoted attribute that contains double quotes (`title='a "b"'`). Move such a value to a variable.
 - **ESLint** runs only on `*.svelte` / `*.svelte.{ts,js}` for `eslint-plugin-svelte`'s template rules. General JS/TS rules belong in Oxlint.
 - Write Svelte 5 with runes. The library supports `svelte ^5.0.0`, so avoid newer syntax such as `{@attach}` (5.29) in `src/lib`.
+- `scripts/compile-lowest.js` compiles `dist` with `svelte-lowest`, which is Svelte 5.0.0 and has to equal the lower end of `peerDependencies`. It finds syntax that is too new, but nothing that only goes wrong at run time.
+- `vitePreprocess({ script: true })` in the `vite.config.ts` of the library takes the types out of the scripts in `dist`, because Svelte before 5.14.4 fails on them with `esrap` 1.4.9, which a new install gets. It leaves the markup alone, so write no types there, for example in the parameters of a `{#snippet}`.
 
 ## Svelte MCP server
 

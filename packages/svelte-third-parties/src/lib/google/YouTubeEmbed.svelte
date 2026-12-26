@@ -58,21 +58,24 @@
 
 <!-- lite-youtube reads its attributes once, so changes need a new element -->
 {#key [videoid, playlabel, params, style, usesApi]}
-  {@const initialCss = untrack(() => css)}
-  <lite-youtube
-    use:load
-    use:restyle={css}
-    {...rest}
-    {videoid}
-    {playlabel}
-    {params}
-    js-api={usesApi || undefined}
-    data-title={rest.title}
-    style={initialCss}
-  >
-    <!-- lite-youtube turns the link into a button -->
-    <a href="https://www.youtube.com/watch?v={id}" class="lyt-playbtn">
-      <span class="lyt-visually-hidden">{playlabel || 'Play'}</span>
-    </a>
-  </lite-youtube>
+  <!-- Before Svelte 5.20.3 `{@const}` cannot be directly inside `{#key}` -->
+  {#if true}
+    {@const initialCss = untrack(() => css)}
+    <lite-youtube
+      use:load
+      use:restyle={css}
+      {...rest}
+      {videoid}
+      {playlabel}
+      {params}
+      js-api={usesApi || undefined}
+      data-title={rest.title}
+      style={initialCss}
+    >
+      <!-- lite-youtube turns the link into a button -->
+      <a href="https://www.youtube.com/watch?v={id}" class="lyt-playbtn">
+        <span class="lyt-visually-hidden">{playlabel || 'Play'}</span>
+      </a>
+    </lite-youtube>
+  {/if}
 {/key}
