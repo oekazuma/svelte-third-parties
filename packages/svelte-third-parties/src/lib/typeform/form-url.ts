@@ -1,6 +1,6 @@
 import { parseHttpsUrl } from '../https-url.js';
 
-export type EmbedType = 'embed-widget' | 'popup-blank' | 'popup-drawer';
+export type EmbedType = 'embed-widget' | 'popup-blank' | 'popup-drawer' | 'popup-popover' | 'popup-side-panel';
 
 export interface FormUrlOptions {
   /** ID of the form, the last part of its address, or the whole `https` address. */
@@ -55,10 +55,10 @@ export interface PageInfo {
   heading: boolean;
 }
 
-/** The form gives it back with every message. The iframe tells the forms apart, so all of them have the same one. */
 /** Typeform's own addresses for forms, in the United States and in Europe. */
 export const FORM_ORIGINS = ['https://form.typeform.com', 'https://form.typeform.eu'];
 
+/** The form gives it back with every message. The iframe tells the forms apart, so all of them have the same one. */
 export const EMBED_ID = 'svelte-third-parties';
 
 export const getPageInfo = (): PageInfo => ({
@@ -69,6 +69,9 @@ export const getPageInfo = (): PageInfo => ({
   cookie: document.cookie,
   heading: !!document.querySelector('h1')
 });
+
+/** The ID alone, also when `id` is the address of the form. */
+export const getFormId = (id: string): string => parseHttpsUrl(id)?.pathname.match(/[^/]+(?=\/?$)/)?.[0] ?? id;
 
 /** The address of the form inside of `page`, or `undefined` when it would not be an `https` URL. */
 export function getFormUrl(

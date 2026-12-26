@@ -19,4 +19,4 @@
   export const focus = () => modal.focus();
 </script>
 
-<ModalButton bind:this={modal} {...props} embedType="popup-drawer" {position} {width} height="100%" />
+<ModalButton bind:this={modal} {...props} embedType="popup-drawer" place={position} {width} height="100%" />

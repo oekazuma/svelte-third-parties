@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vite-plus/test';
-import { getFormUrl, type PageInfo } from '#lib/typeform/form-url.ts';
+import { getFormId, getFormUrl, type PageInfo } from '#lib/typeform/form-url.ts';
 
 const page: PageInfo = { hostname: 'www.example.com', search: '', href: '', title: '', cookie: '', heading: false };
 const parse = (...args: Parameters<typeof getFormUrl>) => {
@@ -170,3 +170,8 @@ test('adds the fields of HubSpot', () => {
     hubspot_utk: 'xyz'
   });
 });
+
+test.each(['abc', 'https://form.typeform.com/to/abc', 'https://you.typeform.com/to/abc/?a=b#name=Ada'])(
+  'finds the ID of the form in %s',
+  (id) => expect(getFormId(id)).toBe('abc')
+);

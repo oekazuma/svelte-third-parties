@@ -1,7 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
-/** Stands in for the form. A test makes it say something with `say`. Like the real one it reports Escape only in popups. */
+/**
+ * Stands in for the form. A test makes it say something with `say`. Like the real one it takes the focus when it is not a
+ * widget, unless its address says otherwise. Safari does not let it.
+ */
 test.beforeEach(({ page }) =>
   page.route(/^https:\/\/form\.typeform\.com\/to\//, (route) =>
     route.fulfill({
@@ -22,6 +25,8 @@ test.beforeEach(({ page }) =>
         say('form-theme', { theme: { backgroundColor: 'rgba(10, 20, 30, 0.5)', color: 'rgb(1, 2, 3)' } });
         addEventListener('load', () => setTimeout(() => {
           root.ready = '';
+          if (params.get('typeform-embed') !== 'embed-widget' && params.get('disable-auto-focus') !== 'true')
+            document.querySelector('input').focus();
           say('form-ready', { isClosed: false });
         }, 50));
       </script>`
@@ -395,8 +400,8 @@ test.describe('popups', () => {
       await button.focus();
       await page.keyboard.press('Enter');
       await expect(page.getByRole('dialog', { name: 'Typeform' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
       await ready(page);
+      expect(await popup(page).evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
       expect(new URL(urls[0]).searchParams.get('typeform-embed')).toBe('popup-blank');
       await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
 
@@ -566,5 +571,409 @@ test.describe('popups', () => {
     await page.locator('button', { hasText: 'Remove' }).dispatchEvent('click');
     await expect(popup(page)).toHaveCount(0);
     await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden');
+  });
+});
+
+test.describe('beside the page', () => {
+  const launcher = (page: Page) => page.getByRole('button', { name: 'Open form' });
+  const tab = (page: Page) => page.getByRole('button', { name: 'Launch me' });
+  const rect = (element: Locator) =>
+    element.evaluate((node) => {
+      const { left, top, right, bottom } = node.getBoundingClientRect();
+      return [left, top, right, bottom].map(Math.round);
+    });
+  const isModal = (page: Page) => popup(page).evaluate((dialog) => dialog.matches(':modal'));
+
+  test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
+
+  test('the server renders nothing that would need inline styles', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    const page = await context.newPage();
+    for (const query of ['', '?custom=red']) {
+      const html = await (await page.goto(`/typeformPopover${query}`))!.text();
+      expect(html).not.toMatch(/<dialog|<iframe|style="(?!height: 3000px|display: contents)/);
+    }
+    await context.close();
+  });
+
+  for (const [name, id, place] of [
+    ['Open form', 'abc', [584, 124, 984, 704]],
+    ['Launch me', 'tab', [600, 110, 1000, 690]]
+  ] as const) {
+    test(`"${name}" shows the form beside a page that stays usable`, async ({ page }) => {
+      await page.setViewportSize({ width: 1000, height: 800 });
+      const urls = loads(page, id);
+      await page.goto('/typeformPopover');
+      const button = page.getByRole('button', { name });
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(urls).toEqual([]);
+
+      await button.press('Enter');
+      await ready(page, id);
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('dialog', { name: 'Typeform' })).toBeVisible();
+      expect(await rect(popup(page))).toEqual(place);
+      expect(await isModal(page)).toBe(false);
+      await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden');
+      await expect(page.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+      await page.getByLabel('Page').fill('still there');
+
+      // The form comes after the button, also for the keyboard
+      await button.focus();
+      await page.keyboard.press('Tab');
+      expect(await popup(page).evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+
+      await button.click();
+      await expect(popup(page)).toHaveCount(0);
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('iframe')).toHaveCount(0);
+      await expect(log(page)).toContainText('close');
+    });
+  }
+
+  test('the page above and below the tab can be clicked', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.goto('/typeformPopover');
+    const covered = (x: number) => page.evaluate((x) => !!document.elementFromPoint(x, 150)?.closest('.sidetab'), x);
+    await expect(tab(page)).toBeVisible();
+    expect(await covered(980)).toBe(false);
+    await tab(page).click();
+    await ready(page, 'tab');
+    expect(await covered(580)).toBe(false);
+    expect(await covered(980)).toBe(true);
+    await tab(page).click();
+    await expect(popup(page)).toHaveCount(0);
+  });
+
+  test('Escape closes the form, and only a visitor who was in it gets back to the button', async ({ page }) => {
+    await page.goto('/typeformPopover');
+    for (const [button, id] of [
+      [launcher(page), 'abc'],
+      [tab(page), 'tab']
+    ] as const) {
+      await button.press('Enter');
+      await ready(page, id);
+      await form(page, id).getByLabel('Answer').click();
+      await page.keyboard.press('Escape');
+      await expect(popup(page)).toHaveCount(0);
+      await expect(button).toBeFocused();
+
+      await button.press('Enter');
+      await ready(page, id);
+      await page.getByLabel('Page').click();
+      await page.keyboard.press('Escape');
+      await expect(popup(page)).toHaveCount(0);
+      await expect(page.getByLabel('Page')).toBeFocused();
+    }
+  });
+
+  test('Escape that belongs to another dialog or to an input method leaves the form alone', async ({ page }) => {
+    await page.goto('/typeformPopover');
+    await launcher(page).click();
+    await ready(page);
+    await page.getByLabel('Page').evaluate((input) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }));
+      const other = document.body.appendChild(document.createElement('dialog'));
+      other.append(document.createElement('button'));
+      other.showModal();
+    });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(popup(page)).toHaveAccessibleName('Typeform');
+  });
+
+  test('fills a small window, where the page behind it cannot be used', async ({ page }) => {
+    await page.goto('/typeformPopover');
+    for (const [width, height] of [
+      [390, 700],
+      [844, 390]
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (const [button, id] of [
+        [launcher(page), 'abc'],
+        [tab(page), 'tab']
+      ] as const) {
+        await button.press('Enter');
+        await ready(page, id);
+        expect(await rect(popup(page))).toEqual([0, 0, width, height]);
+        expect(await isModal(page)).toBe(true);
+        await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+        const close = page.getByRole('button', { name: 'Close', exact: true });
+        await expect(close).toBeInViewport({ ratio: 1 });
+        await expect(close).toHaveCSS('color', 'rgb(1, 2, 3)');
+        await close.click();
+        await expect(popup(page)).toHaveCount(0);
+        await expect(button).toBeFocused();
+      }
+    }
+
+    const own = page.getByRole('button', { name: 'Open it' });
+    await own.press('Enter');
+    await ready(page);
+    await click(page, 'Close');
+    await expect(own).toBeFocused();
+  });
+
+  test('fits into a low window, and another size of the window does not load the form again', async ({ page }) => {
+    await page.goto('/typeformPopover');
+    for (const [button, id] of [
+      [launcher(page), 'abc'],
+      [tab(page), 'tab']
+    ] as const) {
+      const urls = loads(page, id);
+      await page.setViewportSize({ width: 600, height: 440 });
+      await button.click();
+      await ready(page, id);
+      await expect(popup(page)).toBeInViewport({ ratio: 1 });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width: 390, height: 700 });
+      await expect.poll(() => isModal(page)).toBe(true);
+      await page.setViewportSize({ width: 1000, height: 800 });
+      await expect.poll(() => isModal(page)).toBe(false);
+      expect(urls).toHaveLength(1);
+      await button.click();
+      await expect(popup(page)).toHaveCount(0);
+    }
+  });
+
+  test('the message and the dot are there until the visitor opens the form', async ({ page }) => {
+    await page.goto('/typeformPopover');
+    const dot = page.locator('.dot');
+    await expect(page.getByText('Any questions?').locator('b')).toHaveText('questions');
+    await click(page, 'Hide the message');
+    await expect(page.getByText('Any questions?')).toHaveCount(0);
+    await expect(dot).toBeVisible();
+    await launcher(page).click();
+    await expect(dot).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByText('Any questions?')).toBeVisible();
+    await expect(dot).toHaveCount(0);
+    // The storage of Typeform's own library, eight days later
+    await page.evaluate(() => {
+      const data = JSON.parse(localStorage.tfNotificationData);
+      data.abc.hideUntilTime -= 8 * 24 * 60 * 60 * 1000;
+      localStorage.tfNotificationData = JSON.stringify(data);
+    });
+    await page.reload();
+    await expect(dot).toBeVisible();
+    await page.evaluate(() => (localStorage.tfNotificationData = 'broken'));
+    await page.reload();
+    await expect(dot).toBeVisible();
+    await launcher(page).click();
+    await expect(page.getByText('Any questions?')).toHaveCount(0);
+  });
+
+  test('the buttons look as the page says', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const urls = loads(page);
+    await page.goto('/typeformPopover?custom=red');
+    const button = page.getByRole('button', { name: 'Ask us' });
+    await expect(button).toHaveClass(/mine/);
+    await expect(button.locator('img')).toHaveAttribute('src', '/icon.svg');
+    await expect(button).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+    // Text is no HTML
+    await expect(page.getByText('<b>Hi</b>')).toBeVisible();
+
+    // In the sandbox the dot comes back, and keepSession keeps the form
+    for (const _ of [1, 2]) {
+      await button.click();
+      await ready(page);
+      expect(await rect(popup(page))).toEqual([684, 504, 984, 704]);
+      await button.click();
+      await expect(popup(page)).toHaveCount(0);
+    }
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).not.toContain('disable-auto-focus');
+    await expect(log(page)).toHaveText('click click close click click close');
+    expect(await page.evaluate(() => localStorage.tfNotificationData)).toBeUndefined();
+
+    const feedback = page.getByRole('button', { name: 'Feedback' });
+    await expect(feedback.locator('i')).toHaveText('!');
+    await expect(feedback).toHaveCSS('color', 'rgb(1, 2, 3)');
+    await expect(feedback).toHaveCSS('font-size', '14px');
+    expect(await rect(feedback)).toEqual([970, 40, 1000, 160]);
+    await feedback.click();
+    await ready(page, 'tab');
+    expect(await rect(popup(page))).toEqual([700, 40, 1000, 240]);
+    expect(await rect(feedback)).toEqual([670, 40, 700, 160]);
+    await say(page, 'form-submit', {}, 'tab');
+    await expect(popup(page)).toHaveCount(0);
+  });
+
+  test('the icon is readable on every color', async ({ page }) => {
+    for (const [color, text] of [
+      ['red', '255, 255, 255'],
+      ['%23ffee00', '0, 0, 0'],
+      ['hsl(200 80% 90%)', '0, 0, 0'],
+      ['navy', '255, 255, 255']
+    ]) {
+      await page.goto(`/typeformPopover?custom=${color}`);
+      const button = page.getByRole('button', { name: 'Ask us' });
+      const shown = await button.evaluate((element) => {
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.fillStyle = getComputedStyle(element).color;
+        context.fillRect(0, 0, 1, 1);
+        return context.getImageData(0, 0, 1, 1).data.slice(0, 3).join(', ');
+      });
+      expect(shown, color).toBe(text);
+    }
+  });
+});
+
+test.describe('opening by itself', () => {
+  const opened = (page: Page) => expect(popup(page)).toBeVisible();
+  const stays = async (page: Page) => {
+    await page.waitForTimeout(500);
+    await expect(popup(page)).toHaveCount(0);
+  };
+
+  for (const kind of ['popover', 'sidetab']) {
+    test(`a ${kind} does not take the focus from what the visitor types`, async ({ page }) => {
+      await page.goto(`/typeformPopover?kind=${kind}&open=time&value=300`);
+      await page.getByLabel('Page').click();
+      await ready(page);
+      await page.keyboard.type('hello');
+      await expect(page.getByLabel('Page')).toHaveValue('hello');
+      await expect(page.locator('iframe')).toHaveAttribute('src', /disable-auto-focus=true/);
+      await page.keyboard.press('Escape');
+      await expect(popup(page)).toHaveCount(0);
+    });
+  }
+
+  test('a popup at once, without an empty button', async ({ page }) => {
+    await page.goto('/typeformPopover?kind=popup&open=load');
+    await opened(page);
+    await ready(page);
+    await click(page, 'Close');
+    await expect(popup(page)).toHaveCount(0);
+    await expect(page.locator('[aria-haspopup]')).toHaveCount(0);
+    await stays(page);
+  });
+
+  test('when the mouse leaves the page at the top', async ({ page }) => {
+    await page.goto('/typeformPopover?kind=slider&open=exit&value=20');
+    await expect(page.getByRole('button', { name: 'Slide' })).toBeVisible();
+    await page.mouse.move(300, 5);
+    await page.mouse.move(300, 10);
+    await stays(page);
+    await page.mouse.move(300, 300);
+    await page.mouse.move(300, 50);
+    await stays(page);
+    await page.mouse.move(300, 15);
+    await opened(page);
+  });
+
+  test('not when a finger touches the top of the page', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, hasTouch: true });
+    const page = await context.newPage();
+    await page.goto('/typeformPopover?kind=slider&open=exit&value=60');
+    await expect(page.getByRole('button', { name: 'Slide' })).toBeVisible();
+    await page.touchscreen.tap(300, 300);
+    await page.touchscreen.tap(300, 20);
+    await stays(page);
+    await context.close();
+  });
+
+  test('when the visitor has scrolled far enough', async ({ page }) => {
+    await page.goto('/typeformPopover?kind=popover&open=scroll&value=50');
+    await expect(page.getByRole('button', { name: 'Open form' })).toBeVisible();
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight * 0.4));
+    await stays(page);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight * 0.55));
+    await opened(page);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await stays(page);
+  });
+
+  test('only once, new props do not start the time again, and a visitor who was faster is left alone', async ({
+    page
+  }) => {
+    await page.clock.install();
+    await page.goto('/typeformPopover?kind=popover&open=time&value=5000');
+    const launcher = page.getByRole('button', { name: 'Open form' });
+    await expect(launcher).toBeVisible();
+    await page.clock.runFor(3000);
+    await click(page, 'New props');
+    await page.clock.runFor(2500);
+    await opened(page);
+    await launcher.click();
+    await expect(popup(page)).toHaveCount(0);
+    await click(page, 'New props');
+    await page.clock.runFor(9000);
+    await expect(popup(page)).toHaveCount(0);
+
+    await page.reload();
+    await launcher.click();
+    await opened(page);
+    await launcher.click();
+    await page.clock.runFor(9000);
+    await expect(popup(page)).toHaveCount(0);
+
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(launcher).toBeVisible();
+    await click(page, 'Remove');
+    await page.clock.runFor(9000);
+    // Opening the form would write it
+    expect(await page.evaluate(() => localStorage.tfNotificationData)).toBeUndefined();
+  });
+
+  test('not again after closing with preventReopenOnClose', async ({ page, context }) => {
+    for (const prevent of ['', '&prevent']) {
+      await page.goto(`/typeformPopover?kind=sidetab&open=load${prevent}`);
+      await opened(page);
+      await page.keyboard.press('Escape');
+      await expect(popup(page)).toHaveCount(0);
+    }
+    expect((await context.cookies()).map(({ name, value }) => `${name}=${value}`)).toEqual(['tf-abc-closed=true']);
+    await page.reload();
+    await stays(page);
+    await click(page, 'Launch me');
+    await opened(page);
+  });
+
+  test('not beside another form with respectOpenModals', async ({ page }) => {
+    for (const [id, respect, forms] of [
+      ['other', '', 2],
+      ['other', 'all', 1],
+      ['other', 'same', 2],
+      ['first', 'same', 1],
+      ['https://form.typeform.com/to/first', 'same', 1]
+    ] as const) {
+      await page.goto(`/typeformPopover?kind=two&id=${id}&open=load${respect && `&respect=${respect}`}`);
+      await ready(page, 'first');
+      await expect(popup(page), `${id} ${respect}`).toHaveCount(forms);
+    }
+  });
+
+  test('the form that is there counts, not the one before it', async ({ page }) => {
+    await page.goto('/typeformPopover?kind=two&id=first&open=time&value=2500&respect=same');
+    await ready(page, 'first');
+    await say(page, 'form-submit', {}, 'first');
+    await click(page, 'Other form');
+    await ready(page, 'other');
+    await ready(page, 'first');
+    await expect(popup(page)).toHaveCount(2);
+    await expect(log(page)).toHaveText('');
+  });
+
+  test('nothing but the ID of the form is saved, and only when the page asks for it', async ({ page, context }) => {
+    await page.addInitScript(() => {
+      const { getItem } = Storage.prototype;
+      Storage.prototype.getItem = function (key) {
+        document.documentElement.dataset.read = key;
+        return getItem.call(this, key);
+      };
+    });
+    const id = encodeURIComponent('https://form.typeform.com/to/abc?utm_source=mail#name=Ada');
+    await page.goto(`/typeformPopover?kind=two&id=${id}&open=load&prevent`);
+    await ready(page);
+    await click(page, 'Launch me');
+    await expect(popup(page)).toHaveCount(1);
+    expect((await context.cookies()).map(({ name }) => name)).toEqual(['tf-abc-closed']);
+    await expect(page.locator('html')).not.toHaveAttribute('data-read', 'tfNotificationData');
   });
 });
