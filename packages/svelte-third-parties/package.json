@@ -39,7 +39,7 @@
     "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
-    "package": "svelte-kit sync && svelte-package && publint",
+    "package": "svelte-kit sync && svelte-package && node scripts/compile-lowest.js && publint",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test": "vp test",
@@ -58,6 +58,7 @@
     "publint": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
+    "svelte-lowest": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:"

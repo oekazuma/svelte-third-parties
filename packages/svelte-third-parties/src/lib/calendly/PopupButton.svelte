@@ -22,4 +22,14 @@
     open = true;
   }}>{text}</button
 >
-<PopupModal {url} {prefill} {pageSettings} {utm} {iframeTitle} {LoadingSpinner} bind:open />
+<!-- No `bind:open`: before Svelte 5.25.6 it makes the server throw with esrap 1.4.9 -->
+<PopupModal
+  {url}
+  {prefill}
+  {pageSettings}
+  {utm}
+  {iframeTitle}
+  {LoadingSpinner}
+  {open}
+  onModalClose={() => (open = false)}
+/>
