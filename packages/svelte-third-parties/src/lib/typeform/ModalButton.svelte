@@ -76,6 +76,8 @@
   }
 
   export function close() {
+    // Not only in `onclose`, which does nothing when the page opens the form again at once
+    clearTimeout(timer);
     shown = false;
   }
 
@@ -165,10 +167,11 @@
     box-sizing: border-box;
     width: var(--width);
     min-width: 360px;
-    max-width: none;
+    max-width: 100%;
     height: var(--height);
     min-height: 360px;
-    max-height: none;
+    /* Leaves room for the close button */
+    max-height: calc(100% - 68px);
     margin: auto;
     padding: 0;
     border: 0;
@@ -185,6 +188,7 @@
     --top: 4px;
     min-width: 0;
     max-width: calc(100% - 32px);
+    max-height: none;
     animation: slide 0.5s ease-in-out;
   }
 
@@ -210,13 +214,17 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    dialog {
+    .left,
+    .right {
       animation: none;
     }
   }
 
-  @media (max-width: 480px) {
-    dialog {
+  /* The least height and the close button need 428 pixels */
+  @media (max-width: 480px), (max-height: 427px) {
+    dialog,
+    .left,
+    .right {
       --color: var(--theme-color, #fff);
       --top: 6px;
       --right: 8px;
@@ -226,6 +234,8 @@
       min-width: 0;
       max-width: none;
       height: 100%;
+      min-height: 0;
+      max-height: none;
     }
   }
 </style>

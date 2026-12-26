@@ -29,6 +29,7 @@
 <h1>Forms</h1>
 <button onclick={() => (user = { ...user })}>Same name</button>
 <button onclick={() => (user = { name: 'Grace' })}>Change name</button>
+<button onclick={() => (user = { name: 'Ada' })}>Former name</button>
 <button onclick={() => renders++}>Change handler</button>
 <button onclick={() => (shown = false)}>Remove</button>
 <button onclick={() => widget?.refresh()}>Refresh</button>

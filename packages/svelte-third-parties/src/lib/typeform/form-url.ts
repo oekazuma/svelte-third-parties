@@ -78,13 +78,14 @@ export function getFormUrl(
   extra: Record<string, boolean> = {}
 ): string | undefined {
   const host = domain || `form.typeform.${region === 'eu' ? 'eu' : 'com'}`;
-  const url = parseHttpsUrl(/^https?:/.test(id) ? id : `https://${host}/to/${id}`);
+  const url = parseHttpsUrl(/^https?:/i.test(id) ? id : `https://${host}/to/${id}`);
   if (!url) {
     console.error(`svelte-third-parties: Typeform needs the ID of a form or an https URL, not "${id}" at "${host}"`);
     return;
   }
 
   const query = url.searchParams;
+  // `undefined` leaves what the address of the form says, and `false` turns it off
   const settings = {
     'typeform-embed-id': EMBED_ID,
     'typeform-embed': type,
@@ -94,18 +95,21 @@ export function getFormUrl(
     'embed-hide-footer': options.hideFooter,
     'embed-hide-headers': options.hideHeaders,
     'embed-opacity': options.opacity?.toString(),
-    'disable-tracking': options.disableTracking || options.enableSandbox,
+    'disable-tracking': options.enableSandbox || options.disableTracking,
     'enable-sandbox': options.enableSandbox,
-    'share-ga-instance': !!options.shareGaInstance,
+    'share-ga-instance': options.shareGaInstance && true,
     'force-touch': options.forceTouch,
     'typeform-embed-redirect-target': options.redirectTarget,
     'typeform-embed-handles-redirect': '1',
     'typeform-embed-disable-scroll': options.disableScroll,
-    'typeform-embed-no-heading': options.noHeading ?? page.heading,
+    'typeform-embed-no-heading': options.noHeading ?? (page.heading || undefined),
     'typeform-embed-no-scrollbars': options.noScrollbars,
     ...extra
   };
-  for (const [name, value] of Object.entries(settings)) if (value) query.set(name, String(value));
+  for (const [name, value] of Object.entries(settings)) {
+    if (value) query.set(name, String(value));
+    else if (value === false) query.delete(name);
+  }
 
   const fields = { ...hidden };
   if (hubspot) {
@@ -114,17 +118,19 @@ export function getFormUrl(
     fields.hubspot_utk = /(?:^|; )hubspotutk=([^;]*)/.exec(page.cookie)?.[1] ?? '';
   }
   const hash = new URLSearchParams(url.hash.slice(1));
-  for (const [name, value] of Object.entries(fields)) if (value) hash.set(name, value);
+  // Sorted, because another order must not load the form again
+  for (const [name, value] of Object.entries(fields).sort()) if (value) hash.set(name, value);
   const [answer] = Object.entries(preselect ?? {});
   if (answer?.[1]) hash.set(`answers-${answer[0]}`, answer[1]);
 
   if (transitiveSearchParams) {
     for (const [name, value] of new URLSearchParams(page.search)) {
       const wanted = transitiveSearchParams === true || transitiveSearchParams.includes(name);
-      if (wanted && !query.has(name) && !hash.has(name)) query.set(name, value);
+      // Behind the other fields: Typeform ignores the case of a name and takes the first one
+      if (wanted && value && !hash.has(name)) hash.set(name, value);
     }
   }
-  for (const [name, value] of Object.entries(tracking ?? {})) if (value) query.set(name, value);
+  for (const [name, value] of Object.entries(tracking ?? {}).sort()) if (value) query.set(name, value);
 
   url.hash = hash.toString();
   return url.href;

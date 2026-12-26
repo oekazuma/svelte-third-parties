@@ -315,6 +315,8 @@ test.describe('Widget', () => {
     expect(page.url()).toBe(address);
     await click(page, 'Change name');
     await expect(page.getByTitle('Survey')).toHaveAttribute('src', /\/to\/abc\?.*#name=Grace$/);
+    await click(page, 'Former name');
+    await expect(page.getByTitle('Survey')).toHaveAttribute('src', /\/to\/abc\?.*#name=Ada$/);
   });
 
   test('gives the ID of the visitor in Google Analytics to the form', async ({ page }) => {
@@ -411,6 +413,34 @@ test.describe('popups', () => {
     await expect(page.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
   });
 
+  test('the form can be closed in a small window too', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/typeformPopup');
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    for (const [width, height] of [
+      [844, 390],
+      [600, 440],
+      [390, 700]
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (const name of ['here', 'Auto', 'Slide', 'Slide from the left']) {
+        await click(page, name);
+        await expect(close, `${name} at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
+        const [x, y, right, bottom] = await popup(page).evaluate((element) => {
+          const { left, top, right, bottom } = element.getBoundingClientRect();
+          return [left, top, right, bottom];
+        });
+        const button = (await close.boundingBox())!;
+        const inside = button.x >= x && button.y >= y && button.x < right && button.y < bottom;
+        // In the color of the text over the form, and white beside it
+        await expect(close).toHaveCSS('color', inside ? 'rgb(1, 2, 3)' : 'rgb(255, 255, 255)');
+        if (width === 390) expect([x, y, right, bottom]).toEqual([0, 0, width, height]);
+        await close.click();
+        await expect(popup(page)).toHaveCount(0);
+      }
+    }
+  });
+
   test('loads the form again after closing, or keeps it with keepSession', async ({ page }) => {
     const [once, kept] = [loads(page), loads(page, 'keep')];
     await page.goto('/typeformPopup');
@@ -448,6 +478,16 @@ test.describe('popups', () => {
       await page.waitForTimeout(1200);
     }
     await expect(log(page)).toHaveText('0 closed itself late');
+  });
+
+  test('a form that is opened again at once stays open', async ({ page }) => {
+    await page.goto('/typeformPopup');
+    await click(page, 'Late');
+    await ready(page, 'late');
+    await say(page, 'form-submit', {}, 'late');
+    await page.locator('button', { hasText: 'Open again' }).dispatchEvent('click');
+    await page.waitForTimeout(1300);
+    await expect(popup(page)).toBeVisible();
   });
 
   test('other elements open the popup too, also with the keyboard', async ({ page }) => {

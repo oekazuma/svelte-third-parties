@@ -65,7 +65,7 @@
   let iframe = $state.raw<HTMLIFrameElement>();
   let loaded = $state.raw<EventTarget>();
   let version = $state(0);
-  let redirected = $state.raw<{ from: string | undefined; to: string }>();
+  let redirected = $state<string>();
 
   const formUrl = $derived(
     getFormUrl(options, embedType, page, {
@@ -73,7 +73,12 @@
       'typeform-embed-handle-ending-button-click': !!onEndingButtonClick
     })
   );
-  const src = $derived(redirected && redirected.from === formUrl ? redirected.to : formUrl);
+  const src = $derived(redirected ?? formUrl);
+
+  $effect.pre(() => {
+    void formUrl;
+    redirected = undefined;
+  });
 
   export function refresh() {
     version++;
@@ -91,7 +96,7 @@
     if (!/^https?:\/\//i.test(url)) {
       console.error(`svelte-third-parties: the form redirects to "${url}", which is no http or https URL`);
     } else if (target === '_self') {
-      redirected = { from: formUrl, to: url };
+      redirected = url;
       version++;
     } else if (target === '_blank') {
       window.open(url, '_blank', 'noopener');
