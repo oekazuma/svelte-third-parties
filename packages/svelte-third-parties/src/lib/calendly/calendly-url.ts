@@ -1,3 +1,5 @@
+import { parseHttpsUrl } from '../https-url.js';
+
 export type EmbedType = 'Inline' | 'PopupText' | 'PopupWidget';
 
 export interface Prefill {
@@ -46,28 +48,19 @@ export interface CalendlyOptions {
 
 const UTM_PARAMETERS = ['utm_campaign', 'utm_source', 'utm_medium', 'utm_content', 'utm_term', 'salesforce_uuid'];
 
-// `URL.canParse` needs Safari 17
-function parseUrl(url: string) {
-  try {
-    return new URL(url);
-  } catch {
-    return;
-  }
-}
-
 const snakeCase = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
 /**
  * The URL of the booking page inside of `page`. The name, the addresses and the answers of the visitor are not in it,
- * see `getPrefillPayload`. `undefined` when `url` is not an `https` URL, because a `javascript:` URL would run in the page.
+ * see `getPrefillPayload`. `undefined` when `url` is not an `https` URL.
  */
 export function getCalendlyUrl(
   { url, prefill, pageSettings, utm }: CalendlyOptions,
   embedType: EmbedType,
   page: Pick<Location, 'host' | 'search'>
 ): string | undefined {
-  const result = parseUrl(url);
-  if (result?.protocol !== 'https:') {
+  const result = parseHttpsUrl(url);
+  if (!result) {
     console.error(`svelte-third-parties: Calendly needs an https URL, not "${url}"`);
     return;
   }
