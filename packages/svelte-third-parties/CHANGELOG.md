@@ -1,5 +1,12 @@
 # svelte-third-parties
 
+## 0.14.0
+
+### Minor Changes
+
+- 7fcfc28: Add `Popover` and `Sidetab` for forms of Typeform in `svelte-third-parties/typeform`. The form opens beside the page, which stays usable, and fills the screen in small windows. All four popups can now open by themselves with `open`, `openValue`, `preventReopenOnClose` and `respectOpenModals`. A `Popover` or `Sidetab` that opens beside the page by itself leaves the focus where the visitor is typing.
+- 517ef60: Add `Widget`, `PopupButton` and `SliderButton` for forms of Typeform in `svelte-third-parties/typeform`. The names and props are those of `@typeform/embed-react`. They need no script from Typeform. The popups keep the keyboard inside and give the focus back to the button. New objects with the same values and new handlers do not load the form again.
+
 ## 0.13.0
 
 ### Minor Changes
