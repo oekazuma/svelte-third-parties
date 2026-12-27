@@ -87,6 +87,7 @@
 <button onclick={() => (options = { ...options })}>Same options</button>
 <button onclick={() => Object.assign(options, { amount: '12', currency: 'eur' })}>Wrong amount</button>
 <button onclick={() => (options = { clientSecret: 'pi_1_secret_1' })}>With secret</button>
+<button onclick={() => (options = { clientSecret: 'wrong' })}>Wrong secret</button>
 <button onclick={() => (payment = { ...payment, layout: 'accordion' })}>Accordion</button>
 <button onclick={() => (address = { mode: 'shipping' })}>Shipping</button>
 

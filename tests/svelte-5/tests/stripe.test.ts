@@ -32,6 +32,7 @@ const api = `(() => {
 
   function createElements(options = {}) {
     checkAmount(options);
+    if (options.clientSecret && !options.clientSecret.includes('_secret_')) throw new Error('clientSecret should be a client secret.');
     const group = { options: { ...options }, updates: [], elements: [] };
     const existing = new Map();
     const former = new Set();
@@ -211,6 +212,18 @@ test('draws the fields again for another payment', async ({ page }) => {
   const made = await groups(page);
   expect(made[0].updates).toEqual([]);
   expect(made[1].options).toEqual({ clientSecret: 'pi_1_secret_1' });
+});
+
+test('shows no fields of the former payment when Stripe refuses the new one', async ({ page }) => {
+  await page.goto('/stripe');
+  await field(page, 'payment').fill('4242');
+  await click(page, 'Wrong secret');
+  await expect(log(page)).toContainText('error: clientSecret should be a client secret.');
+  await expect(field(page, 'payment')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pay', exact: true })).toBeDisabled();
+
+  await click(page, 'With secret');
+  await expect(field(page, 'payment')).toHaveValue('');
 });
 
 test('draws the fields again for another account', async ({ page }) => {

@@ -2135,7 +2135,9 @@ Stripe looks for signs of fraud in the whole visit, and therefore [recommends](h
 | `onError`  | `(error) => void`                 | Runs when Stripe does not load or refuses an option. Without it, the error is in the console.                                                                                                                |
 | `children` | `Snippet<[{ stripe, elements }]>` | Gets the [`stripe`](https://docs.stripe.com/js) object and the [`elements`](https://docs.stripe.com/js/elements_object) object. Both are `null` until Stripe has loaded.                                     |
 
-Stripe gets the options that change, and the visitor keeps what is in the fields. When it refuses one, the former value stays. An option that you leave out keeps its value too, so pass the one that you want. Another `clientSecret` or another `stripe` draws empty fields.
+Stripe gets the options that change, and the visitor keeps what is in the fields. When it refuses one, the former value stays. An option that you leave out keeps its value too, so pass the one that you want.
+
+Another `clientSecret` or another `stripe` draws empty fields. When Stripe refuses the new options, the fields stay away until you pass others, so that nobody pays with the former ones.
 
 Components inside of `Elements` can use both objects as well:
 
