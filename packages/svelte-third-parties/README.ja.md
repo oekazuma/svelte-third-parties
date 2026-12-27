@@ -446,6 +446,38 @@ export async function load({ fetch }) {
 - コンポーネントは、短い投稿の高さにあたる 225 ピクセルを確保します。長い投稿では、`style="min-height: 465px"` のように、ページで表示される高さを指定してください。
 - `id`、`fallback`、`onError` は `react-tweet` と同じです。`react-tweet` は X のデータから投稿を自分で描画しますが、このコンポーネントは公式の埋め込みを表示します。`components`、`apiUrl`、`fetchOptions` はありません。
 
+## Instagram の投稿
+
+`InstagramEmbed` は [Instagram](https://www.instagram.com) の公開されている投稿、リール、プロフィールを表示します。サーバーはそのページへのリンクを描画します。投稿は、画面に近づいたときに読み込まれます。Instagram のスクリプトは使いません。
+
+```svelte
+<script>
+  import { InstagramEmbed } from 'svelte-third-parties/instagram';
+</script>
+
+<InstagramEmbed url="https://www.instagram.com/p/C3Sk6d2MTjI/" captioned />
+```
+
+| Prop        | 型                       | 説明                                                                                                              |
+| ----------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `url`       | `string`                 | 必須。投稿、リール、プロフィールのアドレス。ブラウザからコピーした、`https://` で始まるものを書きます。           |
+| `captioned` | `boolean`                | 投稿の文も表示します。                                                                                            |
+| `width`     | `number \| string`       | 数値はピクセル、`100%` などの文字列はそのまま使われます。既定では、540 ピクセルを上限に親要素の幅まで広がります。 |
+| `height`    | `number \| string`       | 投稿をこの高さの中でスクロールさせます。既定では、投稿と同じ高さになります。                                      |
+| `linkText`  | `string`                 | リンクの文。既定値は `View post on Instagram`。                                                                   |
+| `fallback`  | `Snippet`                | リンクの代わりに表示する内容。                                                                                    |
+| `title`     | `string`                 | スクリーンリーダー向けの iframe のタイトル。既定値は `Instagram post`。                                           |
+| `onLoad`    | `() => void`             | 投稿が表示されたときに呼ばれます。                                                                                |
+| `onError`   | `(error: Error) => void` | Instagram が投稿を表示しないときに呼ばれます。投稿が削除された、公開されていない、ブロックされたなどの場合です。  |
+
+そのほかの HTML 属性は、投稿を囲む要素に渡されます。
+
+- ストーリーズと、シェアボタンで得られる `/share/` を含むリンクは埋め込めません。そのようなリンクはブラウザで開き、表示されたアドレスをコピーしてください。存在しないプロフィールでは Instagram が独自のページを表示するので、`onError` は呼ばれません。
+- 投稿を表示できないときは、リンクが残ります。検索エンジンのためなどで投稿の文をページに残すには、`fallback` に引用してください。
+- コンポーネントは、4:5 の写真や動画の投稿を文なしで表示したときの高さを確保します。`captioned` を付けた投稿、プロフィール、以前の正方形の写真が画面内で表示されると、ページの内容が動きます。それより高い投稿では、`style="min-height: 1000px"` のように、ページで表示される高さを指定してください。
+- 投稿は Instagram から読み込まれ、Instagram は cookie を設定します。訪問者が同意するまで何も読み込まないようにするには、コンポーネントを `{#if}` の中に置き、`{:else}` に自分で書いたリンクを置いてください。
+- `url`、`captioned`、`width`、`height`、`linkText` は `react-social-media-embed` と同じです。`react-social-media-embed` の投稿は親要素の幅いっぱいに広がります。同じ表示にするには `width="100%"` を指定してください。`placeholder` で始まる props の代わりに `fallback` があります。`scriptLoadDisabled` や `retryDelay` など、スクリプトのための props はありません。
+
 ## Google マップの埋め込み
 
 `GoogleMapsEmbed` は [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map) の iframe を描画します。既定では遅延読み込みになります。
@@ -2432,7 +2464,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -2453,6 +2485,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `VimeoEmbed`                                                                                                                                                                                                     | `img-src`                                             | `https://i.vimeocdn.com`                                                                                                             |
 | `VimeoEmbed`                                                                                                                                                                                                     | `connect-src`                                         | `https://vimeo.com`                                                                                                                  |
 | `Tweet`                                                                                                                                                                                                          | `script-src`、`frame-src`                             | `https://platform.twitter.com`                                                                                                       |
+| `InstagramEmbed`                                                                                                                                                                                                 | `frame-src`                                           | `https://www.instagram.com`                                                                                                          |
 | `events` か `getPlayer()` を使う `VimeoEmbed`                                                                                                                                                                    | `script-src`                                          | `https://player.vimeo.com`                                                                                                           |
 | `GoogleMapsEmbed`                                                                                                                                                                                                | `frame-src`                                           | `https://www.google.com`                                                                                                             |
 | `Map`                                                                                                                                                                                                            | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                                               |

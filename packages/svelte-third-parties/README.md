@@ -446,6 +446,38 @@ Other HTML attributes are passed to the container element.
 - The component keeps 225 pixels free, the height of a short post. For a longer one set the height that it has in your page, for example `style="min-height: 465px"`.
 - `react-tweet` has the same `id`, `fallback` and `onError`. It draws the post itself from data of X, while this component shows the official embed. `components`, `apiUrl` and `fetchOptions` are not available.
 
+## Instagram posts
+
+`InstagramEmbed` shows a public post, reel or profile of [Instagram](https://www.instagram.com). The server renders a link to it. The post loads when it comes near the viewport, and needs no script of Instagram.
+
+```svelte
+<script>
+  import { InstagramEmbed } from 'svelte-third-parties/instagram';
+</script>
+
+<InstagramEmbed url="https://www.instagram.com/p/C3Sk6d2MTjI/" captioned />
+```
+
+| Prop        | Type                     | Description                                                                                                          |
+| ----------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `url`       | `string`                 | Required. The address of the post, reel or profile, as you copy it from the browser, with `https://`.                |
+| `captioned` | `boolean`                | Shows the text of the post as well.                                                                                  |
+| `width`     | `number \| string`       | A number is used as pixels, a string such as `100%` as is. By default the post fills its container up to 540 pixels. |
+| `height`    | `number \| string`       | The post scrolls in this height. By default the element is as high as the post.                                      |
+| `linkText`  | `string`                 | Text of the link. Default: `View post on Instagram`.                                                                 |
+| `fallback`  | `Snippet`                | Takes the place of the link.                                                                                         |
+| `title`     | `string`                 | Title of the iframe for screen readers. Default: `Instagram post`.                                                   |
+| `onLoad`    | `() => void`             | Runs when the post is there.                                                                                         |
+| `onError`   | `(error: Error) => void` | Runs when Instagram does not show the post, for example because it is gone, not public or blocked.                   |
+
+Other HTML attributes are passed to the container element.
+
+- Stories and the links of the share button, which contain `/share/`, cannot be embedded. Open such a link in a browser and copy the address from there. For a profile that does not exist Instagram shows a page of its own, so `onError` does not run.
+- The link stays when the post cannot be shown. To keep the words of the post in your page, also for search engines, quote them in `fallback`.
+- The component keeps the height free that a post with a photo or video in 4:5 has without its text. The page moves when a post with `captioned`, a profile or an older square photo appears in view. For a higher one set the height that it has in your page, for example `style="min-height: 1000px"`.
+- The post comes from Instagram, which sets a cookie. To load nothing before the visitor agrees, render the component inside `{#if}`, with a link of your own in `{:else}`.
+- `react-social-media-embed` has the same `url`, `captioned`, `width`, `height` and `linkText`. There the post fills its container at any width, which `width="100%"` does here. `fallback` takes the place of its `placeholder` props. The props for its script, such as `scriptLoadDisabled` and `retryDelay`, are not available.
+
 ## Google Maps Embed
 
 `GoogleMapsEmbed` renders a [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map) iframe, which loads lazily by default.
@@ -2432,7 +2464,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` only its link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -2453,6 +2485,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `VimeoEmbed`                                                                                                                                                                                   | `img-src`                                             | `https://i.vimeocdn.com`                                                                                                       |
 | `VimeoEmbed`                                                                                                                                                                                   | `connect-src`                                         | `https://vimeo.com`                                                                                                            |
 | `Tweet`                                                                                                                                                                                        | `script-src`, `frame-src`                             | `https://platform.twitter.com`                                                                                                 |
+| `InstagramEmbed`                                                                                                                                                                               | `frame-src`                                           | `https://www.instagram.com`                                                                                                    |
 | `VimeoEmbed` with `events` or `getPlayer()`                                                                                                                                                    | `script-src`                                          | `https://player.vimeo.com`                                                                                                     |
 | `GoogleMapsEmbed`                                                                                                                                                                              | `frame-src`                                           | `https://www.google.com`                                                                                                       |
 | `Map`                                                                                                                                                                                          | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                                         |
