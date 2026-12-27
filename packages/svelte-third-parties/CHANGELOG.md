@@ -1,5 +1,20 @@
 # svelte-third-parties
 
+## 0.14.0
+
+### Minor Changes
+
+- 7fcfc28: Add `Popover` and `Sidetab` for forms of Typeform in `svelte-third-parties/typeform`. The form opens beside the page, which stays usable, and fills the screen in small windows. All four popups can now open by themselves with `open`, `openValue`, `preventReopenOnClose` and `respectOpenModals`. A `Popover` or `Sidetab` that opens beside the page by itself leaves the focus where the visitor is typing.
+- 517ef60: Add `Widget`, `PopupButton` and `SliderButton` for forms of Typeform in `svelte-third-parties/typeform`. The names and props are those of `@typeform/embed-react`. They need no script from Typeform. The popups keep the keyboard inside and give the focus back to the button. New objects with the same values and new handlers do not load the form again.
+
+### Patch Changes
+
+- e4d5d9e: All components compile and run with Svelte 5.0.0, the lowest version that `peerDependencies` allows.
+  
+  `YouTubeEmbed` did not compile before 5.20.3. With Svelte before 5.14.4 and a new version of its dependency `esrap`, almost no component compiled, because the published files had types in them. They are plain JavaScript now. `PopupButton` and `PopupWidget` of Calendly made the server throw with Svelte before 5.25.6 and that version of `esrap`.
+  
+  With Svelte before 5.57.2 `GoogleMapsEmbed` still requests its map twice on a page that the server has rendered, because Svelte puts the iframe in place again.
+
 ## 0.13.0
 
 ### Minor Changes
