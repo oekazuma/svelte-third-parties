@@ -2114,19 +2114,24 @@ const stripe = new Stripe(STRIPE_SECRET_KEY);
 
 export async function POST({ cookies }) {
   const order = await findOrder(cookies);
-  // やり直すときも、ページを離れて戻ったときも、同じ支払いを使う。新しく作ると、二重払いになるおそれがある
-  const payment = order.paymentId
-    ? await stripe.paymentIntents.retrieve(order.paymentId)
-    : await stripe.paymentIntents.create(
-        { amount: order.amount, currency: 'usd' },
-        { idempotencyKey: `payment-${order.id}` }
-      );
-  await saveOrder({ ...order, paymentId: payment.id });
+  let payment = order.paymentId && (await stripe.paymentIntents.retrieve(order.paymentId));
+
+  // やり直すときも、ページを離れて戻ったときも、同じ支払いを使う。2 つ目を作ると、二重払いになるおそれがある。
+  // 何度も失敗した支払いは、Stripe が取り消すことがある。取り消された支払いは使えないので、新しく作る
+  if (!payment || payment.status === 'canceled') {
+    payment = await stripe.paymentIntents.create(
+      { amount: order.amount, currency: 'usd', metadata: { order: order.id } },
+      { idempotencyKey: `payment-${order.paymentId || order.id}` }
+    );
+    await saveOrder({ ...order, paymentId: payment.id });
+  }
   return json({ clientSecret: payment.client_secret });
 }
 ```
 
 ブラウザから届く値は訪問者が書き換えられるので、金額はサーバーで決めます。`amount` は、通貨の最小単位で指定します。1000 は、ドルなら 10 ドル、円なら 1,000 円です。`options` とサーバーの金額は同じにしてください。割引などで金額が変わるときは、`options` と、サーバーにある支払いの両方を変えます。
+
+支払いを作るときに Stripe がサーバーエラーを返すと、同じ `idempotencyKey` には、少なくとも 1 日は同じエラーが返ります。それでも支払いが作られていることがあるので、新しく作る前に、Stripe にある支払いの `metadata` から注文を探してください。
 
 ブラウザから届く情報は、支払いの証拠になりません。`return_url` のページが開く前に、訪問者がブラウザを閉じることもあります。商品は、サーバーが [Webhook](https://docs.stripe.com/webhooks) で `payment_intent.succeeded` を受け取ってから渡してください。
 

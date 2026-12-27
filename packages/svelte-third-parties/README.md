@@ -2114,19 +2114,24 @@ const stripe = new Stripe(STRIPE_SECRET_KEY);
 
 export async function POST({ cookies }) {
   const order = await findOrder(cookies);
-  // The same payment for each try, also when the visitor has left and comes back. A new one could take the money twice
-  const payment = order.paymentId
-    ? await stripe.paymentIntents.retrieve(order.paymentId)
-    : await stripe.paymentIntents.create(
-        { amount: order.amount, currency: 'usd' },
-        { idempotencyKey: `payment-${order.id}` }
-      );
-  await saveOrder({ ...order, paymentId: payment.id });
+  let payment = order.paymentId && (await stripe.paymentIntents.retrieve(order.paymentId));
+
+  // The same payment for each try, also when the visitor has left and comes back. A second one could take the money twice.
+  // Stripe can cancel a payment after many tries. Nobody can pay that one any more, so it needs a new one
+  if (!payment || payment.status === 'canceled') {
+    payment = await stripe.paymentIntents.create(
+      { amount: order.amount, currency: 'usd', metadata: { order: order.id } },
+      { idempotencyKey: `payment-${order.paymentId || order.id}` }
+    );
+    await saveOrder({ ...order, paymentId: payment.id });
+  }
   return json({ clientSecret: payment.client_secret });
 }
 ```
 
 The price comes from your server, because visitors can change what the browser sends. The `amount` is in the smallest unit of the currency, so 1000 are 10 dollars, but 1000 yen. It has to be the same in the `options` and on the server. When it changes, for example with a voucher, change the `options` and the payment on your server.
+
+When Stripe answers the creation with a server error, it repeats that answer for the same `idempotencyKey` for at least a day. The payment may exist all the same, so look for the order in the `metadata` of your payments at Stripe before you create another one.
 
 The browser proves nothing, and the visitor can close it before the page behind `return_url` opens. Deliver when your server gets the event `payment_intent.succeeded` through a [webhook](https://docs.stripe.com/webhooks).
 
