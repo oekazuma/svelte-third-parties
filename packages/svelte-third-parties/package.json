@@ -21,6 +21,7 @@
     "typeform",
     "youtube-embed",
     "vimeo-embed",
+    "instagram-embed",
     "meta-pixel",
     "facebook-pixel",
     "tiktok-pixel",
@@ -94,6 +95,10 @@
     "./hcaptcha": {
       "types": "./dist/hcaptcha/index.d.ts",
       "svelte": "./dist/hcaptcha/index.js"
+    },
+    "./instagram": {
+      "types": "./dist/instagram/index.d.ts",
+      "svelte": "./dist/instagram/index.js"
     },
     "./meta": {
       "types": "./dist/meta/index.d.ts",
