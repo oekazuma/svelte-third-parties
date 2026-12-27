@@ -16,6 +16,7 @@
     "turnstile",
     "google-sign-in",
     "paypal",
+    "stripe",
     "calendly",
     "cal.com",
     "typeform",
@@ -52,6 +53,7 @@
     "lite-youtube-embed": "0.4.0"
   },
   "devDependencies": {
+    "@stripe/stripe-js": "catalog:",
     "@sveltejs/adapter-auto": "catalog:",
     "@sveltejs/kit": "catalog:",
     "@sveltejs/package": "catalog:",
@@ -65,7 +67,13 @@
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
+    "@stripe/stripe-js": ">=10.3.0 <11.0.0",
     "svelte": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@stripe/stripe-js": {
+      "optional": true
+    }
   },
   "exports": {
     "./cal": {
@@ -115,6 +123,10 @@
     "./script": {
       "types": "./dist/script/index.d.ts",
       "svelte": "./dist/script/index.js"
+    },
+    "./stripe": {
+      "types": "./dist/stripe/index.d.ts",
+      "svelte": "./dist/stripe/index.js"
     },
     "./tiktok": {
       "types": "./dist/tiktok/index.d.ts",

@@ -2037,6 +2037,169 @@ export async function PUT({ request }) {
 | `@paypal/react-paypal-js/server` の `fetchEligibleMethods`                      | サーバーから `/v2/payments/find-eligible-methods` に問い合わせる                                                         |
 | オプションが変わると PayPal が閉じる                                            | 進行中の支払いは、元のオプションのまま続く                                                                               |
 
+## Stripe
+
+`PaymentElement` は、[Stripe の支払いフォーム](https://docs.stripe.com/payments/payment-element)を表示します。カードやウォレットなど、アカウントで有効にした支払い方法が並びます。カードや住所など、[用途ごとの入力欄](#stripe-の入力欄)もあります。
+
+スクリプトは、Stripe のパッケージが読み込みます。バージョン 10 の 10.3 以降を使ってください。
+
+```sh
+npm install @stripe/stripe-js stripe
+```
+
+`stripe` はサーバー用のライブラリです。アカウントには、訪問者に見えて構わない[公開可能キー](https://dashboard.stripe.com/test/apikeys)と、ブラウザに渡してはいけないシークレットキーがあります。`_test_` の付いたキーでは、お金は動きません。
+
+```svelte
+<script>
+  import { loadStripe } from '@stripe/stripe-js';
+  import { Elements, PaymentElement } from 'svelte-third-parties/stripe';
+
+  const loading = loadStripe('pk_test_XYZ');
+
+  let message = $state('');
+  let paying = $state(false);
+  let clientSecret;
+
+  async function createPayment() {
+    const response = await fetch('/payments', { method: 'POST' });
+    if (!response.ok) throw new Error('No payment');
+    return (await response.json()).clientSecret;
+  }
+
+  async function pay(stripe, elements) {
+    paying = true;
+    message = '';
+    try {
+      let { error } = await elements.submit();
+      if (!error) {
+        // やり直すときも同じ支払いを使う。新しく作ると、二重払いになるおそれがある
+        clientSecret ??= await createPayment();
+        const confirmParams = { return_url: `${location.origin}/thanks` };
+        ({ error } = await stripe.confirmPayment({ elements, clientSecret, confirmParams }));
+      }
+      message = error?.message ?? '';
+    } catch {
+      message = '支払いに失敗しました。もう一度お試しください。';
+    }
+    paying = false;
+  }
+</script>
+
+<Elements stripe={loading} options={{ mode: 'payment', amount: 1000, currency: 'usd' }}>
+  {#snippet children({ stripe, elements })}
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        pay(stripe, elements);
+      }}
+    >
+      <PaymentElement />
+      <button disabled={!stripe || paying}>10 ドルを支払う</button>
+    </form>
+  {/snippet}
+</Elements>
+
+<p role="status">{message}</p>
+```
+
+支払いに成功すると、Stripe が訪問者を `return_url` へ移動させます。そのため `confirmPayment` より後のコードは、失敗したときだけ動きます。支払いはサーバーで作ります。SvelteKit の例です。
+
+```js
+// src/routes/payments/+server.js
+import { json } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { STRIPE_SECRET_KEY } from '$env/static/private';
+
+const stripe = new Stripe(STRIPE_SECRET_KEY);
+
+// 金額はサーバーで決める。ブラウザから届く値は、訪問者が書き換えられる
+export async function POST() {
+  const payment = await stripe.paymentIntents.create({ amount: 1000, currency: 'usd' });
+  // 何の支払いで、誰が払うのかを、payment.id と一緒にデータベースなどに残しておく
+  return json({ clientSecret: payment.client_secret });
+}
+```
+
+`amount` は、通貨の最小単位で指定します。1000 は、ドルなら 10 ドル、円なら 1,000 円です。2 か所の金額は同じにしてください。割引などで金額が変わるときは、`options` と、サーバーにある支払いの両方を変えます。
+
+ブラウザから届く情報は、支払いの証拠になりません。`return_url` のページが開く前に、訪問者がブラウザを閉じることもあります。商品は、サーバーが [Webhook](https://docs.stripe.com/webhooks) で `payment_intent.succeeded` を受け取ってから渡してください。
+
+Stripe は、サイト全体での動きから不正の兆候を探します。そのため、お店のすべてのページでスクリプトを読み込むことを[勧めています](https://docs.stripe.com/disputes/prevention/advanced-fraud-detection)。その場合は、ルートのレイアウトに `import '@stripe/stripe-js';` を加えます。`loadStripe` を呼んだときにだけ読み込むには、`@stripe/stripe-js/pure` から import してください。
+
+### `Elements`
+
+| Prop       | 型                                | 説明                                                                                                                                                                                      |
+| ---------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stripe`   | `Promise<Stripe>`                 | 必須。`loadStripe` の結果。読み込みが済んだ `Stripe` でも、まだ呼んでいないときの `null` でも構いません。`loadStripe` は、マークアップではなくスクリプトの中で呼びます。                  |
+| `options`  | `StripeElementsOptions`           | [全体の設定](https://docs.stripe.com/js/elements_object/create)。`mode`、`amount`、`currency` の組か、作成済みの支払いの `clientSecret` を渡します。`appearance` などもここで指定します。 |
+| `onError`  | `(error) => void`                 | Stripe を読み込めないときや、Stripe が設定を受け付けないときに実行されます。指定しなければ、エラーはコンソールに出ます。                                                                  |
+| `children` | `Snippet<[{ stripe, elements }]>` | [`stripe`](https://docs.stripe.com/js) と [`elements`](https://docs.stripe.com/js/elements_object) のオブジェクトを受け取ります。Stripe を読み込むまでは、どちらも `null` です。          |
+
+設定を変えると、変わった項目だけが Stripe に伝わり、入力済みの内容は残ります。Stripe が受け付けなかった項目は、前の値のままです。項目を省いても前の値が残るので、戻したいときは値を渡してください。`clientSecret` か `stripe` を別のものにすると、空の入力欄に作り直します。
+
+`Elements` の中のコンポーネントからも、2 つのオブジェクトを使えます。
+
+```svelte
+<script>
+  import { CardElement, useElements, useStripe } from 'svelte-third-parties/stripe';
+
+  const stripe = useStripe();
+  const elements = useElements();
+
+  async function save() {
+    const card = elements.current.getElement(CardElement);
+    const { error, paymentMethod } = await stripe.current.createPaymentMethod({ type: 'card', card });
+  }
+</script>
+
+<CardElement />
+<button disabled={!stripe.current} onclick={save}>カードを保存</button>
+```
+
+### Stripe の入力欄
+
+| コンポーネント                                             | 表示するもの                                                                                                    |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `PaymentElement`                                           | すべての支払い方法をまとめたフォーム                                                                            |
+| `ExpressCheckoutElement`                                   | Apple Pay、Google Pay、Link、PayPal などのボタン。必須の `onConfirm` の中で、上の例と同じように支払いを進めます |
+| `AddressElement`                                           | 住所。`options` の `mode` に、`shipping`（配送先）か `billing`（請求先）を指定します                            |
+| `LinkAuthenticationElement`                                | メールアドレスの欄と、Link へのログイン                                                                         |
+| `ContactDetailsElement`                                    | メールアドレスの欄。`LinkAuthenticationElement` の代わりに使います                                              |
+| `CardElement`                                              | 1 行にまとまったカードの欄                                                                                      |
+| `CardNumberElement`、`CardExpiryElement`、`CardCvcElement` | カードの項目ごとに分かれた欄                                                                                    |
+| `IbanElement`                                              | ヨーロッパの銀行口座の欄                                                                                        |
+| `PaymentMethodMessagingElement`                            | 後払いが使えることの案内                                                                                        |
+
+どれも `id`、`class`、`options` と、`@stripe/react-stripe-js` と同じハンドラーを受け取ります。主なものは次のとおりです。
+
+| Prop          | 説明                                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`     | [それぞれの設定](https://docs.stripe.com/js/elements_object/create_payment_element)。変わった項目だけが Stripe に伝わります。                                                                                       |
+| `onReady`     | 入力欄が表示されたときに実行されます。`element.focus()` などに使える[要素](https://docs.stripe.com/js/element)を受け取ります。`ExpressCheckoutElement` では、`availablePaymentMethods` の入ったイベントが届きます。 |
+| `onChange`    | 訪問者が入力を変えたときに実行されます。`event.complete` で、入力がそろったかが分かります。                                                                                                                         |
+| `onLoadError` | 支払いが存在しないなど、Stripe が入力欄を表示できないときに実行されます。                                                                                                                                           |
+| `onClick`     | `ExpressCheckoutElement` だけにあります。1 秒以内に `event.resolve` を呼んでください。                                                                                                                              |
+
+同じ `Elements` の中には、それぞれ 1 つしか置けません。`CardElement` と項目ごとに分かれたカードの欄、`ContactDetailsElement` と `LinkAuthenticationElement` も、一緒には置けません。トランジションの途中などで重なったときは、前のものが消えるのを待ってから表示します。
+
+入力欄は Stripe の iframe なので、ページの CSS は届きません。見た目は、`Elements` の `options` の [`appearance`](https://docs.stripe.com/elements/appearance-api) で変えます。カードと銀行口座の欄では、それぞれの `options` の `style` を使います。
+
+### `@stripe/react-stripe-js` からの移行
+
+| React                                                                          | Svelte                                                                               |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `import { Elements } from '@stripe/react-stripe-js'`                           | `import { Elements } from 'svelte-third-parties/stripe'`                             |
+| `import { loadStripe } from '@stripe/stripe-js'`                               | 同じ                                                                                 |
+| `const stripe = useStripe()`                                                   | 同じ。`stripe` の代わりに `stripe.current` を使います。`useElements` も同じです      |
+| `<ElementsConsumer>`                                                           | `Elements` の中の `{#snippet children({ stripe, elements })}`                        |
+| `className`                                                                    | `class`                                                                              |
+| `stripe` や `clientSecret` を変えても無視される                                | 入力欄を作り直します                                                                 |
+| Stripe が受け付けない設定では、エラーが投げられる                              | `Elements` の `onError` が実行されます                                               |
+| `<ShippingAddressElement>`                                                     | `<AddressElement options={{ mode: 'shipping' }}>`。元のものは、Stripe がなくしました |
+| `CheckoutElementsProvider`、`EmbeddedCheckoutProvider` と、その中で使うもの    | なし                                                                                 |
+| `TaxIdElement`、`TermsElement` など、Stripe にアカウントで有効にしてもらうもの | なし。`elements.create()` で作ってください                                           |
+| Issuing、開示情報、料金表のコンポーネント                                      | なし                                                                                 |
+
 ## Calendly
 
 `InlineWidget` は、[Calendly](https://calendly.com) の予約ページを自分のページの中に表示します。Calendly のスクリプトは使いません。予約ページは、表示領域に近づいたときに読み込まれます。
@@ -2464,7 +2627,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -2515,6 +2678,9 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `PayPalButtons`                                                                                                                                                                                                                      | `script-src`、`connect-src`、`frame-src`              | `https://www.paypal.com`。テストでは `https://www.sandbox.paypal.com` も必要                                                         |
 | `PayPalButtons`                                                                                                                                                                                                                      | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                                                |
 | `PayPalButtons`                                                                                                                                                                                                                      | `style-src`                                           | `'unsafe-inline'`。`dataCspNonce` を渡すときは、その nonce                                                                           |
+| Stripe の `Elements`                                                                                                                                                                                                                 | `script-src`、`frame-src`                             | `https://js.stripe.com https://*.js.stripe.com`                                                                                      |
+| Stripe の `Elements`                                                                                                                                                                                                                 | `frame-src`、`connect-src`                            | `frame-src` に `https://hooks.stripe.com`、`connect-src` に `https://api.stripe.com`                                                 |
+| Link を使う Stripe の `Elements`                                                                                                                                                                                                     | `frame-src`、`connect-src`、`img-src`                 | `https://link.com https://*.link.com`                                                                                                |
 | `Cal`、`getCalApi`                                                                                                                                                                                                                   | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                                                |
 | `Cal`、`getCalApi`                                                                                                                                                                                                                   | `style-src`                                           | `'unsafe-inline'`                                                                                                                    |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`width` か `height` を使う `Widget` と `InstagramEmbed`、`containerStyles` を使う PayPal のカードの入力欄、`style` を文字列で渡すすべてのコンポーネント | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                                    |
@@ -2525,7 +2691,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 `GoogleLogin` のボタンは、nonce を持つ最初の `<script>` からその値を受け取ります。`style-src` に nonce を使っている場合は、同じ値にして、`style-src-attr` に `'unsafe-inline'` を加えてください。加えないとボタンは押せますが、ロゴが表示されず、`width` も効きません。
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。Stripe の `AddressElement` で自分の Google マップのキーを使う場合は、`script-src` と `connect-src` に `https://maps.googleapis.com` を追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 
