@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { click, consoleError, fake, log, ordered, standIn, windows, type StandIn } from './paypal-stand-in';
+import { consoleError, expect, test } from './fixtures';
+import { click, fake, log, ordered, standIn, windows, type StandIn } from './paypal-stand-in';
 
 const API = 'https://www.sandbox.paypal.com/web-sdk/v6/core';
 

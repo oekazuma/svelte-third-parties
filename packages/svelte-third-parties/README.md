@@ -2037,6 +2037,182 @@ Neither version touches `window.paypal`, so they do not get in the way of each o
 | `fetchEligibleMethods` of `@paypal/react-paypal-js/server`                      | A request of your server to `/v2/payments/find-eligible-methods`                                                         |
 | Other options close PayPal                                                      | An open payment goes on with its own options                                                                             |
 
+## Stripe
+
+`PaymentElement` shows the [payment form of Stripe](https://docs.stripe.com/payments/payment-element), with cards, wallets and the other ways to pay that you have turned on in your account. There are also [fields for single purposes](#the-elements-of-stripe), such as a card or an address.
+
+The script comes from the package of Stripe. It has to be version 10, from 10.3 on:
+
+```sh
+npm install @stripe/stripe-js stripe
+```
+
+`stripe` is the library for your server. Your account has a [publishable key](https://dashboard.stripe.com/test/apikeys), which visitors can see, and a secret key, which must never get into the browser. Keys with `_test_` in them take no money.
+
+```svelte
+<script>
+  import { loadStripe } from '@stripe/stripe-js';
+  import { Elements, PaymentElement } from 'svelte-third-parties/stripe';
+
+  const loading = loadStripe('pk_test_XYZ');
+
+  let message = $state('');
+  let paying = $state(false);
+
+  async function getPayment() {
+    const response = await fetch('/payments', { method: 'POST' });
+    if (!response.ok) throw new Error('No payment');
+    return (await response.json()).clientSecret;
+  }
+
+  async function pay(stripe, elements) {
+    paying = true;
+    message = '';
+    try {
+      let { error } = await elements.submit();
+      if (!error) {
+        const clientSecret = await getPayment();
+        const confirmParams = { return_url: `${location.origin}/thanks` };
+        ({ error } = await stripe.confirmPayment({ elements, clientSecret, confirmParams }));
+      }
+      message = error?.message ?? '';
+    } catch {
+      message = 'The payment has failed. Please try again.';
+    }
+    paying = false;
+  }
+</script>
+
+<Elements stripe={loading} options={{ mode: 'payment', amount: 1000, currency: 'usd' }}>
+  {#snippet children({ stripe, elements })}
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        pay(stripe, elements);
+      }}
+    >
+      <PaymentElement />
+      <button disabled={!stripe || paying}>Pay $10.00</button>
+    </form>
+  {/snippet}
+</Elements>
+
+<p role="status">{message}</p>
+```
+
+Stripe sends the visitor to `return_url` when the payment has worked, so the code after `confirmPayment` only runs when it has not. Your server creates the payment. In SvelteKit:
+
+```js
+// src/routes/payments/+server.js
+import { json } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { STRIPE_SECRET_KEY } from '$env/static/private';
+// Your own functions, which find and save the order of the visitor, for example in your database
+import { findOrder, saveOrder } from '$lib/server/orders';
+
+const stripe = new Stripe(STRIPE_SECRET_KEY);
+
+export async function POST({ cookies }) {
+  const order = await findOrder(cookies);
+  let payment = order.paymentId && (await stripe.paymentIntents.retrieve(order.paymentId));
+
+  // The same payment for each try, also when the visitor has left and comes back. A second one could take the money twice.
+  // Stripe can cancel a payment after many tries. Nobody can pay that one any more, so it needs a new one
+  if (!payment || payment.status === 'canceled') {
+    payment = await stripe.paymentIntents.create(
+      { amount: order.amount, currency: 'usd', metadata: { order: order.id } },
+      { idempotencyKey: `payment-${order.paymentId || order.id}` }
+    );
+    await saveOrder({ ...order, paymentId: payment.id });
+  }
+  return json({ clientSecret: payment.client_secret });
+}
+```
+
+The price comes from your server, because visitors can change what the browser sends. The `amount` is in the smallest unit of the currency, so 1000 are 10 dollars, but 1000 yen. It has to be the same in the `options` and on the server. When it changes, for example with a voucher, change the `options` and the payment on your server.
+
+When Stripe answers the creation with a server error, it repeats that answer for the same `idempotencyKey` for at least a day. The payment may exist all the same, so look for the order in the `metadata` of your payments at Stripe before you create another one.
+
+The browser proves nothing, and the visitor can close it before the page behind `return_url` opens. Deliver when your server gets the event `payment_intent.succeeded` through a [webhook](https://docs.stripe.com/webhooks).
+
+Stripe looks for signs of fraud in the whole visit, and therefore [recommends](https://docs.stripe.com/disputes/prevention/advanced-fraud-detection) its script on every page of a shop. Add `import '@stripe/stripe-js';` to the root layout for that. To load it only when `loadStripe` runs, import from `@stripe/stripe-js/pure`.
+
+### `Elements`
+
+| Prop       | Type                              | Description                                                                                                                                                                                                  |
+| ---------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stripe`   | `Promise<Stripe>`                 | Required. The result of `loadStripe`, also after it has loaded, or `null` until you call it. Call `loadStripe` in the script, not in the markup.                                                             |
+| `options`  | `StripeElementsOptions`           | The [options for all elements](https://docs.stripe.com/js/elements_object/create): `mode`, `amount` and `currency`, or the `clientSecret` of a payment that exists already, and others such as `appearance`. |
+| `onError`  | `(error) => void`                 | Runs when Stripe does not load or refuses an option. Without it, the error is in the console.                                                                                                                |
+| `children` | `Snippet<[{ stripe, elements }]>` | Gets the [`stripe`](https://docs.stripe.com/js) object and the [`elements`](https://docs.stripe.com/js/elements_object) object. Both are `null` until Stripe has loaded.                                     |
+
+Stripe gets the options that change, and the visitor keeps what is in the fields. When it refuses one, the former value stays. An option that you leave out keeps its value too, so pass the one that you want.
+
+Another `clientSecret` or another `stripe` draws empty fields. When Stripe refuses the new options, the fields stay away until you pass others, so that nobody pays with the former ones.
+
+Components inside of `Elements` can use both objects as well:
+
+```svelte
+<script>
+  import { CardElement, useElements, useStripe } from 'svelte-third-parties/stripe';
+
+  const stripe = useStripe();
+  const elements = useElements();
+
+  async function save() {
+    const card = elements.current.getElement(CardElement);
+    const { error, paymentMethod } = await stripe.current.createPaymentMethod({ type: 'card', card });
+  }
+</script>
+
+<CardElement />
+<button disabled={!stripe.current} onclick={save}>Save card</button>
+```
+
+### The elements of Stripe
+
+| Component                                                     | Shows                                                                                                                  |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `PaymentElement`                                              | A form with all ways to pay                                                                                            |
+| `ExpressCheckoutElement`                                      | Buttons such as Apple Pay, Google Pay, Link and PayPal. Pay in `onConfirm`, which is required, as in the example above |
+| `AddressElement`                                              | An address. `options` needs the `mode`, `shipping` or `billing`                                                        |
+| `LinkAuthenticationElement`                                   | A field for the email address, with the sign-in to Link                                                                |
+| `ContactDetailsElement`                                       | A field for the email address, in place of `LinkAuthenticationElement`                                                 |
+| `CardElement`                                                 | A card in one line                                                                                                     |
+| `CardNumberElement`, `CardExpiryElement` and `CardCvcElement` | A card in fields of their own                                                                                          |
+| `IbanElement`                                                 | A field for a bank account in Europe                                                                                   |
+| `PaymentMethodMessagingElement`                               | A hint that the visitor can pay later                                                                                  |
+
+They have the props `id`, `class` and `options`, and the handlers of `@stripe/react-stripe-js`, for example:
+
+| Prop          | Description                                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`     | The [options of the element](https://docs.stripe.com/js/elements_object/create_payment_element). Stripe gets the ones that change.                                                                            |
+| `onReady`     | Runs when the fields are there, with the [element](https://docs.stripe.com/js/element), for example for `element.focus()`. That of `ExpressCheckoutElement` gets an event with the `availablePaymentMethods`. |
+| `onChange`    | Runs when the visitor changes something. `event.complete` tells whether nothing is missing.                                                                                                                   |
+| `onLoadError` | Runs when Stripe cannot show the element, for example because the payment does not exist.                                                                                                                     |
+| `onClick`     | Only for `ExpressCheckoutElement`. Has to call `event.resolve` within one second.                                                                                                                             |
+
+Stripe allows each element once in the same `Elements`, and neither `CardElement` beside the single fields for a card nor `ContactDetailsElement` beside `LinkAuthenticationElement`. A second component waits until the first is gone, for example during a transition.
+
+The fields are iframes of Stripe, so your CSS does not reach them. Set [`appearance`](https://docs.stripe.com/elements/appearance-api) in the `options` of `Elements`, or `style` in those of the fields for cards and bank accounts.
+
+### Migrating from `@stripe/react-stripe-js`
+
+| React                                                                                | Svelte                                                                              |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `import { Elements } from '@stripe/react-stripe-js'`                                 | `import { Elements } from 'svelte-third-parties/stripe'`                            |
+| `import { loadStripe } from '@stripe/stripe-js'`                                     | The same                                                                            |
+| `const stripe = useStripe()`                                                         | The same, with `stripe.current` in place of `stripe`. `useElements` too             |
+| `<ElementsConsumer>`                                                                 | `{#snippet children({ stripe, elements })}` in `Elements`                           |
+| `className`                                                                          | `class`                                                                             |
+| Another `stripe` or `clientSecret` is ignored                                        | It draws the fields anew                                                            |
+| Options that Stripe refuses throw an error                                           | `onError` of `Elements` runs                                                        |
+| `<ShippingAddressElement>`                                                           | `<AddressElement options={{ mode: 'shipping' }}>`. Stripe has removed the other one |
+| `CheckoutElementsProvider`, `EmbeddedCheckoutProvider` and what belongs to them      | No counterpart                                                                      |
+| `TaxIdElement`, `TermsElement` and others that Stripe has to turn on for the account | No counterpart. Create them with `elements.create()`                                |
+| Components for Issuing, disclosures and prices                                       | No counterpart                                                                      |
+
 ## Calendly
 
 `InlineWidget` shows your [Calendly](https://calendly.com) booking page inside of your page. It needs no script from Calendly, and the booking page loads when it comes near the viewport.
@@ -2464,7 +2640,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons` and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -2515,6 +2691,9 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `PayPalButtons`                                                                                                                                                                                                                 | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`, and `https://www.sandbox.paypal.com` for tests                                                       |
 | `PayPalButtons`                                                                                                                                                                                                                 | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                                          |
 | `PayPalButtons`                                                                                                                                                                                                                 | `style-src`                                           | `'unsafe-inline'`, or the nonce that you pass as `dataCspNonce`                                                                |
+| `Elements` of Stripe                                                                                                                                                                                                            | `script-src`, `frame-src`                             | `https://js.stripe.com https://*.js.stripe.com`                                                                                |
+| `Elements` of Stripe                                                                                                                                                                                                            | `frame-src`, `connect-src`                            | `https://hooks.stripe.com` for `frame-src`, `https://api.stripe.com` for `connect-src`                                         |
+| `Elements` of Stripe with Link                                                                                                                                                                                                  | `frame-src`, `connect-src`, `img-src`                 | `https://link.com https://*.link.com`                                                                                          |
 | `Cal`, `getCalApi`                                                                                                                                                                                                              | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                                          |
 | `Cal`, `getCalApi`                                                                                                                                                                                                              | `style-src`                                           | `'unsafe-inline'`                                                                                                              |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `Widget` and `InstagramEmbed` with `width` or `height`, PayPal card fields with `containerStyles`, all components to which you pass `style` as text | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                              |
@@ -2525,7 +2704,7 @@ A map is a vector map with `renderingType="VECTOR"`, or when its map ID says so.
 
 The button of `GoogleLogin` takes its nonce from the first `<script>` that has one. When `style-src` has a nonce, it has to be the same, and `style-src-attr` needs `'unsafe-inline'`. Without it the button works, but it shows no logo and ignores `width`.
 
-If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With a Google Maps key of your own in the `AddressElement` of Stripe, allow `https://maps.googleapis.com` in `script-src` and `connect-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 

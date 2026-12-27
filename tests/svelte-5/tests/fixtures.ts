@@ -34,4 +34,12 @@ export const readCommands = (page: Page, name = 'dataLayer') =>
     }));
   }, name);
 
+/** An error in the console. In Firefox its text has no message. */
+export const consoleError = (page: Page, message: string | RegExp) =>
+  page.waitForEvent('console', async (entry) => {
+    if (entry.type() !== 'error') return false;
+    const text = (await entry.args()[0]?.evaluate((error: Error) => error.message)) ?? '';
+    return typeof message === 'string' ? text === message : message.test(text);
+  });
+
 export { expect };

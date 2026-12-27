@@ -189,6 +189,9 @@ catalogs:
     '@playwright/test':
       specifier: ^1.66.1
       version: 1.66.1
+    '@stripe/stripe-js':
+      specifier: ^10.5.1
+      version: 10.5.1
     '@sveltejs/adapter-auto':
       specifier: ^8.0.1
       version: 8.0.1
@@ -303,6 +306,9 @@ importers:
         specifier: 0.4.0
         version: 0.4.0
     devDependencies:
+      '@stripe/stripe-js':
+        specifier: 'catalog:'
+        version: 10.5.1
       '@sveltejs/adapter-auto':
         specifier: 'catalog:'
         version: 8.0.1(@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.61.1(@typescript-eslint/types@8.76.0)))(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.61.1(@typescript-eslint/types@8.76.0))(typescript@6.0.3))
@@ -342,6 +348,9 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.1
+      '@stripe/stripe-js':
+        specifier: 'catalog:'
+        version: 10.5.1
       '@sveltejs/adapter-auto':
         specifier: 'catalog:'
         version: 8.0.1(@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.61.1(@typescript-eslint/types@8.76.0)))(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.61.1(@typescript-eslint/types@8.76.0))(typescript@6.0.3))
@@ -838,6 +847,10 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@stripe/stripe-js@10.5.1':
+    resolution: {integrity: sha512-tDWLuYzdwr6r4nFHFPz8M29NZJ6Q0UhJmuqN8+nsWIWCXw29np/7xlmB5P3PC2XEwPbkr7Kf6FTzPV696Umr0g==}
+    engines: {node: '>=12.16'}
 
   '@sveltejs/acorn-typescript@1.0.13':
     resolution: {integrity: sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==}
@@ -2639,6 +2652,8 @@ snapshots:
   '@rolldown/pluginutils@1.1.2': {}
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@stripe/stripe-js@10.5.1': {}
 
   '@sveltejs/acorn-typescript@1.0.13(acorn@8.19.2)':
     dependencies:

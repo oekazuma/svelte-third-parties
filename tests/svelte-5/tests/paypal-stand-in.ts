@@ -195,11 +195,3 @@ export const log = (page: Page) => page.locator('output');
 /** The order has reached PayPal. */
 export const ordered = (page: Page) => expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
 export const fake = (page: Page) => page.evaluate(() => (window as unknown as StandIn).fake);
-
-/** An error in the console. In Firefox its text has no message. */
-export const consoleError = (page: Page, message: string | RegExp) =>
-  page.waitForEvent('console', async (entry) => {
-    if (entry.type() !== 'error') return false;
-    const text = (await entry.args()[0]?.evaluate((error: Error) => error.message)) ?? '';
-    return typeof message === 'string' ? text === message : message.test(text);
-  });
