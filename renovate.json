@@ -42,6 +42,11 @@
       "matchPackageNames": ["@sveltejs/{/,}**", "svelte{/,}**"]
     },
     {
+      "description": "svelte-lowest is the lowest Svelte version that the package supports, so it only changes together with peerDependencies.",
+      "matchDepNames": ["svelte-lowest"],
+      "enabled": false
+    },
+    {
       "description": "lite-youtube-embed ships as a runtime dependency of the published package, so its updates reach every consumer — keep them manually reviewed.",
       "groupName": "lite-youtube-embed",
       "matchPackageNames": ["lite-youtube-embed"],

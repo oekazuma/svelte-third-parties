@@ -22,7 +22,8 @@
   {text}
   {#if branding}<small>powered by Calendly</small>{/if}
 </button>
-<PopupModal {...options} embedType="PopupWidget" bind:open />
+<!-- No `bind:open`: before Svelte 5.25.6 it makes the server throw with esrap 1.4.9 -->
+<PopupModal {...options} embedType="PopupWidget" {open} onModalClose={() => (open = false)} />
 
 <style>
   button {
