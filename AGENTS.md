@@ -134,7 +134,7 @@ Each vendor has its own entry point: `svelte-third-parties/cal`, `/calendly`, `/
 
 ## Agent skill
 
-`packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md` ships in the package (`files`). The setup prompt in the READMEs points to it, and `npx skills add oekazuma/svelte-third-parties` finds it by searching the repository. Update it together with the README when a prop, a CSP source or a difference from `@next/third-parties` changes.
+`packages/svelte-third-parties/skills/svelte-third-parties/SKILL.md` ships in the package (`files`). The setup prompt in the READMEs points to it, and `npx skills add oekazuma/svelte-third-parties` finds it by searching the repository. Update it together with the README when a prop, a CSP source or a difference from `@next/third-parties` changes. Its `description` may have at most 1,024 characters, the limit of the Agent Skills specification.
 
 ## Releases
 
