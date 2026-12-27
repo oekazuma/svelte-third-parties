@@ -2058,9 +2058,8 @@ npm install @stripe/stripe-js stripe
 
   let message = $state('');
   let paying = $state(false);
-  let clientSecret;
 
-  async function createPayment() {
+  async function getPayment() {
     const response = await fetch('/payments', { method: 'POST' });
     if (!response.ok) throw new Error('No payment');
     return (await response.json()).clientSecret;
@@ -2072,8 +2071,7 @@ npm install @stripe/stripe-js stripe
     try {
       let { error } = await elements.submit();
       if (!error) {
-        // Another try goes on with the same payment. A new one could take the money twice
-        clientSecret ??= await createPayment();
+        const clientSecret = await getPayment();
         const confirmParams = { return_url: `${location.origin}/thanks` };
         ({ error } = await stripe.confirmPayment({ elements, clientSecret, confirmParams }));
       }
@@ -2109,18 +2107,26 @@ Stripe sends the visitor to `return_url` when the payment has worked, so the cod
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { STRIPE_SECRET_KEY } from '$env/static/private';
+// Your own functions, which find and save the order of the visitor, for example in your database
+import { findOrder, saveOrder } from '$lib/server/orders';
 
 const stripe = new Stripe(STRIPE_SECRET_KEY);
 
-// The price comes from the server, because visitors can change what the browser sends
-export async function POST() {
-  const payment = await stripe.paymentIntents.create({ amount: 1000, currency: 'usd' });
-  // Remember with payment.id what it is for and who pays, for example in your database
+export async function POST({ cookies }) {
+  const order = await findOrder(cookies);
+  // The same payment for each try, also when the visitor has left and comes back. A new one could take the money twice
+  const payment = order.paymentId
+    ? await stripe.paymentIntents.retrieve(order.paymentId)
+    : await stripe.paymentIntents.create(
+        { amount: order.amount, currency: 'usd' },
+        { idempotencyKey: `payment-${order.id}` }
+      );
+  await saveOrder({ ...order, paymentId: payment.id });
   return json({ clientSecret: payment.client_secret });
 }
 ```
 
-The `amount` is in the smallest unit of the currency, so 1000 are 10 dollars, but 1000 yen. It has to be the same in both places. When it changes, for example with a voucher, change the `options` and the payment on your server.
+The price comes from your server, because visitors can change what the browser sends. The `amount` is in the smallest unit of the currency, so 1000 are 10 dollars, but 1000 yen. It has to be the same in the `options` and on the server. When it changes, for example with a voucher, change the `options` and the payment on your server.
 
 The browser proves nothing, and the visitor can close it before the page behind `return_url` opens. Deliver when your server gets the event `payment_intent.succeeded` through a [webhook](https://docs.stripe.com/webhooks).
 
@@ -2182,7 +2188,7 @@ They have the props `id`, `class` and `options`, and the handlers of `@stripe/re
 | `onLoadError` | Runs when Stripe cannot show the element, for example because the payment does not exist.                                                                                                                     |
 | `onClick`     | Only for `ExpressCheckoutElement`. Has to call `event.resolve` within one second.                                                                                                                             |
 
-Stripe allows each element once in the same `Elements`, and neither `CardElement` beside the single fields for a card nor `ContactDetailsElement` beside `LinkAuthenticationElement`. A second one waits until the first is gone, for example during a transition.
+Stripe allows each element once in the same `Elements`, and neither `CardElement` beside the single fields for a card nor `ContactDetailsElement` beside `LinkAuthenticationElement`. A second component waits until the first is gone, for example during a transition.
 
 The fields are iframes of Stripe, so your CSS does not reach them. Set [`appearance`](https://docs.stripe.com/elements/appearance-api) in the `options` of `Elements`, or `style` in those of the fields for cards and bank accounts.
 

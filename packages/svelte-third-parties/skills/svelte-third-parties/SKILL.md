@@ -263,7 +263,7 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 | `Card`, `CardNumber`, `CardExpiry`, `CardCvc`, `Iban`, `Address`, `ExpressCheckout` and `PaymentMethodMessaging` of `svelte-stripe` | The same names with `Element` at the end. Keep `svelte-stripe` for its `EmbeddedCheckout`, which has no component here            |
 
 - Keep the endpoints that the project has. When there are none, add that of the README. The amount comes from the server, never from the browser, and has to be the same as in the `options`.
-- When a try fails, use the same `clientSecret` for the next one. A new payment could take the money twice.
+- Each order has one PaymentIntent. Store its ID with the order, and return the `clientSecret` of the same one for each try, also when the visitor has left the page and comes back. A new one could take the money twice.
 - Deliver only after the webhook `payment_intent.succeeded`, not when the page behind `return_url` opens. When the project has no webhook, tell the user.
 - Never ask for the secret key (`sk_…`) or the secret of the webhook (`whsec_…`), and never write them into the code. Name the environment variables, which must not be public, and let the user set them. With `pk_live_…` a payment is real, so ask for the test key while you work.
 - Each element can be there once in the same `Elements`. A second one stays empty, and the console says which one it waits for.

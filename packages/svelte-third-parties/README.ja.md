@@ -2058,9 +2058,8 @@ npm install @stripe/stripe-js stripe
 
   let message = $state('');
   let paying = $state(false);
-  let clientSecret;
 
-  async function createPayment() {
+  async function getPayment() {
     const response = await fetch('/payments', { method: 'POST' });
     if (!response.ok) throw new Error('No payment');
     return (await response.json()).clientSecret;
@@ -2072,8 +2071,7 @@ npm install @stripe/stripe-js stripe
     try {
       let { error } = await elements.submit();
       if (!error) {
-        // やり直すときも同じ支払いを使う。新しく作ると、二重払いになるおそれがある
-        clientSecret ??= await createPayment();
+        const clientSecret = await getPayment();
         const confirmParams = { return_url: `${location.origin}/thanks` };
         ({ error } = await stripe.confirmPayment({ elements, clientSecret, confirmParams }));
       }
@@ -2109,18 +2107,26 @@ npm install @stripe/stripe-js stripe
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { STRIPE_SECRET_KEY } from '$env/static/private';
+// 訪問者の注文をデータベースなどから探し、保存する、自分で用意する関数
+import { findOrder, saveOrder } from '$lib/server/orders';
 
 const stripe = new Stripe(STRIPE_SECRET_KEY);
 
-// 金額はサーバーで決める。ブラウザから届く値は、訪問者が書き換えられる
-export async function POST() {
-  const payment = await stripe.paymentIntents.create({ amount: 1000, currency: 'usd' });
-  // 何の支払いで、誰が払うのかを、payment.id と一緒にデータベースなどに残しておく
+export async function POST({ cookies }) {
+  const order = await findOrder(cookies);
+  // やり直すときも、ページを離れて戻ったときも、同じ支払いを使う。新しく作ると、二重払いになるおそれがある
+  const payment = order.paymentId
+    ? await stripe.paymentIntents.retrieve(order.paymentId)
+    : await stripe.paymentIntents.create(
+        { amount: order.amount, currency: 'usd' },
+        { idempotencyKey: `payment-${order.id}` }
+      );
+  await saveOrder({ ...order, paymentId: payment.id });
   return json({ clientSecret: payment.client_secret });
 }
 ```
 
-`amount` は、通貨の最小単位で指定します。1000 は、ドルなら 10 ドル、円なら 1,000 円です。2 か所の金額は同じにしてください。割引などで金額が変わるときは、`options` と、サーバーにある支払いの両方を変えます。
+ブラウザから届く値は訪問者が書き換えられるので、金額はサーバーで決めます。`amount` は、通貨の最小単位で指定します。1000 は、ドルなら 10 ドル、円なら 1,000 円です。`options` とサーバーの金額は同じにしてください。割引などで金額が変わるときは、`options` と、サーバーにある支払いの両方を変えます。
 
 ブラウザから届く情報は、支払いの証拠になりません。`return_url` のページが開く前に、訪問者がブラウザを閉じることもあります。商品は、サーバーが [Webhook](https://docs.stripe.com/webhooks) で `payment_intent.succeeded` を受け取ってから渡してください。
 
@@ -2182,7 +2188,7 @@ Stripe は、サイト全体での動きから不正の兆候を探します。�
 | `onLoadError` | 支払いが存在しないなど、Stripe が入力欄を表示できないときに実行されます。                                                                                                                                           |
 | `onClick`     | `ExpressCheckoutElement` だけにあります。1 秒以内に `event.resolve` を呼んでください。                                                                                                                              |
 
-同じ `Elements` の中には、それぞれ 1 つしか置けません。`CardElement` と項目ごとに分かれたカードの欄、`ContactDetailsElement` と `LinkAuthenticationElement` も、一緒には置けません。トランジションの途中などで重なったときは、前のものが消えるのを待ってから表示します。
+同じ `Elements` の中には、それぞれ 1 つしか置けません。`CardElement` と項目ごとに分かれたカードの欄、`ContactDetailsElement` と `LinkAuthenticationElement` も、一緒には置けません。トランジションの途中などでコンポーネントが重なったときは、前のものが消えるのを待ってから表示します。
 
 入力欄は Stripe の iframe なので、ページの CSS は届きません。見た目は、`Elements` の `options` の [`appearance`](https://docs.stripe.com/elements/appearance-api) で変えます。カードと銀行口座の欄では、それぞれの `options` の `style` を使います。
 
