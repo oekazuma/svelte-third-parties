@@ -1,5 +1,15 @@
 # svelte-third-parties
 
+## 0.15.0
+
+### Minor Changes
+
+- a925a62: Add `InstagramEmbed` for posts, reels and profiles of Instagram in `svelte-third-parties/instagram`. The name and the main props are those of `react-social-media-embed`. It needs no script from Instagram, keeps the place of the post free while it loads, and leaves a link when the post cannot be shown.
+
+### Patch Changes
+
+- c053120: Shorten the description of the agent skill to less than 1,024 characters, the limit of the Agent Skills specification.
+
 ## 0.14.0
 
 ### Minor Changes
