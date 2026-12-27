@@ -472,7 +472,7 @@ Other HTML attributes are passed to the container element.
 
 Other HTML attributes are passed to the container element.
 
-- Stories and the links of the share button, which contain `/share/`, cannot be embedded. For them the link stays, and `onError` runs when the component comes near the viewport. Open such an address in a browser and copy the address from there. For a profile that does not exist Instagram shows a page of its own, so `onError` does not run.
+- Stories and the links of the share button, which contain `/share/`, cannot be embedded. For them the link stays, and `onError` runs when the component comes near the viewport. Open a `/share/` link in a browser and use the address that you see there instead. For a profile that does not exist Instagram shows a page of its own, so `onError` does not run.
 - The link stays when the post cannot be shown. To keep the words of the post in your page, also for search engines, quote them in `fallback`.
 - The component keeps the height free that a post with a photo or video in 4:5 has without its text. The page moves when a post with `captioned`, a profile or an older square photo appears in view. For a higher one set the height that it has in your page, for example `style="min-height: 1000px"`.
 - The post comes from Instagram, which sets a cookie. To load nothing before the visitor agrees, render the component inside `{#if}`, with a link of your own in `{:else}`.
