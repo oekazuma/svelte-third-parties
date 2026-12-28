@@ -20,6 +20,7 @@ import type {
   StripeContactDetailsElementOptions,
   StripeElements,
   StripeElementsOptions,
+  StripeEmbeddedCheckoutOptions,
   StripeError,
   StripeExpressCheckoutElement,
   StripeExpressCheckoutElementAvailablePaymentMethodsChangeEvent,
@@ -62,6 +63,9 @@ export interface ElementsByType {
 
 export type ElementType = keyof ElementsByType;
 
+/** Those that only exist in a Checkout Session. */
+export type CheckoutElementType = 'billingAddress' | 'currencySelector' | 'shippingAddress' | 'taxId';
+
 declare module '@stripe/stripe-js' {
   interface StripeElements {
     /** Finds the element of a component, for example `CardElement`. */
@@ -69,24 +73,27 @@ declare module '@stripe/stripe-js' {
   }
 }
 
-export interface ElementsProps {
+export interface ProviderProps {
   /**
    * The result of [`loadStripe`](https://docs.stripe.com/js/initializing), or `null` as long as there is none.
    * Call `loadStripe` in the script of a component or module, not in the markup.
    */
   stripe: PromiseLike<Stripe | null> | Stripe | null;
+  /** Runs when Stripe does not load or does not accept an option. Without it the error is in the console. */
+  onError?: (error: Error) => void;
+}
+
+export interface ElementsProps extends ProviderProps {
   /**
    * The [options for all elements](https://docs.stripe.com/js/elements_object/create). Stripe gets the ones that change.
    * Another `clientSecret` is another payment and draws the fields again.
    */
   options?: StripeElementsOptions;
-  /** Runs when Stripe does not load or does not accept an option. Without it the error is in the console. */
-  onError?: (error: Error) => void;
   /** Gets both objects, which are `null` until Stripe has loaded. */
   children?: Snippet<[{ stripe: Stripe | null; elements: StripeElements | null }]>;
 }
 
-interface BoxProps {
+export interface BoxProps {
   /** The `id` of the element around the fields. */
   id?: string;
   /** Stripe adds [classes for its states](https://docs.stripe.com/js/element/the_element_container) to it. */
@@ -107,12 +114,12 @@ interface InputProps<Type extends ElementType, Options, ChangeEvent> extends Fie
   onChange?: (event: ChangeEvent) => unknown;
 }
 
-interface LoadErrorProps<Type extends ElementType> {
+interface LoadErrorProps<Type extends ElementType | CheckoutElementType> {
   /** Runs when Stripe cannot show the element. */
   onLoadError?: (event: { elementType: Type; error: StripeError }) => unknown;
 }
 
-interface LoaderProps<Type extends ElementType> extends LoadErrorProps<Type> {
+export interface LoaderProps<Type extends ElementType | CheckoutElementType> extends LoadErrorProps<Type> {
   /** Runs when the placeholder of Stripe is there. */
   onLoaderStart?: (event: { elementType: Type }) => unknown;
 }
@@ -188,6 +195,22 @@ export interface ExpressCheckoutElementProps
   onShippingRateChange?: (event: StripeExpressCheckoutElementShippingRateChangeEvent) => unknown;
   onAvailablePaymentMethodsChange?: (event: StripeExpressCheckoutElementAvailablePaymentMethodsChangeEvent) => unknown;
 }
+
+export interface EmbeddedCheckoutProviderProps extends ProviderProps {
+  /**
+   * The [options of the page](https://docs.stripe.com/js/embedded_checkout/create), which appears when there is a
+   * `clientSecret` or a `fetchClientSecret`. Another `clientSecret` is another Checkout Session and draws the page again.
+   * The handlers can change at any time, but Stripe only knows the ones that are there when the page appears.
+   */
+  options: Omit<StripeEmbeddedCheckoutOptions, 'clientSecret' | 'fetchClientSecret'> & {
+    clientSecret?: string | null;
+    fetchClientSecret?: (() => Promise<string>) | null;
+  };
+  children?: Snippet;
+}
+
+/** The place for the page, which has the height that Stripe gives it. */
+export type EmbeddedCheckoutProps = BoxProps;
 
 export interface PaymentMethodMessagingElementProps extends BoxProps, LoadErrorProps<'paymentMethodMessaging'> {
   options?: StripePaymentMethodMessagingElementOptions;

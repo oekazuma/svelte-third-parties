@@ -1,40 +1,27 @@
 <script lang="ts">
   import type { Stripe, StripeElements } from '@stripe/stripe-js';
   import { untrack } from 'svelte';
-  import { getUpdates, setProvider } from './context.js';
+  import { getUpdates, setProvider, type ElementFactory } from './context.js';
+  import { followStripe } from './follow-stripe.svelte.js';
   import type { ElementsProps } from './types.js';
 
   let { stripe, options = {}, onError = console.error, children }: ElementsProps = $props();
 
-  let instance = $state.raw<Stripe | null>(null);
   let elements = $state.raw<StripeElements | null>(null);
   let room = $state.raw({});
   /** What Stripe has. */
   let known: { instance: Stripe; clientSecret?: string; options: string } | undefined;
 
-  // A page that spreads its props replaces all of them at once, and often with the same values
-  const source = $derived(stripe);
+  const source = followStripe(() => ({ stripe, onError }));
   const text = $derived(JSON.stringify(options));
 
-  function fail(reason: unknown) {
-    untrack(() => onError(reason instanceof Error ? reason : new Error(String(reason))));
-  }
-
-  $effect(() => {
-    let current = true;
-    instance = null;
-    Promise.resolve(source).then(
-      (value) => {
-        if (current) instance = value;
-      },
-      (reason) => {
-        if (current) fail(reason);
-      }
-    );
-    return () => {
-      current = false;
+  function createFactory(elements: StripeElements): ElementFactory {
+    const { create, getElement } = elements as unknown as {
+      create: ElementFactory['create'];
+      getElement: ElementFactory['find'];
     };
-  });
+    return { create: create.bind(elements), find: getElement.bind(elements) };
+  }
 
   function apply(instance: Stripe | null, text: string) {
     const { clientSecret } = options;
@@ -51,20 +38,23 @@
   }
 
   $effect(() => {
-    const current = instance;
+    const { current } = source;
     const now = text;
     untrack(() => {
       try {
         apply(current, now);
       } catch (reason) {
-        fail(reason);
+        source.fail(reason);
       }
     });
   });
 
   setProvider({
     get stripe() {
-      return elements && instance;
+      return elements && source.current;
+    },
+    get factory() {
+      return elements && createFactory(elements);
     },
     get elements() {
       return elements;
@@ -75,8 +65,8 @@
     makeRoom() {
       room = {};
     },
-    fail
+    fail: source.fail
   });
 </script>
 
-{@render children?.({ stripe: elements && instance, elements })}
+{@render children?.({ stripe: elements && source.current, elements })}

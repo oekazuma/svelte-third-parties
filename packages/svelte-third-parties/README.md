@@ -2041,6 +2041,8 @@ Neither version touches `window.paypal`, so they do not get in the way of each o
 
 `PaymentElement` shows the [payment form of Stripe](https://docs.stripe.com/payments/payment-element), with cards, wallets and the other ways to pay that you have turned on in your account. There are also [fields for single purposes](#the-elements-of-stripe), such as a card or an address.
 
+When Stripe should add up the order, with taxes or shipping, use a Checkout Session, with [the payment page of Stripe](#embeddedcheckout) or [a form of your own](#checkoutelementsprovider).
+
 The script comes from the package of Stripe. It has to be version 10, from 10.3 on:
 
 ```sh
@@ -2131,7 +2133,7 @@ export async function POST({ cookies }) {
 
 The price comes from your server, because visitors can change what the browser sends. The `amount` is in the smallest unit of the currency, so 1000 are 10 dollars, but 1000 yen. It has to be the same in the `options` and on the server. When it changes, for example with a voucher, change the `options` and the payment on your server.
 
-When Stripe answers the creation with a server error, it repeats that answer for the same `idempotencyKey` for at least a day. The payment may exist all the same, so look for the order in the `metadata` of your payments at Stripe before you create another one.
+When Stripe answers the creation with a server error, it repeats that answer for the same `idempotencyKey` for at least a day. The payment may exist all the same, so look for the order in the `metadata` of your payments at Stripe before you create another one. When you find it, save its ID with the order. When you find nothing, look again later, because new payments do not appear in the search at once.
 
 The browser proves nothing, and the visitor can close it before the page behind `return_url` opens. Deliver when your server gets the event `payment_intent.succeeded` through a [webhook](https://docs.stripe.com/webhooks).
 
@@ -2197,21 +2199,216 @@ Stripe allows each element once in the same `Elements`, and neither `CardElement
 
 The fields are iframes of Stripe, so your CSS does not reach them. Set [`appearance`](https://docs.stripe.com/elements/appearance-api) in the `options` of `Elements`, or `style` in those of the fields for cards and bank accounts.
 
+### `EmbeddedCheckout`
+
+In a [Checkout Session](https://docs.stripe.com/payments/checkout), Stripe adds up the products of an order itself, with taxes, shipping and promotion codes if you want them. `EmbeddedCheckout` shows the whole payment page of Stripe for it inside of your page:
+
+```svelte
+<script>
+  import { loadStripe } from '@stripe/stripe-js';
+  import { EmbeddedCheckout, EmbeddedCheckoutProvider } from 'svelte-third-parties/stripe';
+
+  const stripe = loadStripe('pk_test_XYZ');
+
+  let message = $state('');
+
+  async function fetchClientSecret() {
+    const response = await fetch('/checkout', { method: 'POST' });
+    if (!response.ok) throw new Error('No session');
+    return (await response.json()).clientSecret;
+  }
+</script>
+
+<EmbeddedCheckoutProvider
+  {stripe}
+  options={{ fetchClientSecret }}
+  onError={() => (message = 'The payment page does not load. Please try again later.')}
+>
+  <EmbeddedCheckout />
+</EmbeddedCheckoutProvider>
+
+<p role="alert">{message}</p>
+```
+
+The session comes from your server:
+
+```js
+// src/routes/checkout/+server.js
+import { error, json } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { STRIPE_SECRET_KEY } from '$env/static/private';
+// Your own functions, as in the example above
+import { findOrder, saveOrder } from '$lib/server/orders';
+
+const stripe = new Stripe(STRIPE_SECRET_KEY);
+
+export async function POST({ cookies, url }) {
+  const order = await findOrder(cookies);
+  let session = order.sessionId && (await stripe.checkout.sessions.retrieve(order.sessionId));
+  if (session?.status === 'complete') error(409, 'This order is complete');
+
+  // The same session for each visit, because the visitor could pay two open ones. A session ends after a day
+  if (!session || session.status === 'expired') {
+    session = await stripe.checkout.sessions.create(
+      {
+        ui_mode: 'embedded_page',
+        mode: 'payment',
+        line_items: [{ price: 'price_XYZ', quantity: 1 }],
+        metadata: { order: order.id },
+        return_url: `${url.origin}/thanks`
+      },
+      { idempotencyKey: `checkout-${order.sessionId || order.id}` }
+    );
+    await saveOrder({ ...order, sessionId: session.id });
+  }
+  return json({ clientSecret: session.client_secret });
+}
+```
+
+These names of the `ui_mode` need version `2026-03-25.dahlia` of the Stripe API or a later one, which an older version of the package `stripe` does not use. There, they are `embedded` and `custom`.
+
+After the payment, Stripe sends the visitor to `return_url`. With `redirect_on_completion: 'never'` in its place the visitor stays on your page, and `onComplete` in the `options` runs. In both cases, deliver when your server gets the event `checkout.session.completed` through a [webhook](https://docs.stripe.com/checkout/fulfillment) and its `payment_status` is not `unpaid`. Some ways to pay take days. For those, `checkout.session.async_payment_succeeded` follows.
+
+| Prop of `EmbeddedCheckoutProvider` | Description                                                                                                                                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stripe`                           | Required. As for `Elements`                                                                                                                                                                                                           |
+| `options`                          | Required. `fetchClientSecret` or `clientSecret`, and the [handlers of the page](https://docs.stripe.com/js/embedded_checkout/create), such as `onComplete`. The page appears when there is one of the two, so pass `null` until then. |
+| `onError`                          | Runs when Stripe does not load, when it refuses the session or when `fetchClientSecret` fails. Without it, the error is in the console.                                                                                               |
+
+`EmbeddedCheckout` has the props `id` and `class`.
+
+Another `clientSecret` or another `stripe` shows the page anew. Another `fetchClientSecret` does not, because it is often a new function with the same content. To call it again after an error, put the provider into a `{#key}` block. The page calls the latest of your handlers, but one that you add later never runs.
+
+Stripe allows one such page at a time. A second one waits until the first is gone, for example during a transition.
+
+### `CheckoutElementsProvider`
+
+This is for a form of your own with a Checkout Session. Use the server code above with `ui_mode: 'elements'`:
+
+```svelte
+<script>
+  import { browser } from '$app/environment';
+  import { loadStripe } from '@stripe/stripe-js';
+  import {
+    CheckoutElementsProvider,
+    ContactDetailsElement,
+    PaymentElement
+  } from 'svelte-third-parties/stripe/checkout';
+
+  const stripe = loadStripe('pk_test_XYZ');
+  // Not while the server renders the page
+  const clientSecret = browser ? getClientSecret() : null;
+
+  let message = $state('');
+  let paying = $state(false);
+
+  async function getClientSecret() {
+    const response = await fetch('/checkout', { method: 'POST' });
+    if (!response.ok) throw new Error('No session');
+    return (await response.json()).clientSecret;
+  }
+
+  async function pay(checkout) {
+    paying = true;
+    message = '';
+    try {
+      const result = await checkout.confirm();
+      if (result.type === 'error') message = result.error.message;
+    } catch {
+      message = 'The payment has failed. Please try again.';
+    }
+    paying = false;
+  }
+</script>
+
+<CheckoutElementsProvider {stripe} options={{ clientSecret }}>
+  {#snippet children(checkoutState)}
+    {#if checkoutState.type === 'error'}
+      <p role="alert">{checkoutState.error.message}</p>
+    {:else}
+      <form
+        onsubmit={(event) => {
+          event.preventDefault();
+          pay(checkoutState.checkout);
+        }}
+      >
+        <ContactDetailsElement />
+        <PaymentElement />
+        <button disabled={checkoutState.type !== 'success' || paying}>
+          Pay {checkoutState.checkout?.total.total.amount}
+        </button>
+      </form>
+    {/if}
+  {/snippet}
+</CheckoutElementsProvider>
+
+<p role="status">{message}</p>
+```
+
+Stripe needs an email address, from `ContactDetailsElement`, from `customer_email` of the session or from `checkout.updateEmail()`.
+
+| Prop       | Description                                                                                                                                                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stripe`   | Required. As for `Elements`                                                                                                                                                                                                                                                            |
+| `options`  | Required. The `clientSecret` or a promise for it, `null` until you have one, and [others](https://docs.stripe.com/js/custom_checkout/init) such as `elementsOptions` with the `appearance`. Stripe gets a new `appearance` and new `fonts`. Another `clientSecret` draws empty fields. |
+| `onError`  | Runs when Stripe does not load or refuses the session. Without it, the error is in the console.                                                                                                                                                                                        |
+| `children` | Gets the same object that `useCheckoutElements()` gives in the components inside                                                                                                                                                                                                       |
+
+The `type` of this object is `loading`, `error` or `success`. With `success`, `checkout` has the [session](https://docs.stripe.com/js/custom_checkout/session_object) and the functions that change it. This example needs `allow_promotion_codes: true` in the session:
+
+```svelte
+<script>
+  import { useCheckoutElements } from 'svelte-third-parties/stripe/checkout';
+
+  const checkoutState = useCheckoutElements();
+
+  let code = $state('');
+  let message = $state('');
+
+  async function apply() {
+    const result = await checkoutState.checkout.applyPromotionCode(code);
+    message = result.type === 'error' ? result.error.message : '';
+  }
+</script>
+
+{#if checkoutState.type === 'success'}
+  <p>Total: {checkoutState.checkout.total.total.amount}</p>
+  <input bind:value={code} aria-label="Promotion code" />
+  <button type="button" onclick={apply}>Apply</button>
+  <p role="alert">{message}</p>
+{/if}
+```
+
+Read the values from the object, as here. `const { checkout } = useCheckoutElements()` keeps the first value.
+
+These elements are in `svelte-third-parties/stripe/checkout`, with the same props as [the others](#the-elements-of-stripe):
+
+| Component                                            | Shows                                                                                                                                                                               |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PaymentElement`                                     | A form with all ways to pay                                                                                                                                                         |
+| `ExpressCheckoutElement`                             | Buttons such as Apple Pay and Google Pay. Call `checkout.confirm({ expressCheckoutConfirmEvent: event })` in `onConfirm`. It has no `onClick` and no handlers for the shipping here |
+| `ContactDetailsElement`                              | A field for the email address                                                                                                                                                       |
+| `BillingAddressElement` and `ShippingAddressElement` | An address each                                                                                                                                                                     |
+| `CurrencySelectorElement`                            | A choice between your currency and that of the visitor. Needs `adaptivePricing: { allowed: true }` in the `options` of the provider                                                 |
+| `TaxIdElement`                                       | A field for the tax ID of a company. `options` needs the `visibility`, and the session `tax_id_collection`                                                                          |
+
 ### Migrating from `@stripe/react-stripe-js`
 
-| React                                                                                | Svelte                                                                              |
-| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `import { Elements } from '@stripe/react-stripe-js'`                                 | `import { Elements } from 'svelte-third-parties/stripe'`                            |
-| `import { loadStripe } from '@stripe/stripe-js'`                                     | The same                                                                            |
-| `const stripe = useStripe()`                                                         | The same, with `stripe.current` in place of `stripe`. `useElements` too             |
-| `<ElementsConsumer>`                                                                 | `{#snippet children({ stripe, elements })}` in `Elements`                           |
-| `className`                                                                          | `class`                                                                             |
-| Another `stripe` or `clientSecret` is ignored                                        | It draws the fields anew                                                            |
-| Options that Stripe refuses throw an error                                           | `onError` of `Elements` runs                                                        |
-| `<ShippingAddressElement>`                                                           | `<AddressElement options={{ mode: 'shipping' }}>`. Stripe has removed the other one |
-| `CheckoutElementsProvider`, `EmbeddedCheckoutProvider` and what belongs to them      | No counterpart                                                                      |
-| `TaxIdElement`, `TermsElement` and others that Stripe has to turn on for the account | No counterpart. Create them with `elements.create()`                                |
-| Components for Issuing, disclosures and prices                                       | No counterpart                                                                      |
+| React                                                                                                                                   | Svelte                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `import { Elements } from '@stripe/react-stripe-js'`                                                                                    | `import { Elements } from 'svelte-third-parties/stripe'`                            |
+| `import { loadStripe } from '@stripe/stripe-js'`                                                                                        | The same                                                                            |
+| `const stripe = useStripe()`                                                                                                            | The same, with `stripe.current` in place of `stripe`. `useElements` too             |
+| `<ElementsConsumer>`                                                                                                                    | `{#snippet children({ stripe, elements })}` in `Elements`                           |
+| `className`                                                                                                                             | `class`                                                                             |
+| Another `stripe` or `clientSecret` is ignored                                                                                           | It draws the fields anew                                                            |
+| Options that Stripe refuses throw an error                                                                                              | `onError` of `Elements` runs                                                        |
+| `<ShippingAddressElement>` in `Elements`                                                                                                | `<AddressElement options={{ mode: 'shipping' }}>`. Stripe has removed the other one |
+| `import { … } from '@stripe/react-stripe-js/checkout'`                                                                                  | `import { … } from 'svelte-third-parties/stripe/checkout'`                          |
+| `const checkoutState = useCheckoutElements()`                                                                                           | The same, but read the values from `checkoutState`, without destructuring           |
+| `useCheckout()`                                                                                                                         | `useCheckoutElements()`                                                             |
+| `TaxIdElement` in `Elements`, `TermsElement`, `LinkSignupElement`, `CheckoutForm` and others that Stripe has to turn on for the account | No counterpart. Create them with the functions of Stripe                            |
+| Components for Issuing, disclosures and prices                                                                                          | No counterpart                                                                      |
 
 ## Calendly
 
@@ -2640,7 +2837,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -2691,9 +2888,9 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `PayPalButtons`                                                                                                                                                                                                                 | `script-src`, `connect-src`, `frame-src`              | `https://www.paypal.com`, and `https://www.sandbox.paypal.com` for tests                                                       |
 | `PayPalButtons`                                                                                                                                                                                                                 | `img-src`                                             | `https://www.paypalobjects.com data:`                                                                                          |
 | `PayPalButtons`                                                                                                                                                                                                                 | `style-src`                                           | `'unsafe-inline'`, or the nonce that you pass as `dataCspNonce`                                                                |
-| `Elements` of Stripe                                                                                                                                                                                                            | `script-src`, `frame-src`                             | `https://js.stripe.com https://*.js.stripe.com`                                                                                |
-| `Elements` of Stripe                                                                                                                                                                                                            | `frame-src`, `connect-src`                            | `https://hooks.stripe.com` for `frame-src`, `https://api.stripe.com` for `connect-src`                                         |
-| `Elements` of Stripe with Link                                                                                                                                                                                                  | `frame-src`, `connect-src`, `img-src`                 | `https://link.com https://*.link.com`                                                                                          |
+| `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe                                                                                                                                                 | `script-src`, `frame-src`                             | `https://js.stripe.com https://*.js.stripe.com`                                                                                |
+| `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe                                                                                                                                                 | `frame-src`, `connect-src`                            | `https://hooks.stripe.com` for `frame-src`, `https://api.stripe.com` for `connect-src`                                         |
+| `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe with Link                                                                                                                                       | `frame-src`, `connect-src`, `img-src`                 | `https://link.com https://*.link.com`                                                                                          |
 | `Cal`, `getCalApi`                                                                                                                                                                                                              | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                                          |
 | `Cal`, `getCalApi`                                                                                                                                                                                                              | `style-src`                                           | `'unsafe-inline'`                                                                                                              |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `Widget` and `InstagramEmbed` with `width` or `height`, PayPal card fields with `containerStyles`, all components to which you pass `style` as text | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                              |
