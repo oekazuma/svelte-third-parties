@@ -824,6 +824,12 @@ npm install --save-dev @types/leaflet
 
 `TileLayer` には `url` と、`maxZoom` や `subdomains` などの [Leaflet のオプション](https://leafletjs.com/reference.html#tilelayer)を渡します。`url`、`opacity`、`zIndex`、`attribution` は、あとから変えられます。`attribution` は出典を示す HTML で、多くの提供元が表示を求めています。`eventHandlers` と `bind:tileLayer` の使い方は、ほかのコンポーネントと同じです。
 
+[WMS](https://leafletjs.com/reference.html#tilelayer-wms) サーバーの地図には `WMSTileLayer` を使います。`layers`、`styles`、`format`、`transparent`、`version` を指定でき、サーバーに送るそのほかのパラメーターは `params` に渡します。`version` 以外は、あとから変えられます。
+
+```svelte
+<WMSTileLayer {url} layers="rain" format="image/png" transparent params={{ time }} />
+```
+
 ### `Marker`
 
 | Prop            | 型                          | 説明                                                                                                                                                                  |
@@ -857,7 +863,7 @@ npm install --save-dev @types/leaflet
 
 `Marker` の中に置いたポップアップは、クリックで開きます。ツールチップは、ポインターを重ねたときと、マーカーにフォーカスがあるときに開きます。内容が描画されるのは開いている間だけで、内容の大きさが変わると枠も合わせて変わります。
 
-マーカーの外に置くと `position` の位置で開き、位置が変わるたびにもう一度開きます。ポップアップが閉じたことは、`remove` のハンドラーでわかります。
+[図形](#図形)、画像、グループの中でも同じように動きます。これらの外に置くと `position` の位置で開き、位置が変わるたびにもう一度開きます。ポップアップが閉じたことは、`remove` のハンドラーでわかります。
 
 ```svelte
 <Popup position={place} eventHandlers={{ remove: () => (place = undefined) }}>ここ</Popup>
@@ -884,6 +890,115 @@ npm install --save-dev @types/leaflet
 
 `position` はあとから変えられます。そのほかの[オプション](https://leafletjs.com/reference.html#control-zoom)が使われるのは、作るときだけです。`attributionControl={false}` と `<AttributionControl prefix={false} />` を組み合わせると、出典の表示から Leaflet へのリンクが消えます。
 
+### 図形
+
+`Circle`、`CircleMarker`、`Polyline`、`Polygon`、`Rectangle` は、地図に図形を描きます。中に置いた `Popup` と `Tooltip` は、その図形のものになります。
+
+```svelte
+<Circle center={station} radius={300} pathOptions={{ color: 'green' }}>
+  <Popup>駅から 300 m</Popup>
+</Circle>
+
+<Polyline positions={route} weight={5} dashArray="8" />
+```
+
+| コンポーネント | 場所を表す prop            | 説明                                                                                                  |
+| -------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `Circle`       | `center`、`radius`         | 半径の単位はメートルです。                                                                            |
+| `CircleMarker` | `center`、`radius`         | 半径の単位はピクセルで、地図を拡大しても変わりません。                                                |
+| `Polyline`     | `positions`                | 点の配列か、線の配列。                                                                                |
+| `Polygon`      | `positions`                | 角の配列。配列の配列では、外側の輪郭のあとに穴が続きます。もう 1 段深くすると、複数の領域になります。 |
+| `Rectangle`    | `[[lat, lng], [lat, lng]]` | 向かい合う 2 つの角。`bounds` に渡します。                                                            |
+
+`color`、`weight`、`fillOpacity`、`dashArray` などの[見た目](https://leafletjs.com/reference.html#path)は、`pathOptions` か、同じ名前の prop で指定します。両方に値があるときは `pathOptions` が使われます。場所と見た目は、いつでも変えられます。`$state` の配列をその場で書き換えても反映されます。指定をやめたオプションは、既定値に戻ります。`className` や `pane` など、そのほかのオプションが使われるのは、図形を作るときだけです。
+
+### `GeoJSON`
+
+`GeoJSON` は、[GeoJSON](https://geojson.org/) のオブジェクトに含まれる点、線、領域を表示します。`data` はあとから渡せます。新しいオブジェクトを渡すと、前の内容と入れ替わります。
+
+```svelte
+<script>
+  import { GeoJSON, MapContainer, Popup } from 'svelte-third-parties/leaflet';
+
+  let { data } = $props();
+  let selected = $state.raw();
+</script>
+
+<MapContainer center={[36, 138]} zoom={5} style="height: 400px">
+  <GeoJSON
+    data={data.prefectures}
+    style={(feature) => ({ color: feature === selected ? 'red' : 'gray' })}
+    eventHandlers={{ click: ({ propagatedFrom }) => (selected = propagatedFrom.feature) }}
+  >
+    <Popup>{selected?.properties.name}</Popup>
+  </GeoJSON>
+</MapContainer>
+```
+
+- `style` には、見た目か、地物ごとに見た目を返す関数を渡します。関数の中で state を読むと、state の変化が見た目に反映されます。
+- データは `$state.raw()` に入れてください。コンポーネントが見るのは新しいオブジェクトかどうかで、中身の書き換えは見ません。
+- `pointToLayer`、`onEachFeature`、`filter` などの[オプション](https://leafletjs.com/reference.html#geojson-option)が使われるのは、地物を追加するときです。`style` が変わると、Leaflet は見た目を `style` から作り直します。`onEachFeature` で付けた見た目は、このとき消えます。
+
+### `ImageOverlay`、`VideoOverlay`、`SVGOverlay`
+
+向かい合う 2 つの角で決まる範囲に、画像、動画、SVG を重ねます。`bounds`、`opacity`、`zIndex` は、あとから変えられます。
+
+```svelte
+<ImageOverlay url="/plan.png" bounds={area} alt="公園の案内図" />
+
+<VideoOverlay url="/clouds.mp4" bounds={area} muted play={isPlaying} />
+
+<SVGOverlay bounds={area} attributes={{ viewBox: '0 0 100 100' }}>
+  <circle cx="50" cy="50" r="40" fill={color} />
+</SVGOverlay>
+```
+
+- `ImageOverlay` の `url` は、あとから変えられます。画像を読み込めないときは `errorOverlayUrl` の画像を表示します。
+- `VideoOverlay` には、1 つの URL か、形式の違う URL の配列を渡します。1 つの URL なら、あとから変えられます。動画は自動で始まり、終わると最初から繰り返します。止めるには `autoplay={false}` や `loop={false}` を指定します。ブラウザが自動で再生するのは、`muted` を付けた動画だけです。`play` で再生と停止を切り替えられます。
+- `SVGOverlay` の子は `<svg>` の中身になり、`attributes` は `<svg>` の属性になります。
+- `click` などのイベントを受け取るには `interactive` を付けます。中に `Popup` か `Tooltip` がある画像と動画には要りません。
+
+### `LayerGroup`、`FeatureGroup`、`LayersControl`
+
+`LayersControl` は、地図の種類と表示する内容を訪問者が選べるボタンを追加します。1 つの項目に入れるレイヤーは 1 つです。複数のレイヤーは `LayerGroup` でまとめます。
+
+```svelte
+<LayersControl>
+  <LayersControl.BaseLayer name="地図" checked>
+    <TileLayer url={mapUrl} {attribution} />
+  </LayersControl.BaseLayer>
+  <LayersControl.BaseLayer name="写真">
+    <TileLayer url={photoUrl} {attribution} />
+  </LayersControl.BaseLayer>
+  <LayersControl.Overlay name="駅" checked={showStations}>
+    <LayerGroup>
+      {#each stations as { id, name, position } (id)}
+        <Marker {position} alt={name}><Popup>{name}</Popup></Marker>
+      {/each}
+    </LayerGroup>
+  </LayersControl.Overlay>
+</LayersControl>
+```
+
+- 訪問者の選択は、`checked` が変わるまで保たれます。選択の変化は、`MapContainer` の `baselayerchange`、`overlayadd`、`overlayremove` イベントでわかります。
+- `name` は HTML として扱われ、使われるのは項目を作るときだけです。利用者が入力した文字列は、エスケープしてから渡してください。
+- `LayersControl` の `position` と `collapsed` は、あとから変えられます。`collapsed={false}` では、一覧が開いたままになります。
+- `LayerGroup` の中に置いた `position` 付きの `Popup` と `Tooltip` は、グループと一緒に表示され、一緒に消えます。
+
+`FeatureGroup` の `pathOptions` は、中の図形に共通の見た目を付けます。図形ごとのオプションがあれば、そちらが使われます。`FeatureGroup` の直下に置いた `Popup` と `Tooltip` は、中のすべてのレイヤーで開きます。`eventHandlers` には、すべてのレイヤーのイベントが届きます。
+
+### `Pane`
+
+`Pane` は、重なりの順序を決めます。次の例では `z-index` が 450 なので、地名のタイルが図形（400）より上、ピン（600）より下に表示されます。
+
+```svelte
+<Pane name="labels" style="z-index: 450; pointer-events: none">
+  <TileLayer url={labelsUrl} />
+</Pane>
+```
+
+`name` は、地図の中で重ならない名前にします。`class` と `style` は、あとから変えられます。`Pane` の中のポップアップとツールチップも、その `Pane` に入ります。別の場所に出すには、`pane="popupPane"` のように `pane` を指定します。
+
 ### `useMap`、`useMapEvent`、`useMapEvents`
 
 `MapContainer` の中のコンポーネントで呼ぶと、[地図そのもの](https://leafletjs.com/reference.html#map)が返ります。`useMapEvents` は、コンポーネントがある間だけイベントも受け取ります。イベントが 1 つなら `useMapEvent(type, handler)` を使えます。
@@ -909,47 +1024,55 @@ npm install --save-dev @types/leaflet
 
 ### 自分のコードで Leaflet を使う
 
-Leaflet 1.9 はサーバーで動きません。コンポーネントに `import L from 'leaflet'` と書くと、サーバーで描画するページがエラー 500 になります。このパッケージのコンポーネントだけなら、この import は要りません。アイコンはオプションのオブジェクトで、`crs` は名前で指定できます。図形やプラグインなど、ここにコンポーネントがないものは、`onMount` の中で Leaflet を import して使います。
+Leaflet 1.9 はサーバーで動きません。コンポーネントに `import L from 'leaflet'` と書くと、サーバーで描画するページがエラー 500 になります。このパッケージのコンポーネントだけなら、この import は要りません。アイコンはオプションのオブジェクトで、`crs` は名前で指定できます。プラグインや独自の操作ボタンなど、ここにコンポーネントがないものは、`onMount` の中で Leaflet を import して使います。
 
 ```svelte
-<!-- Area.svelte（MapContainer の中で使います） -->
+<!-- Legend.svelte（MapContainer の中で使います） -->
 <script>
   import { onMount } from 'svelte';
   import { useMap } from 'svelte-third-parties/leaflet';
 
   const map = useMap();
+  let legend;
 
   onMount(() => {
-    let area;
+    let control;
     let removed = false;
-    import('leaflet').then(({ Circle }) => {
-      if (!removed) area = new Circle([35.681, 139.767], { radius: 300 }).addTo(map);
+    import('leaflet').then(({ Control }) => {
+      if (removed) return;
+      control = new Control({ position: 'bottomleft' });
+      control.onAdd = () => legend;
+      control.addTo(map);
     });
     return () => {
       removed = true;
-      area?.remove();
+      control?.remove();
     };
   });
 </script>
+
+<div hidden>
+  <p bind:this={legend}>緑は営業中の店</p>
+</div>
 ```
 
 `L` をあちこちで使うページでは、`+page.js` に `export const ssr = false;` と書いて、サーバーでの描画を止めます。すると通常の import が使え、`icon={new L.Icon({ … })}` のように Leaflet のオブジェクトもコンポーネントに渡せます。
 
 ### `react-leaflet` からの移行
 
-| React                                                                       | Svelte                                                                                                          |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `import 'leaflet/dist/leaflet.css'`、`L.Icon.Default` を直すコード          | 不要です                                                                                                        |
-| `dynamic(() => import('./Map'), { ssr: false })`                            | 不要です。自分のコードで Leaflet を import する場合は、[上の説明](#自分のコードで-leaflet-を使う)を見てください |
-| `url="https://…/{z}/{x}/{y}.png"`                                           | script の中の文字列にして `{url}` で渡します                                                                    |
-| `MapContainer` の `className`                                               | `class`。ほかのコンポーネントのオプション `className` はそのままです                                            |
-| `style={{ height: 400 }}`                                                   | `style="height: 400px"`                                                                                         |
-| `ref`                                                                       | `bind:map`、`bind:marker`、`bind:popup`、`bind:tooltip`、`bind:tileLayer`。変数は `$state.raw()` にします       |
-| 最初の位置だけを決める `center`、`zoom`、`bounds`                           | あとからの変更にも地図が従います。動かしたくなければ定数を渡します                                              |
-| `icon={new L.Icon({ … })}`、`icon={L.divIcon({ html: renderToString(…) })}` | `icon={{ … }}`、`icon` という名前のスニペット                                                                   |
-| 地図はすぐに作られます                                                      | 画面に近づくと作られます。すぐに作るには `loading="eager"` を使います                                           |
-| ハンドラーが変わる `useMapEvents`                                           | 最初に渡したハンドラーを使い続けます。ハンドラーの中では、いつでも最新の state を読めます                       |
-| `Circle`、`Polyline`、`GeoJSON`、`LayersControl`、`Pane` など               | ありません。`useMap()` から Leaflet を使います（[上の説明](#自分のコードで-leaflet-を使う)）                    |
+| React                                                                       | Svelte                                                                                                                                                                        |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import 'leaflet/dist/leaflet.css'`、`L.Icon.Default` を直すコード          | 不要です                                                                                                                                                                      |
+| `dynamic(() => import('./Map'), { ssr: false })`                            | 不要です。自分のコードで Leaflet を import する場合は、[上の説明](#自分のコードで-leaflet-を使う)を見てください                                                               |
+| `url="https://…/{z}/{x}/{y}.png"`                                           | script の中の文字列にして `{url}` で渡します                                                                                                                                  |
+| `MapContainer` と `Pane` の `className`                                     | `class`。ほかのコンポーネントのオプション `className` はそのままです                                                                                                          |
+| `style={{ height: 400 }}`                                                   | `style="height: 400px"`                                                                                                                                                       |
+| `ref`                                                                       | `bind:map`、`bind:marker`、`bind:popup` など。`bind:circleMarker`、`bind:geoJSON`、`bind:svgOverlay` のように、名前はコンポーネントと同じです。変数は `$state.raw()` にします |
+| 最初の位置だけを決める `center`、`zoom`、`bounds`                           | あとからの変更にも地図が従います。動かしたくなければ定数を渡します                                                                                                            |
+| `icon={new L.Icon({ … })}`、`icon={L.divIcon({ html: renderToString(…) })}` | `icon={{ … }}`、`icon` という名前のスニペット                                                                                                                                 |
+| 地図はすぐに作られます                                                      | 画面に近づくと作られます。すぐに作るには `loading="eager"` を使います                                                                                                         |
+| ハンドラーが変わる `useMapEvents`                                           | 最初に渡したハンドラーを使い続けます。ハンドラーの中では、いつでも最新の state を読めます                                                                                     |
+| `data` と一緒に変わる `key` を付けた `GeoJSON`                              | `key` は要りません。`data` と `style` の変化は、そのまま反映されます                                                                                                          |
 
 ## Google reCAPTCHA
 
@@ -3068,7 +3191,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `Map`                                                                                                                                                                                                                                | `worker-src`                                          | `blob:`                                                                                                                              |
 | `Map` のベクター地図                                                                                                                                                                                                                 | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                                                 |
 | `StaticMap`                                                                                                                                                                                                                          | `img-src`                                             | `https://maps.googleapis.com`                                                                                                        |
-| `TileLayer`                                                                                                                                                                                                                          | `img-src`                                             | `url` のホスト                                                                                                                       |
+| `TileLayer`、`WMSTileLayer`、`ImageOverlay`                                                                                                                                                                                          | `img-src`                                             | `url` のホスト                                                                                                                       |
+| `VideoOverlay`                                                                                                                                                                                                                       | `media-src`                                           | `url` のホスト                                                                                                                       |
 | `MapContainer`、`Marker`                                                                                                                                                                                                             | `img-src`                                             | ピンのための `data:` と、自分で用意した画像のホスト                                                                                  |
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                                                                                               | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                                               |
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                                                                                               | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                                          |

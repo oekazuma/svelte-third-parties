@@ -6,7 +6,7 @@
   import { withoutUndefined, type LayerProps } from './layer.svelte.js';
 
   interface Props extends Omit<Leaflet.TooltipOptions, 'attribution'>, LayerProps {
-    /** Where the tooltip opens when it is not in a `Marker`, each time the value changes. */
+    /** Where the tooltip opens when it is not in another layer, each time the value changes. */
     position?: Leaflet.LatLngExpression;
     /** Rendered while the tooltip is open. */
     children?: Snippet;
@@ -16,9 +16,11 @@
 
   let { position, eventHandlers, attribution, children, tooltip = $bindable(), ...options }: Props = $props();
 
-  const { L } = getLeaflet('Tooltip');
+  const { L, pane } = getLeaflet('Tooltip');
   const parent = getOverlay();
-  const overlay = untrack(() => new L.Tooltip(withoutUndefined({ ...options, attribution })));
+  const overlay = untrack(
+    () => new L.Tooltip(withoutUndefined<Leaflet.TooltipOptions & LayerProps>({ pane }, { ...options, attribution }))
+  );
   const attach =
     parent &&
     (() => {

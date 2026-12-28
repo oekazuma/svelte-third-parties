@@ -27,9 +27,13 @@
     ...options
   }: Props = $props();
 
-  const { L, map } = getLeaflet('Marker');
+  const { L, map, container, pane } = getLeaflet('Marker');
   const layer = untrack(
-    () => new L.Marker(position, withoutUndefined({ ...options, draggable, opacity, zIndexOffset, attribution }))
+    () =>
+      new L.Marker(
+        position,
+        withoutUndefined<Leaflet.MarkerOptions>({ pane }, { ...options, draggable, opacity, zIndexOffset, attribution })
+      )
   );
   setOverlay(layer);
 
@@ -113,7 +117,7 @@
     () => zIndexOffset,
     (zIndexOffset) => void layer.setZIndexOffset(zIndexOffset)
   );
-  place(layer, map, (exists) => (marker = exists ? layer : undefined));
+  place(layer, container, (exists) => (marker = exists ? layer : undefined));
 </script>
 
 {#if typeof icon === 'function'}

@@ -147,6 +147,10 @@ Each vendor has its own entry point: `svelte-third-parties/cal`, `/calendly`, `/
 - Popups and tooltips are bound before their marker comes to the map, because child effects run first and `place` is the last effect of `Marker`. A page can therefore open the popup in the `add` event.
 - `invalidateSize` and `update` run in the next frame after a change of size. Directly in the `ResizeObserver`, Safari reports an error.
 - Leaflet adds classes to the element of the map, which Svelte would remove with each change of `class`. `MapContainer` therefore changes them itself.
+- A layer adds itself to the `container` of the context: the map, a group, or an entry of `LayersControl`, which `ControlledLayer` stands in for. The entry remembers whether the former layer was on the map, so that a layer in its place does not undo what the visitor has chosen.
+- `LayersControl` puts the control on the map again to change `collapsed`. Leaflet leaves a handler behind then, with which a click on the map closes the list.
+- `setStyle` of Leaflet and `setParams` of a WMS layer leave what the page takes away as it was, so `createPath` sends the defaults along, and `WMSTileLayer` deletes the former parameters.
+- `resetStyle` of a `GeoJSON` layer drops what `onEachFeature` has set. `GeoJSON.svelte` therefore calls it only when `style` changes, not for new data.
 - Volunteers run the tile server of OpenStreetMap, and its policy does not allow automated use. The tests answer the requests for tiles themselves.
 - Before 5.25.6 the server throws for a component with a `bind:` other than `bind:this` on another component, when `esrap` is 1.4.9. Components of the library therefore pass the value and a handler to each other.
 - Before 5.57.2 Svelte puts a `<svelte:element>` in place again while it hydrates, so the iframe of `GoogleMapsEmbed` loads twice.
