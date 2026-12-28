@@ -1,5 +1,12 @@
 # svelte-third-parties
 
+## 0.16.0
+
+### Minor Changes
+
+- 361de3a: Add the Checkout of Stripe. `EmbeddedCheckoutProvider` and `EmbeddedCheckout` in `svelte-third-parties/stripe` show its payment page inside of yours. `svelte-third-parties/stripe/checkout` has `CheckoutElementsProvider`, `useCheckoutElements` and seven elements for a form of your own. The names are those of `@stripe/react-stripe-js`. Another `clientSecret` shows the new session, and errors of the session go to `onError`.
+- 41ac383: Add the payment form of Stripe and its other elements in `svelte-third-parties/stripe`: `Elements`, `PaymentElement`, `ExpressCheckoutElement`, `AddressElement`, the fields for cards and more, `useStripe` and `useElements`. The names are those of `@stripe/react-stripe-js`. It needs `@stripe/stripe-js` 10.3 or a later 10, which is an optional peer dependency. Another `clientSecret` draws the form anew, options that Stripe refuses go to `onError`, and an element waits for the former one of its type during a transition.
+
 ## 0.15.0
 
 ### Minor Changes
