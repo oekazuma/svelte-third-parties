@@ -824,6 +824,12 @@ To keep your state in step with the map, write its place back:
 
 `TileLayer` takes `url` and the [options of Leaflet](https://leafletjs.com/reference.html#tilelayer), such as `maxZoom` and `subdomains`. It follows `url`, `opacity`, `zIndex` and `attribution`. `attribution` is HTML, which most providers require. `eventHandlers` and `bind:tileLayer` work as in the other components.
 
+For the maps of a [WMS](https://leafletjs.com/reference.html#tilelayer-wms) server use `WMSTileLayer`. It also takes `layers`, `styles`, `format`, `transparent` and `version`, and further parameters for the server in `params`. It follows them too, apart from `version`:
+
+```svelte
+<WMSTileLayer {url} layers="rain" format="image/png" transparent params={{ time }} />
+```
+
 ### `Marker`
 
 | Prop            | Type                        | Description                                                                                                                                                                     |
@@ -857,7 +863,7 @@ Buttons, links and fields belong in a `Popup`: the marker itself takes the focus
 
 In a `Marker` the popup opens on a click, and the tooltip when the pointer is over the marker or the marker has the focus. Their content is rendered only while they are open, and they follow its size.
 
-Outside of a marker they open at their `position`, and again each time it changes. The handler `remove` tells when a popup has closed:
+In a [shape](#shapes), an image, `GeoJSON` or a `FeatureGroup` they work in the same way. Outside of these they open at their `position`, and again each time it changes. The handler `remove` tells when a popup has closed:
 
 ```svelte
 <Popup position={place} eventHandlers={{ remove: () => (place = undefined) }}>Here</Popup>
@@ -884,6 +890,115 @@ The map has the buttons for the zoom and the attribution already. To put the but
 
 They follow `position`. Their other [options](https://leafletjs.com/reference.html#control-zoom) apply when they are created. With `attributionControl={false}` and `<AttributionControl prefix={false} />` the attribution has no link to Leaflet.
 
+### Shapes
+
+`Circle`, `CircleMarker`, `Polyline`, `Polygon` and `Rectangle` draw on the map. A `Popup` and a `Tooltip` in them belong to the shape:
+
+```svelte
+<Circle center={station} radius={300} pathOptions={{ color: 'green' }}>
+  <Popup>300 m around the station</Popup>
+</Circle>
+
+<Polyline positions={route} weight={5} dashArray="8" />
+```
+
+| Component      | Its place                  | Description                                                                                         |
+| -------------- | -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `Circle`       | `center`, `radius`         | The radius is in meters.                                                                            |
+| `CircleMarker` | `center`, `radius`         | The radius is in pixels and stays the same at every zoom.                                           |
+| `Polyline`     | `positions`                | A list of points, or a list of lines.                                                               |
+| `Polygon`      | `positions`                | A list of corners. A list of lists has the outline and then the holes, or several areas one deeper. |
+| `Rectangle`    | `[[lat, lng], [lat, lng]]` | Two opposite corners, as `bounds`.                                                                  |
+
+The [look](https://leafletjs.com/reference.html#path), such as `color`, `weight`, `fillOpacity` and `dashArray`, goes into `pathOptions` or into props of the same names. `pathOptions` comes first when both have a value. The place and the look can change at any time, also when you change an array of `$state` in place. An option that you take away returns to its default. `className`, `pane` and the other options apply when the shape is created.
+
+### `GeoJSON`
+
+`GeoJSON` shows the points, lines and areas of a [GeoJSON](https://geojson.org/) object. `data` can come later, and a new object takes the place of the former one:
+
+```svelte
+<script>
+  import { GeoJSON, MapContainer, Popup } from 'svelte-third-parties/leaflet';
+
+  let { data } = $props();
+  let selected = $state.raw();
+</script>
+
+<MapContainer center={[36, 138]} zoom={5} style="height: 400px">
+  <GeoJSON
+    data={data.prefectures}
+    style={(feature) => ({ color: feature === selected ? 'red' : 'gray' })}
+    eventHandlers={{ click: ({ propagatedFrom }) => (selected = propagatedFrom.feature) }}
+  >
+    <Popup>{selected?.properties.name}</Popup>
+  </GeoJSON>
+</MapContainer>
+```
+
+- `style` is a look or a function that returns one for a feature. The function can read your state, and the features follow it.
+- Keep the data in `$state.raw()`. The component looks for a new object, not for changes in it.
+- `pointToLayer`, `onEachFeature`, `filter` and the other [options](https://leafletjs.com/reference.html#geojson-option) apply when features are added. When `style` changes, Leaflet starts anew with it, so a look from `onEachFeature` is gone then.
+
+### `ImageOverlay`, `VideoOverlay` and `SVGOverlay`
+
+They cover the area between two opposite corners, and follow `bounds`, `opacity` and `zIndex`:
+
+```svelte
+<ImageOverlay url="/plan.png" bounds={area} alt="Plan of the park" />
+
+<VideoOverlay url="/clouds.mp4" bounds={area} muted play={isPlaying} />
+
+<SVGOverlay bounds={area} attributes={{ viewBox: '0 0 100 100' }}>
+  <circle cx="50" cy="50" r="40" fill={color} />
+</SVGOverlay>
+```
+
+- `ImageOverlay` follows `url`, and shows `errorOverlayUrl` when the image cannot load.
+- `VideoOverlay` takes one address or a list with several formats, and follows a new address. It plays from the start and again at the end, unless you set `autoplay={false}` or `loop={false}`. Browsers start it only with `muted`. `play` starts and stops it.
+- The children of `SVGOverlay` are the content of the `<svg>`, and `attributes` its attributes.
+- Set `interactive` to get events such as `click`. An image or video with a `Popup` or `Tooltip` in it does so by itself.
+
+### `LayerGroup`, `FeatureGroup` and `LayersControl`
+
+`LayersControl` adds a button with which visitors choose the map and what it shows. Each entry holds one layer, and a `LayerGroup` makes one of several:
+
+```svelte
+<LayersControl>
+  <LayersControl.BaseLayer name="Map" checked>
+    <TileLayer url={mapUrl} {attribution} />
+  </LayersControl.BaseLayer>
+  <LayersControl.BaseLayer name="Photo">
+    <TileLayer url={photoUrl} {attribution} />
+  </LayersControl.BaseLayer>
+  <LayersControl.Overlay name="Stations" checked={showStations}>
+    <LayerGroup>
+      {#each stations as { id, name, position } (id)}
+        <Marker {position} alt={name}><Popup>{name}</Popup></Marker>
+      {/each}
+    </LayerGroup>
+  </LayersControl.Overlay>
+</LayersControl>
+```
+
+- The choice of the visitor stays until `checked` changes. The events `baselayerchange`, `overlayadd` and `overlayremove` of `MapContainer` tell it.
+- `name` is HTML and applies when the entry is created. Escape text that comes from users.
+- `LayersControl` follows `position` and `collapsed`. `collapsed={false}` keeps the list open.
+- A `Popup` or `Tooltip` with a `position` in a `LayerGroup` shows and hides together with the group.
+
+`FeatureGroup` gives the shapes in it a common look with `pathOptions`, which their own options can change. A `Popup` or `Tooltip` directly in it belongs to each of its layers, and its `eventHandlers` get the events of all of them.
+
+### `Pane`
+
+A `Pane` decides what covers what. With a `z-index` of 450 the names of these tiles lie above the shapes, which have 400, and below the pins, which have 600:
+
+```svelte
+<Pane name="labels" style="z-index: 450; pointer-events: none">
+  <TileLayer url={labelsUrl} />
+</Pane>
+```
+
+`name` has to be unique in the map. `class` and `style` can change. Popups and tooltips in a `Pane` lie in it too, unless they have a `pane` of their own, such as `pane="popupPane"`.
+
 ### `useMap`, `useMapEvent` and `useMapEvents`
 
 They give a component inside of `MapContainer` the [map itself](https://leafletjs.com/reference.html#map). `useMapEvents` also listens to events while the component is there, and `useMapEvent(type, handler)` to a single one:
@@ -909,47 +1024,55 @@ They give a component inside of `MapContainer` the [map itself](https://leafletj
 
 ### Leaflet in your own code
 
-Leaflet 1.9 does not run on the server. With `import L from 'leaflet'` in a component, a page that is rendered on the server gives an error 500. The components do without it: icons are plain options, and `crs` takes a name. For shapes, plugins and everything else that has no component here, import Leaflet in `onMount`:
+Leaflet 1.9 does not run on the server. With `import L from 'leaflet'` in a component, a page that is rendered on the server gives an error 500. The components do without it: icons are plain options, and `crs` takes a name. For plugins, controls of your own and everything else that has no component here, import Leaflet in `onMount`:
 
 ```svelte
-<!-- Area.svelte, for use inside of MapContainer -->
+<!-- Legend.svelte, for use inside of MapContainer -->
 <script>
   import { onMount } from 'svelte';
   import { useMap } from 'svelte-third-parties/leaflet';
 
   const map = useMap();
+  let legend;
 
   onMount(() => {
-    let area;
+    let control;
     let removed = false;
-    import('leaflet').then(({ Circle }) => {
-      if (!removed) area = new Circle([35.681, 139.767], { radius: 300 }).addTo(map);
+    import('leaflet').then(({ Control }) => {
+      if (removed) return;
+      control = new Control({ position: 'bottomleft' });
+      control.onAdd = () => legend;
+      control.addTo(map);
     });
     return () => {
       removed = true;
-      area?.remove();
+      control?.remove();
     };
   });
 </script>
+
+<div hidden>
+  <p bind:this={legend}>Green: open today</p>
+</div>
 ```
 
 When a page needs `L` in many places, turn off the rendering on the server for it with `export const ssr = false;` in its `+page.js`. Then the usual import works, and the components take objects of Leaflet too, such as `icon={new L.Icon({ … })}`.
 
 ### Migrating from `react-leaflet`
 
-| React                                                                        | Svelte                                                                                           |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `import 'leaflet/dist/leaflet.css'`, code that repairs `L.Icon.Default`      | Not needed                                                                                       |
-| `dynamic(() => import('./Map'), { ssr: false })`                             | Not needed, unless your own code imports Leaflet, see [above](#leaflet-in-your-own-code)         |
-| `url="https://…/{z}/{x}/{y}.png"`                                            | A string in the script, passed as `{url}`                                                        |
-| `className` of `MapContainer`                                                | `class`. The option `className` of the other components stays                                    |
-| `style={{ height: 400 }}`                                                    | `style="height: 400px"`                                                                          |
-| `ref`                                                                        | `bind:map`, `bind:marker`, `bind:popup`, `bind:tooltip` or `bind:tileLayer`, with `$state.raw()` |
-| `center`, `zoom` and `bounds`, which only set the start                      | The map also follows their changes. Pass a constant when it should not                           |
-| `icon={new L.Icon({ … })}`, `icon={L.divIcon({ html: renderToString(…) })}`  | `icon={{ … }}`, a snippet named `icon`                                                           |
-| The map is created at once                                                   | It is created near the viewport, unless you set `loading="eager"`                                |
-| `useMapEvents` with handlers that change                                     | It keeps the handlers of the first call. They can read your state at any time                    |
-| `Circle`, `Polyline`, `GeoJSON`, `LayersControl`, `Pane` and the other parts | Not available. Use Leaflet through `useMap()`, see [above](#leaflet-in-your-own-code)            |
+| React                                                                       | Svelte                                                                                                                                                                     |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import 'leaflet/dist/leaflet.css'`, code that repairs `L.Icon.Default`     | Not needed                                                                                                                                                                 |
+| `dynamic(() => import('./Map'), { ssr: false })`                            | Not needed, unless your own code imports Leaflet, see [above](#leaflet-in-your-own-code)                                                                                   |
+| `url="https://…/{z}/{x}/{y}.png"`                                           | A string in the script, passed as `{url}`                                                                                                                                  |
+| `className` of `MapContainer` and `Pane`                                    | `class`. The option `className` of the other components stays                                                                                                              |
+| `style={{ height: 400 }}`                                                   | `style="height: 400px"`                                                                                                                                                    |
+| `ref`                                                                       | `bind:map`, `bind:marker`, `bind:popup` and so on, with `$state.raw()`. The name is that of the component, as in `bind:circleMarker`, `bind:geoJSON` and `bind:svgOverlay` |
+| `center`, `zoom` and `bounds`, which only set the start                     | The map also follows their changes. Pass a constant when it should not                                                                                                     |
+| `icon={new L.Icon({ … })}`, `icon={L.divIcon({ html: renderToString(…) })}` | `icon={{ … }}`, a snippet named `icon`                                                                                                                                     |
+| The map is created at once                                                  | It is created near the viewport, unless you set `loading="eager"`                                                                                                          |
+| `useMapEvents` with handlers that change                                    | It keeps the handlers of the first call. They can read your state at any time                                                                                              |
+| `GeoJSON` with a `key` that changes with `data`                             | The `key` is not needed. `data` and `style` follow your state                                                                                                              |
 
 ## Google reCAPTCHA
 
@@ -3068,7 +3191,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `Map`                                                                                                                                                                                                                           | `worker-src`                                          | `blob:`                                                                                                                        |
 | `Map` as a vector map                                                                                                                                                                                                           | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                                           |
 | `StaticMap`                                                                                                                                                                                                                     | `img-src`                                             | `https://maps.googleapis.com`                                                                                                  |
-| `TileLayer`                                                                                                                                                                                                                     | `img-src`                                             | The host of `url`                                                                                                              |
+| `TileLayer`, `WMSTileLayer`, `ImageOverlay`                                                                                                                                                                                     | `img-src`                                             | The hosts of `url`, `errorTileUrl` and `errorOverlayUrl`                                                                       |
+| `VideoOverlay`                                                                                                                                                                                                                  | `media-src`                                           | The host of `url`                                                                                                              |
 | `MapContainer`, `Marker`                                                                                                                                                                                                        | `img-src`                                             | `data:` for the pins, and the hosts of your own images                                                                         |
 | `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                                                                                                          | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                                         |
 | `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                                                                                                          | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                                    |

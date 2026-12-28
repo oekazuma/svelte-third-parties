@@ -6,7 +6,7 @@
   import { withoutUndefined, type LayerProps } from './layer.svelte.js';
 
   interface Props extends Omit<Leaflet.PopupOptions, 'attribution'>, LayerProps {
-    /** Where the popup opens when it is not in a `Marker`, each time the value changes. */
+    /** Where the popup opens when it is not in another layer, each time the value changes. */
     position?: Leaflet.LatLngExpression;
     /** Rendered while the popup is open. */
     children?: Snippet;
@@ -16,9 +16,11 @@
 
   let { position, eventHandlers, attribution, children, popup = $bindable(), ...options }: Props = $props();
 
-  const { L } = getLeaflet('Popup');
+  const { L, pane } = getLeaflet('Popup');
   const parent = getOverlay();
-  const overlay = untrack(() => new L.Popup(withoutUndefined({ ...options, attribution })));
+  const overlay = untrack(
+    () => new L.Popup(withoutUndefined<Leaflet.PopupOptions & LayerProps>({ pane }, { ...options, attribution }))
+  );
   const attach =
     parent &&
     (() => {

@@ -4,7 +4,7 @@
   import { onMount, untrack, type Snippet } from 'svelte';
   import { whenNear } from '../load-script.js';
   import { setLeaflet } from './context.js';
-  import { follow, listen, withoutUndefined } from './layer.svelte.js';
+  import { follow, followContent, listen, withoutUndefined } from './layer.svelte.js';
   import { loadLeaflet } from './load.js';
 
   interface Props extends Omit<Leaflet.MapOptions, 'crs'> {
@@ -85,7 +85,10 @@
     const load = async () => {
       L = await loadLeaflet();
       if (removed) return;
-      created = new L.Map(element, withoutUndefined({ ...options, crs: typeof crs === 'string' ? L.CRS[crs] : crs }));
+      created = new L.Map(
+        element,
+        withoutUndefined<Leaflet.MapOptions>({ ...options, crs: typeof crs === 'string' ? L.CRS[crs] : crs })
+      );
       map = created;
       created.whenReady(() => (hasView = true));
       // Before the map shows a place, which is the `load` event
@@ -139,11 +142,9 @@
     }
   );
 
-  // As text, because a page may pass a new object with the same area
-  const area = $derived(JSON.stringify(bounds));
-  follow(
-    () => area,
-    () => {
+  followContent(
+    () => bounds,
+    (bounds) => {
       if (bounds) created?.fitBounds(bounds, boundsOptions);
     }
   );

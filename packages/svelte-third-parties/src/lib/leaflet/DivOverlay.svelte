@@ -14,8 +14,9 @@
 
   let { overlay, attach, position, eventHandlers, attribution, children }: Props = $props();
 
-  const { map } = getLeaflet('Popup');
+  const { map, container } = getLeaflet('Popup');
   let content: HTMLElement;
+  let isInGroup = false;
   let open = $state(false);
 
   followLayer(
@@ -42,6 +43,7 @@
         overlay.off({ add: show, remove: hide });
         clearTimeout(timer);
         detach?.();
+        if (isInGroup) container.removeLayer(overlay);
         overlay.remove();
       };
     })
@@ -79,7 +81,14 @@
   follow(
     () => ({ lat, lng }),
     ({ lat, lng }) => {
-      if (!attach && lat !== undefined && lng !== undefined) overlay.setLatLng([lat, lng]).openOn(map);
+      if (attach || lat === undefined || lng === undefined) return;
+      overlay.setLatLng([lat, lng]);
+      if (container === map) overlay.openOn(map);
+      else if (!isInGroup) {
+        // It shows and hides together with the group
+        isInGroup = true;
+        container.addLayer(overlay);
+      } else if (map.hasLayer(container as Leaflet.LayerGroup)) map.addLayer(overlay);
     }
   );
 
