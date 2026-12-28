@@ -2,10 +2,10 @@
   import type { StripeElement } from '@stripe/stripe-js';
   import { untrack } from 'svelte';
   import { getProvider, getUpdates } from './context.js';
-  import type { ElementType } from './types.js';
+  import type { CheckoutElementType, ElementType } from './types.js';
 
   interface Props {
-    type: ElementType;
+    type: ElementType | CheckoutElementType;
     id?: string;
     class?: string;
     options?: object;
@@ -20,7 +20,7 @@
   }
 
   /** Stripe refuses to make these while one of the others is there. */
-  const RIVALS: Partial<Record<ElementType, ElementType[]>> = {
+  const RIVALS: Partial<Record<string, ElementType[]>> = {
     card: ['cardNumber', 'cardExpiry', 'cardCvc'],
     cardNumber: ['card'],
     cardExpiry: ['card'],
@@ -45,21 +45,19 @@
   );
 
   $effect(() => {
-    const { elements } = provider;
-    if (!elements) return;
+    const { factory } = provider;
+    if (!factory) return;
 
     let element: StripeElement;
     try {
-      const rival = [type, ...(RIVALS[type] ?? [])].find((type) => elements.getElement(type as 'payment'));
+      const rival = [type, ...(RIVALS[type] ?? [])].find((type) => factory.find(type));
       if (rival) {
         // The former element is still there during a page transition
         void provider.room;
-        console.warn(`svelte-third-parties: ${name} waits until the ${rival} element in the same Elements is gone`);
+        console.warn(`svelte-third-parties: ${name} waits until the former ${rival} element is gone`);
         return;
       }
-      const create = elements.create as (type: string, options: object) => StripeElement;
-      element = create.call(
-        elements,
+      element = factory.create(
         type,
         untrack(() => options)
       );

@@ -1,9 +1,19 @@
-import type { Stripe, StripeElements } from '@stripe/stripe-js';
+import type { Stripe, StripeElement, StripeElements } from '@stripe/stripe-js';
 import { getContext, setContext } from 'svelte';
+import type { StripeUseCheckoutElementsResult } from './checkout/types.js';
+
+export interface ElementFactory {
+  create: (type: string, options: object) => StripeElement;
+  find: (type: string) => StripeElement | null | undefined;
+}
 
 interface Provider {
   readonly stripe: Stripe | null;
-  readonly elements: StripeElements | null;
+  readonly factory: ElementFactory | null;
+  /** Only in `Elements`. */
+  readonly elements?: StripeElements | null;
+  /** Only in `CheckoutElementsProvider`. */
+  readonly checkout?: StripeUseCheckoutElementsResult;
   /** A new value each time an element has gone. */
   readonly room: object;
   makeRoom: () => void;
@@ -16,13 +26,15 @@ export const setProvider = (provider: Provider) => setContext(PROVIDER, provider
 
 export function getProvider(name: string): Provider {
   const provider = getContext<Provider | undefined>(PROVIDER);
-  if (!provider) throw new Error(`svelte-third-parties: ${name} has to be inside of Elements`);
+  if (!provider) {
+    throw new Error(`svelte-third-parties: ${name} has to be inside of Elements or CheckoutElementsProvider`);
+  }
   return provider;
 }
 
 /**
  * Gives access to the [Stripe object](https://docs.stripe.com/js) as `current`, which is `null` until the elements exist.
- * Call it during the initialization of a component inside of `Elements`.
+ * Call it during the initialization of a component inside of `Elements` or `CheckoutElementsProvider`.
  */
 export function useStripe(): { readonly current: Stripe | null } {
   const provider = getProvider('useStripe');
@@ -39,9 +51,10 @@ export function useStripe(): { readonly current: Stripe | null } {
  */
 export function useElements(): { readonly current: StripeElements | null } {
   const provider = getProvider('useElements');
+  if (!('elements' in provider)) throw new Error('svelte-third-parties: useElements has to be inside of Elements');
   return {
     get current() {
-      return provider.elements;
+      return provider.elements ?? null;
     }
   };
 }
