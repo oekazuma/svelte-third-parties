@@ -1,5 +1,6 @@
 import type {
   StripeCheckoutAddressElementOptions,
+  StripeCheckoutContactDetailsElementOptions,
   StripeCheckoutElementsSdk,
   StripeCheckoutElementsSdkOptions,
   StripeCheckoutExpressCheckoutElementOptions,
@@ -15,13 +16,12 @@ import type { Snippet } from 'svelte';
 import type {
   AddressElementProps as RootAddressElementProps,
   BoxProps,
+  ContactDetailsElementProps as RootContactDetailsElementProps,
   ExpressCheckoutElementProps as RootExpressCheckoutElementProps,
   LoaderProps,
   PaymentElementProps as RootPaymentElementProps,
   ProviderProps
 } from '../types.js';
-
-export type { ContactDetailsElementProps } from '../types.js';
 
 /** The session with everything that a page can do with it. */
 export type StripeCheckoutElementsValue = StripeCheckoutSession &
@@ -48,6 +48,11 @@ export interface CheckoutElementsProviderProps extends ProviderProps {
 
 export type PaymentElementProps = Omit<RootPaymentElementProps, 'options'> & {
   options?: StripeCheckoutPaymentElementOptions;
+};
+
+export type ContactDetailsElementProps = Omit<RootContactDetailsElementProps, 'options'> & {
+  /** Has nothing to set. Stripe ignores `defaultValues` here and takes those of the provider. */
+  options?: StripeCheckoutContactDetailsElementOptions;
 };
 
 export type BillingAddressElementProps = Omit<RootAddressElementProps, 'options'> & {

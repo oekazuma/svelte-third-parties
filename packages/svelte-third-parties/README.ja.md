@@ -2269,11 +2269,11 @@ export async function POST({ cookies, url }) {
 
 支払いが済むと、Stripe が訪問者を `return_url` へ移動させます。代わりに `redirect_on_completion: 'never'` を指定すると、訪問者はページに残り、`options` の `onComplete` が実行されます。どちらの場合も、商品は、サーバーが [Webhook](https://docs.stripe.com/checkout/fulfillment) で `checkout.session.completed` を受け取り、`payment_status` が `unpaid` でないことを確かめてから渡してください。完了まで何日かかかる支払い方法では、あとから `checkout.session.async_payment_succeeded` が届きます。
 
-| `EmbeddedCheckoutProvider` の Prop | 説明                                                                                                                                                                                                                 |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stripe`                           | 必須。`Elements` と同じです。                                                                                                                                                                                        |
-| `options`                          | 必須。`fetchClientSecret` か `clientSecret` と、`onComplete` などの[ページのハンドラー](https://docs.stripe.com/js/embedded_checkout/create)。どちらかがそろうとページを表示するので、それまでは `null` を渡します。 |
-| `onError`                          | Stripe を読み込めないとき、Stripe がセッションを受け付けないとき、`fetchClientSecret` が失敗したときに実行されます。指定しなければ、エラーはコンソールに出ます。                                                     |
+| `EmbeddedCheckoutProvider` の Prop | 説明                                                                                                                                                                                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stripe`                           | 必須。`Elements` と同じです。                                                                                                                                                                                                          |
+| `options`                          | 必須。`fetchClientSecret` か `clientSecret` と、`onComplete` などの[ページのハンドラー](https://docs.stripe.com/js/embedded_checkout/create)。どちらかがそろうとページを表示するので、それまでは `{ clientSecret: null }` を渡します。 |
+| `onError`                          | Stripe を読み込めないとき、Stripe がセッションを受け付けないとき、`fetchClientSecret` が失敗したときに実行されます。指定しなければ、エラーはコンソールに出ます。                                                                       |
 
 `EmbeddedCheckout` は `id` と `class` を受け取ります。
 
@@ -2347,12 +2347,12 @@ Checkout Session で、自分のフォームを使うためのものです。上
 
 支払いにはメールアドレスが要ります。`ContactDetailsElement` で入力してもらうか、セッションの `customer_email` か `checkout.updateEmail()` で渡してください。
 
-| Prop       | 説明                                                                                                                                                                                                                                                                                                                                |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stripe`   | 必須。`Elements` と同じです。                                                                                                                                                                                                                                                                                                       |
-| `options`  | 必須。`clientSecret` か、それを返す Promise。用意できるまでは `null` を渡します。`appearance` を入れる `elementsOptions` など、[ほかの設定](https://docs.stripe.com/js/custom_checkout/init)も指定できます。`appearance` と `fonts` は、変えると Stripe に伝わります。`clientSecret` を別のものにすると、空の入力欄に作り直します。 |
-| `onError`  | Stripe を読み込めないときや、Stripe がセッションを受け付けないときに実行されます。指定しなければ、エラーはコンソールに出ます。                                                                                                                                                                                                      |
-| `children` | 中のコンポーネントで `useCheckoutElements()` が返すものと、同じオブジェクトを受け取ります。                                                                                                                                                                                                                                         |
+| Prop       | 説明                                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stripe`   | 必須。`Elements` と同じです。                                                                                                                                                                                                                                                                                                                                    |
+| `options`  | 必須。`clientSecret` か、それを返す Promise を入れます。用意できるまでは `{ clientSecret: null }` を渡します。`appearance` を入れる `elementsOptions` など、[ほかの設定](https://docs.stripe.com/js/custom_checkout/init)も指定できます。`appearance` と `fonts` は、変えると Stripe に伝わります。`clientSecret` を別のものにすると、空の入力欄に作り直します。 |
+| `onError`  | Stripe を読み込めないときや、Stripe がセッションを受け付けないときに実行されます。指定しなければ、エラーはコンソールに出ます。                                                                                                                                                                                                                                   |
+| `children` | 中のコンポーネントで `useCheckoutElements()` が返すものと、同じオブジェクトを受け取ります。                                                                                                                                                                                                                                                                      |
 
 このオブジェクトの `type` は、`loading`、`error`、`success` のどれかです。`success` のときは、`checkout` に[セッションの内容](https://docs.stripe.com/js/custom_checkout/session_object)と、それを変える関数が入ります。次の例では、セッションに `allow_promotion_codes: true` が要ります。
 
@@ -2387,7 +2387,7 @@ Checkout Session で、自分のフォームを使うためのものです。上
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PaymentElement`                                  | すべての支払い方法をまとめたフォーム                                                                                                                                               |
 | `ExpressCheckoutElement`                          | Apple Pay や Google Pay などのボタン。`onConfirm` の中で `checkout.confirm({ expressCheckoutConfirmEvent: event })` を呼びます。ここでは、`onClick` と配送のハンドラーは使えません |
-| `ContactDetailsElement`                           | メールアドレスの欄                                                                                                                                                                 |
+| `ContactDetailsElement`                           | メールアドレスの欄。初めから入れておくには、プロバイダーの `options` に `defaultValues: { email }` を渡します                                                                      |
 | `BillingAddressElement`、`ShippingAddressElement` | 請求先と配送先の住所                                                                                                                                                               |
 | `CurrencySelectorElement`                         | お店の通貨と訪問者の通貨の選択。プロバイダーの `options` に `adaptivePricing: { allowed: true }` が要ります                                                                        |
 | `TaxIdElement`                                    | 会社の納税者番号の欄。`options` の `visibility` と、セッションの `tax_id_collection` が要ります                                                                                    |
