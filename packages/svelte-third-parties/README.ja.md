@@ -756,6 +756,195 @@ API キーは URL に含まれ、誰でも見られます。使えるサイト�
 | effect の中の `new MarkerClusterer(…)`       | マーカーを `MarkerClusterer` で囲む                                                  |
 | `Marker`、3D 地図                            | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください                |
 
+## Leaflet の地図
+
+`svelte-third-parties/leaflet` は、[Leaflet](https://leafletjs.com/) で地図を描画します。Leaflet 自体にキーは要らず、どの提供元の地図タイルも表示できます。コンポーネントの名前と prop は [`react-leaflet`](https://react-leaflet.js.org/) 5 と同じです。このパッケージのほかに Leaflet 1.9 をインストールします。TypeScript では型も必要です。
+
+```sh
+npm install leaflet
+npm install --save-dev @types/leaflet
+```
+
+```svelte
+<script>
+  import { MapContainer, Marker, Popup, TileLayer } from 'svelte-third-parties/leaflet';
+
+  const station = [35.681, 139.767];
+  const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const attribution = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+</script>
+
+<MapContainer center={station} zoom={14} style="height: 400px">
+  <TileLayer {url} {attribution} />
+  <Marker position={station} alt="東京駅">
+    <Popup>東京駅</Popup>
+  </Marker>
+</MapContainer>
+```
+
+- 地図は親要素の大きさに合わせて広がるので、地図か親要素に高さを指定してください。
+- タイルの `url` は script の中に書きます。Svelte のマークアップでは `{z}` が式として扱われるためです。
+- Leaflet の本体とピンの画像は、地図が画面に近づくと読み込まれます。CSS はページの CSS に含まれます。最初から画面に見える地図では `loading="eager"` を使います。
+- ページはふだんどおりサーバーで描画されます。地図の場所には `placeholder` が入ります。
+- OpenStreetMap のタイルサーバーは、ボランティアが運営しています。訪問者の多いサイトで使う前に、[利用規約](https://operations.osmfoundation.org/policies/tiles/)を確認してください。ほかの提供元では、キーを含む URL が発行されます。
+
+### `MapContainer`
+
+| Prop                      | 型                         | 説明                                                                                                                                    |
+| ------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `center`、`zoom`          | `[lat, lng]`、`number`     | 値が変わるたびに、地図がそこへ動きます。訪問者も地図を動かせます。                                                                      |
+| `bounds`、`boundsOptions` | `[[lat, lng], [lat, lng]]` | `center` と `zoom` の代わりに表示する範囲と、その[オプション](https://leafletjs.com/reference.html#fitbounds-options)。                 |
+| `eventHandlers`           | `object`                   | `click` や `moveend` など、[地図のイベント](https://leafletjs.com/reference.html#map-event)のハンドラー。イベントの名前をキーにします。 |
+| `whenReady`               | `() => void`               | 地図が最初の場所を表示したときに呼ばれます。                                                                                            |
+| `crs`                     | `string \| CRS`            | [座標系](https://leafletjs.com/reference.html#crs)。間取り図やゲームの地図では `Simple` を使います。                                    |
+| `loading`                 | `'lazy' \| 'eager'`        | 既定値は `lazy` です。最初から画面に見える地図では `eager` を使います。                                                                 |
+| `placeholder`             | `Snippet`                  | 地図ができるまでの表示。                                                                                                                |
+| `aria-label`              | `string`                   | 読み上げに使われる地図の名前。指定すると、地図がページの領域（region）になります。                                                      |
+| `id`、`class`、`style`    | `string`                   | 地図の要素に使われます。クラスはグローバル CSS に書いてください。                                                                       |
+| `map`                     | `Map`                      | [地図そのもの](https://leafletjs.com/reference.html#map)。`bind:map` で受け取ります。                                                   |
+
+`scrollWheelZoom` や `maxBounds` など、そのほかの [Leaflet のオプション](https://leafletjs.com/reference.html#map-option)も prop として指定できます。使われるのは地図を作るときだけです。あとから変えるには、`{#key}` か地図のメソッドを使います。地図の要素の大きさが変わると、足りないタイルは自動で読み込まれます。
+
+自分の state を地図に合わせておくには、地図の位置を書き戻します。
+
+```svelte
+<MapContainer
+  {center}
+  {zoom}
+  eventHandlers={{
+    moveend: ({ target }) => {
+      center = target.getCenter();
+      zoom = target.getZoom();
+    }
+  }}
+/>
+```
+
+### `TileLayer`
+
+`TileLayer` には `url` と、`maxZoom` や `subdomains` などの [Leaflet のオプション](https://leafletjs.com/reference.html#tilelayer)を渡します。`url`、`opacity`、`zIndex`、`attribution` は、あとから変えられます。`attribution` は出典を示す HTML で、多くの提供元が表示を求めています。`eventHandlers` と `bind:tileLayer` の使い方は、ほかのコンポーネントと同じです。
+
+### `Marker`
+
+| Prop            | 型                          | 説明                                                                                                                                                                  |
+| --------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `position`      | `[lat, lng]`                | マーカーの位置。                                                                                                                                                      |
+| `icon`          | `Snippet \| object \| Icon` | ピンの代わりに表示する内容。[`Icon`](https://leafletjs.com/reference.html#icon) か [`DivIcon`](https://leafletjs.com/reference.html#divicon) のオプションも渡せます。 |
+| `draggable`     | `boolean`                   | 訪問者がマーカーをドラッグできるようにします。                                                                                                                        |
+| `opacity`       | `number`                    | 既定値は 1 です。                                                                                                                                                     |
+| `zIndexOffset`  | `number`                    | 1000 などを指定すると、ほかのマーカーより手前に表示されます。                                                                                                         |
+| `alt`、`title`  | `string`                    | 読み上げに使われるピンの名前と、ブラウザのツールチップ。                                                                                                              |
+| `eventHandlers` | `object`                    | `click` や `dragend` など、[マーカーのイベント](https://leafletjs.com/reference.html#marker-event)のハンドラー。                                                      |
+| `children`      | `Snippet`                   | マーカーの `Popup` と `Tooltip`。                                                                                                                                     |
+| `marker`        | `Marker`                    | [マーカーそのもの](https://leafletjs.com/reference.html#marker)。`bind:marker` で受け取ります。                                                                       |
+
+最初の 5 つの prop は、いつでも変えられます。そのほかの [Leaflet のオプション](https://leafletjs.com/reference.html#marker-option)も prop として指定できます。
+
+スニペットを渡すと、その内容の中心が位置に重なります。画像を使うには、オプションを渡します。`iconAnchor` は、画像のどの点を位置に重ねるかを表します。
+
+```svelte
+<Marker position={station}>
+  {#snippet icon()}<span class="price">¥ 1,200</span>{/snippet}
+  <Popup>2 人部屋</Popup>
+</Marker>
+
+<Marker position={hotel} icon={{ iconUrl: '/hotel.svg', iconSize: [30, 40], iconAnchor: [15, 40] }} alt="ホテル" />
+```
+
+ボタン、リンク、入力欄は `Popup` の中に置いてください。マーカー自体がフォーカスを受け取り、Enter キーでポップアップを開くためです。
+
+### `Popup` と `Tooltip`
+
+`Marker` の中に置いたポップアップは、クリックで開きます。ツールチップは、ポインターを重ねたときと、マーカーにフォーカスがあるときに開きます。内容が描画されるのは開いている間だけで、内容の大きさが変わると枠も合わせて変わります。
+
+マーカーの外に置くと `position` の位置で開き、位置が変わるたびにもう一度開きます。ポップアップが閉じたことは、`remove` のハンドラーでわかります。
+
+```svelte
+<Popup position={place} eventHandlers={{ remove: () => (place = undefined) }}>ここ</Popup>
+```
+
+`maxWidth` や `autoClose` などの[ポップアップのオプション](https://leafletjs.com/reference.html#popup-option)と、`permanent` や `direction` などの[ツールチップのオプション](https://leafletjs.com/reference.html#tooltip-option)は、prop として指定します。使われるのはコンポーネントを作るときだけです。コードからポップアップを開くには、`bind:marker` で受け取ったマーカーの `marker.openPopup()` を呼びます。最初から開いておくには、`add` イベントを使います。
+
+```svelte
+<Marker position={station} eventHandlers={{ add: ({ target }) => target.openPopup() }}>
+  <Popup>東京駅</Popup>
+</Marker>
+```
+
+### `ZoomControl`、`ScaleControl`、`AttributionControl`
+
+拡大と縮小のボタンと出典の表示は、はじめから地図にあります。ボタンを別の隅に移すには、もとのボタンを消します。
+
+```svelte
+<MapContainer center={station} zoom={14} zoomControl={false} style="height: 400px">
+  <ZoomControl position="bottomright" />
+  <ScaleControl imperial={false} />
+</MapContainer>
+```
+
+`position` はあとから変えられます。そのほかの[オプション](https://leafletjs.com/reference.html#control-zoom)が使われるのは、作るときだけです。`attributionControl={false}` と `<AttributionControl prefix={false} />` を組み合わせると、出典の表示から Leaflet へのリンクが消えます。
+
+### `useMap`、`useMapEvent`、`useMapEvents`
+
+`MapContainer` の中のコンポーネントで呼ぶと、[地図そのもの](https://leafletjs.com/reference.html#map)が返ります。`useMapEvents` は、コンポーネントがある間だけイベントも受け取ります。イベントが 1 つなら `useMapEvent(type, handler)` を使えます。
+
+```svelte
+<!-- Place.svelte（MapContainer の中で使います） -->
+<script>
+  import { Marker, useMapEvents } from 'svelte-third-parties/leaflet';
+
+  let position = $state.raw();
+  const map = useMapEvents({
+    click: ({ latlng }) => {
+      position = latlng;
+      map.panTo(latlng);
+    }
+  });
+</script>
+
+{#if position}
+  <Marker {position} alt="選んだ場所" />
+{/if}
+```
+
+### 自分のコードで Leaflet を使う
+
+Leaflet 1.9 はサーバーで動きません。コンポーネントに `import L from 'leaflet'` と書くと、サーバーで描画するページがエラー 500 になります。このパッケージのコンポーネントだけなら、この import は要りません。アイコンはオプションのオブジェクトで、`crs` は名前で指定できます。図形やプラグインなど、ここにコンポーネントがないものは、`onMount` の中で Leaflet を import して使います。
+
+```svelte
+<!-- Area.svelte（MapContainer の中で使います） -->
+<script>
+  import { onMount } from 'svelte';
+  import { useMap } from 'svelte-third-parties/leaflet';
+
+  const map = useMap();
+
+  onMount(() => {
+    let area;
+    import('leaflet').then(({ Circle }) => (area = new Circle([35.681, 139.767], { radius: 300 }).addTo(map)));
+    return () => area?.remove();
+  });
+</script>
+```
+
+`L` をあちこちで使うページでは、`+page.js` に `export const ssr = false;` と書いて、サーバーでの描画を止めます。すると通常の import が使え、`icon={new L.Icon({ … })}` のように Leaflet のオブジェクトもコンポーネントに渡せます。
+
+### `react-leaflet` からの移行
+
+| React                                                                       | Svelte                                                                                                          |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `import 'leaflet/dist/leaflet.css'`、`L.Icon.Default` を直すコード          | 不要です                                                                                                        |
+| `dynamic(() => import('./Map'), { ssr: false })`                            | 不要です。自分のコードで Leaflet を import する場合は、[上の説明](#自分のコードで-leaflet-を使う)を見てください |
+| `url="https://…/{z}/{x}/{y}.png"`                                           | script の中の文字列にして `{url}` で渡します                                                                    |
+| `MapContainer` の `className`                                               | `class`。ほかのコンポーネントのオプション `className` はそのままです                                            |
+| `style={{ height: 400 }}`                                                   | `style="height: 400px"`                                                                                         |
+| `ref`                                                                       | `bind:map`、`bind:marker`、`bind:popup`、`bind:tooltip`、`bind:tileLayer`。変数は `$state.raw()` にします       |
+| 最初の位置だけを決める `center`、`zoom`、`bounds`                           | あとからの変更にも地図が従います。動かしたくなければ定数を渡します                                              |
+| `icon={new L.Icon({ … })}`、`icon={L.divIcon({ html: renderToString(…) })}` | `icon={{ … }}`、`icon` という名前のスニペット                                                                   |
+| 地図はすぐに作られます                                                      | 画面に近づくと作られます。すぐに作るには `loading="eager"` を使います                                           |
+| ハンドラーが変わる `useMapEvents`                                           | 最初に渡したハンドラーを使い続けます。ハンドラーの中では、いつでも最新の state を読めます                       |
+| `Circle`、`Polyline`、`GeoJSON`、`LayersControl`、`Pane` など               | ありません。`useMap()` から Leaflet を使います（[上の説明](#自分のコードで-leaflet-を使う)）                    |
+
 ## Google reCAPTCHA
 
 `ReCAPTCHA` は、[reCAPTCHA](https://docs.cloud.google.com/recaptcha/docs/instrument-web-pages-with-checkbox) のチェック欄でフォームを保護します。チェック欄のない非表示型も使えます。名前と prop は [`react-google-recaptcha`](https://github.com/dozoisch/react-google-recaptcha) と同じです。点数で判定するキー（reCAPTCHA v3）を使う場合は、[点数で判定する場合](#点数で判定する場合)を見てください。
@@ -2840,7 +3029,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -2873,6 +3062,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `Map`                                                                                                                                                                                                                                | `worker-src`                                          | `blob:`                                                                                                                              |
 | `Map` のベクター地図                                                                                                                                                                                                                 | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                                                 |
 | `StaticMap`                                                                                                                                                                                                                          | `img-src`                                             | `https://maps.googleapis.com`                                                                                                        |
+| `TileLayer`                                                                                                                                                                                                                          | `img-src`                                             | `url` のホスト                                                                                                                       |
+| `MapContainer`、`Marker`                                                                                                                                                                                                             | `img-src`                                             | ピンのための `data:` と、自分で用意した画像のホスト                                                                                  |
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                                                                                               | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                                               |
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                                                                                               | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                                          |
 | `ReCAPTCHA`、`GoogleReCaptchaProvider`                                                                                                                                                                                               | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                                                  |

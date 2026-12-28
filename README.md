@@ -13,7 +13,7 @@ Easy-to-add components that load third-party services such as Google Analytics, 
 
 - Analytics and ads: Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel
 - Videos and posts: YouTube, Vimeo, X, Instagram
-- Google Maps, as an embed, an image or an interactive map
+- Maps: Google Maps, as an embed, an image or an interactive map, and Leaflet
 - Forms, sign-in, payments and bookings: Google reCAPTCHA, hCaptcha, Cloudflare Turnstile, Google sign-in, PayPal, Stripe, Calendly, Cal.com, Typeform
 - Any other script, with a component like `next/script`
 

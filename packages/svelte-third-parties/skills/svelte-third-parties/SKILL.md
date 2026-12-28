@@ -1,6 +1,6 @@
 ---
 name: svelte-third-parties
-description: Set up svelte-third-parties, the Svelte components for third-party services, and send events with it. Use when asked to add analytics with Google Analytics or Google Tag Manager, a Meta (Facebook) or TikTok pixel, a YouTube or Vimeo video, an X (Twitter) or Instagram post, Google Maps, reCAPTCHA, hCaptcha, Cloudflare Turnstile, a Google login (Sign in with Google, One Tap), PayPal or Stripe payments and subscriptions, a Calendly or Cal.com booking page, a Typeform form or another third-party script to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code from Next.js or React that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `@react-oauth/google`, `@paypal/react-paypal-js`, `@stripe/react-stripe-js`, `react-calendly`, `@calcom/embed-react`, `@typeform/embed-react`, `react-tweet` or `react-social-media-embed`.
+description: Set up svelte-third-parties, the Svelte components for third-party services, and send events with it. Use when asked to add analytics with Google Analytics or Google Tag Manager, a Meta (Facebook) or TikTok pixel, a YouTube or Vimeo video, an X (Twitter) or Instagram post, Google Maps, a Leaflet map, reCAPTCHA, hCaptcha, Cloudflare Turnstile, a Google login (Sign in with Google, One Tap), PayPal or Stripe payments and subscriptions, a Calendly or Cal.com booking page, a Typeform form or another third-party script to a Svelte or SvelteKit app, to replace hand-written gtag.js, GTM, fbq, ttq or embed snippets, or to port code from Next.js or React that uses `@next/third-parties`, `next/script`, `@vis.gl/react-google-maps`, `react-leaflet`, `react-google-recaptcha`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `@react-oauth/google`, `@paypal/react-paypal-js`, `@stripe/react-stripe-js`, `react-calendly`, `@calcom/embed-react`, `@typeform/embed-react`, `react-tweet` or `react-social-media-embed`.
 ---
 
 # svelte-third-parties
@@ -15,6 +15,7 @@ description: Set up svelte-third-parties, the Svelte components for third-party 
 | `svelte-third-parties/google-recaptcha` | `ReCAPTCHA`, `GoogleReCaptchaProvider`, `GoogleReCaptcha`, `useGoogleReCaptcha`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `svelte-third-parties/hcaptcha`         | `HCaptcha`, `HCaptchaProvider`, `useHCaptcha`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `svelte-third-parties/instagram`        | `InstagramEmbed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `svelte-third-parties/leaflet`          | `MapContainer`, `TileLayer`, `Marker`, `Popup`, `Tooltip`, `ZoomControl`, `ScaleControl`, `AttributionControl`, `useMap`, `useMapEvent`, `useMapEvents`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `svelte-third-parties/meta`             | `MetaPixel`, `sendMetaEvent`, `updateMetaConsent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `svelte-third-parties/paypal`           | `PayPalProvider`, `PayPalOneTimePaymentButton`, `PayLaterOneTimePaymentButton`, `PayPalCreditOneTimePaymentButton`, `PayPalGuestPaymentButton`, `VenmoOneTimePaymentButton`, `PayPalSubscriptionButton`, `PayPalSavePaymentButton`, `PayPalCreditSavePaymentButton`, `VenmoSavePaymentButton`, a `use…Session` function for each of them, `PayPalCardFieldsProvider`, `PayPalCardNumberField`, `PayPalCardExpiryField`, `PayPalCardCvvField`, `PayPalCardNameField`, `usePayPalCardFields`, `usePayPalCardFieldsOneTimePaymentSession`, `usePayPalCardFieldsSavePaymentSession`, `useEligibleMethods`, `usePayPal`, `INSTANCE_LOADING_STATE` |
 | `svelte-third-parties/paypal/sdk-v5`    | `PayPalScriptProvider`, `PayPalButtons`, `usePayPalScriptReducer`, `FUNDING`, `DISPATCH_ACTION`, `SCRIPT_LOADING_STATE`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -32,7 +33,7 @@ The README of the package (`node_modules/svelte-third-parties/README.md`) lists 
 ## 1. Look at the project
 
 - `package.json`: the package needs Svelte 5 and Vite. On Svelte 4, stop and tell the user. SvelteKit (`@sveltejs/kit`) is optional.
-- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `player.vimeo.com`, `platform.twitter.com`, `twitter-tweet`, `instagram.com/embed.js`, `instagram-media`, `google.com/maps/embed`, `maps.googleapis.com/maps/api/js`, `google.com/recaptcha`, `grecaptcha`, `hcaptcha.com`, `h-captcha`, `challenges.cloudflare.com/turnstile`, `cf-turnstile`, `accounts.google.com/gsi/client`, `g_id_onload`, `google.accounts.id`, `paypal.com/sdk/js`, `paypal.com/web-sdk`, `paypal.Buttons`, `js.stripe.com`, `calendly.com`, `cal.com`, `data-cal-link`, `typeform.com`, `data-tf-`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `@react-oauth/google`, `@paypal/react-paypal-js`, `@stripe/stripe-js`, `@stripe/react-stripe-js`, `svelte-stripe`, `react-calendly`, `@calcom/embed-react`, `@typeform/embed`, `@typeform/embed-react`, `react-tweet`, `react-social-media-embed`, `@next/third-parties` and `next/script`. Reuse the IDs and keys you find.
+- What is already there. Search the source, `src/app.html` and `index.html` included, for `googletagmanager.com`, `gtag(`, `dataLayer`, `connect.facebook.net`, `fbq(`, `analytics.tiktok.com`, `ttq.`, `youtube.com/embed`, `youtube-nocookie.com`, `player.vimeo.com`, `platform.twitter.com`, `twitter-tweet`, `instagram.com/embed.js`, `instagram-media`, `google.com/maps/embed`, `maps.googleapis.com/maps/api/js`, `leaflet`, `google.com/recaptcha`, `grecaptcha`, `hcaptcha.com`, `h-captcha`, `challenges.cloudflare.com/turnstile`, `cf-turnstile`, `accounts.google.com/gsi/client`, `g_id_onload`, `google.accounts.id`, `paypal.com/sdk/js`, `paypal.com/web-sdk`, `paypal.Buttons`, `js.stripe.com`, `calendly.com`, `cal.com`, `data-cal-link`, `typeform.com`, `data-tf-`, `@vis.gl/react-google-maps`, `react-google-recaptcha`, `react-google-recaptcha-v3`, `@hcaptcha/react-hcaptcha`, `@marsidev/react-turnstile`, `@react-oauth/google`, `@paypal/react-paypal-js`, `@stripe/stripe-js`, `@stripe/react-stripe-js`, `svelte-stripe`, `react-calendly`, `@calcom/embed-react`, `@typeform/embed`, `@typeform/embed-react`, `react-tweet`, `react-social-media-embed`, `@next/third-parties` and `next/script`. Reuse the IDs and keys you find.
 
 Set up only what the user asked for. If they did not say, ask which of the services they need. Never make up an ID or a key: ask for one you cannot find. Measurement IDs, container IDs, pixel IDs, Maps API keys, the client IDs of Google and PayPal, the publishable key of Stripe (`pk_…`) and the site keys of reCAPTCHA, hCaptcha and Turnstile are all visible to visitors, so they are not secrets. Write them inline, unless the project, or the app you port, keeps them in environment variables:
 
@@ -105,7 +106,7 @@ Render `<MetaPixel pixelId="…" />` or `<TikTokPixel pixelId="…" />` in the s
 - If the container in Google Tag Manager already loads the pixel, do not add the component.
 - When the app asks for consent, follow the "Consent for the pixels" section of the README, and ask the user for the default as in step 2. With denied consent the scripts still load and can set cookies, so use `{#if}` when nothing may be stored before the visitor agrees.
 
-## 4. YouTube, Vimeo, X, Instagram and Google Maps
+## 4. YouTube, Vimeo, X, Instagram and maps
 
 | Existing iframe                                                      | Component                                                     |
 | -------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -158,6 +159,33 @@ For a map with markers, info windows or code of its own, use `svelte-third-parti
 - Code that uses `@googlemaps/markerclusterer` becomes `<MarkerClusterer>` around the markers. `algorithmOptions`, `renderer` and `onClusterClick` stay the same, and a `cluster` snippet replaces a renderer that only builds HTML. Remove the package from the project when nothing else uses it. When the code passes an `algorithm`, keep it in `$effect` with `useMap().current` instead.
 - Layers and other parts of the API have no component: use them in `$effect` with `useMap().current`, and undo them in its cleanup.
 - An `<img>` from `https://maps.googleapis.com/maps/api/staticmap` becomes `<StaticMap url={createStaticMapsUrl({ apiKey, width, height, … })} alt="…" />`, outside of `APIProvider`. When its URL has a `signature`, keep the code that builds and signs it on the server, and pass that URL as `url`.
+
+For a map with the tiles of OpenStreetMap or another provider, or for code that uses `leaflet` or `react-leaflet`, use `svelte-third-parties/leaflet`. Install `leaflet` 1.9 too, and `@types/leaflet` in a project with TypeScript.
+
+```svelte
+<script>
+  import { MapContainer, Marker, Popup, TileLayer } from 'svelte-third-parties/leaflet';
+
+  const station = [35.681, 139.767];
+  const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const attribution = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+</script>
+
+<MapContainer center={station} zoom={14} style="height: 400px">
+  <TileLayer {url} {attribution} />
+  <Marker position={station} alt="Tokyo Station">
+    <Popup>Tokyo Station</Popup>
+  </Marker>
+</MapContainer>
+```
+
+- Keep the tiles and the `attribution` of the project. When there are none, take those of OpenStreetMap, and tell the user about its [usage policy](https://operations.osmfoundation.org/policies/tiles/): a site with many visitors needs another provider.
+- Write the `url` in the script. In the markup `{z}` is an expression, and the page fails.
+- Do not import Leaflet at the top of a component: `import L from 'leaflet'` gives an error 500 on a page that is rendered on the server. Pass the options of an icon as an object, as in `icon={{ iconUrl, iconSize, iconAnchor }}`, HTML as a snippet named `icon`, and `crs="Simple"` as text. For what has no component, such as shapes, `GeoJSON` and plugins, import Leaflet in `onMount` of a component inside of `MapContainer` and add the layer to `useMap()`. When the page needs `L` everywhere, set `export const ssr = false;` in its `+page.js` and tell the user.
+- Remove the import of `leaflet/dist/leaflet.css` and the code that repairs `L.Icon.Default`, unless other maps of the project still need them. The component brings both.
+- The map needs a height. It loads when it comes near the viewport: set `loading="eager"` when it is above the fold.
+- `Popup` and `Tooltip` go inside of the `Marker`. Put buttons, links and fields in the `Popup`.
+- `center`, `zoom` and `bounds` move the map each time they change, unlike in `react-leaflet`. Pass constants when the code relies on the old behavior.
 
 ## 5. Google reCAPTCHA, hCaptcha and Cloudflare Turnstile
 
@@ -380,7 +408,7 @@ The components, functions and props of `@next/third-parties/google` have the sam
 
 When the script belongs to a service that has a component here, such as gtag.js or `fbevents.js`, use that component instead.
 
-The components of `@vis.gl/react-google-maps` have the same names in `svelte-third-parties/google-maps`. The section "Migrating from `@vis.gl/react-google-maps`" of the README lists what changes.
+The components of `@vis.gl/react-google-maps` have the same names in `svelte-third-parties/google-maps`. The section "Migrating from `@vis.gl/react-google-maps`" of the README lists what changes. The same holds for `react-leaflet` and `svelte-third-parties/leaflet`.
 
 ## 12. Check
 
