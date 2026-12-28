@@ -11,6 +11,7 @@
     "google-analytics",
     "google-tag-manager",
     "google-maps",
+    "leaflet",
     "recaptcha",
     "hcaptcha",
     "turnstile",
@@ -58,6 +59,8 @@
     "@sveltejs/kit": "catalog:",
     "@sveltejs/package": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@types/leaflet": "catalog:",
+    "leaflet": "catalog:",
     "publint": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
@@ -68,10 +71,18 @@
   },
   "peerDependencies": {
     "@stripe/stripe-js": ">=10.3.0 <11.0.0",
+    "@types/leaflet": "^1.9.0",
+    "leaflet": "^1.9.0",
     "svelte": "^5.0.0"
   },
   "peerDependenciesMeta": {
     "@stripe/stripe-js": {
+      "optional": true
+    },
+    "@types/leaflet": {
+      "optional": true
+    },
+    "leaflet": {
       "optional": true
     }
   },
@@ -107,6 +118,10 @@
     "./instagram": {
       "types": "./dist/instagram/index.d.ts",
       "svelte": "./dist/instagram/index.js"
+    },
+    "./leaflet": {
+      "types": "./dist/leaflet/index.d.ts",
+      "svelte": "./dist/leaflet/index.js"
     },
     "./meta": {
       "types": "./dist/meta/index.d.ts",

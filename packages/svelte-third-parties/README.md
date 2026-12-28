@@ -756,6 +756,201 @@ The key is a part of the URL and visible to everyone, so [restrict it](https://d
 | `new MarkerClusterer(…)` in an effect         | `MarkerClusterer` around the markers                                             |
 | `Marker` and 3D maps                          | Not available. Use `AdvancedMarker`, or the API through `useMap()`               |
 
+## Leaflet maps
+
+`svelte-third-parties/leaflet` draws maps with [Leaflet](https://leafletjs.com/). It needs no key of its own and shows the map tiles of any provider. The components have the same names and props as those of [`react-leaflet`](https://react-leaflet.js.org/) 5. Install Leaflet 1.9 next to this package, and its types for TypeScript:
+
+```sh
+npm install leaflet
+npm install --save-dev @types/leaflet
+```
+
+```svelte
+<script>
+  import { MapContainer, Marker, Popup, TileLayer } from 'svelte-third-parties/leaflet';
+
+  const station = [35.681, 139.767];
+  const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const attribution = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+</script>
+
+<MapContainer center={station} zoom={14} style="height: 400px">
+  <TileLayer {url} {attribution} />
+  <Marker position={station} alt="Tokyo Station">
+    <Popup>Tokyo Station</Popup>
+  </Marker>
+</MapContainer>
+```
+
+- The map fills its parent, so give it or its parent a height.
+- Write the `url` of the tiles in the script. In the markup of Svelte `{z}` would be an expression.
+- Leaflet and the images of its pins load when the map comes near the viewport. Its CSS is part of the CSS of your page. Use `loading="eager"` for a map above the fold.
+- The page is rendered on the server as usual, with the `placeholder` in place of the map.
+- Volunteers run the tile server of OpenStreetMap. Read its [usage policy](https://operations.osmfoundation.org/policies/tiles/) before you use it on a site with many visitors. Other providers give you a URL with a key.
+
+### `MapContainer`
+
+| Prop                      | Type                       | Description                                                                                                                         |
+| ------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `center`, `zoom`          | `[lat, lng]`, `number`     | The map moves there each time the value changes. The visitor can still move it.                                                     |
+| `bounds`, `boundsOptions` | `[[lat, lng], [lat, lng]]` | Area to show in place of `center` and `zoom`, with the [options](https://leafletjs.com/reference.html#fitbounds-options) for it.    |
+| `eventHandlers`           | `object`                   | Handlers for the [events of the map](https://leafletjs.com/reference.html#map-event) by their names, such as `click` and `moveend`. |
+| `whenReady`               | `() => void`               | Runs when the map shows a place for the first time.                                                                                 |
+| `crs`                     | `string \| CRS`            | [Coordinate system](https://leafletjs.com/reference.html#crs), such as `Simple` for a floor plan or the map of a game.              |
+| `loading`                 | `'lazy' \| 'eager'`        | Default: `lazy`. Use `eager` when the map is above the fold.                                                                        |
+| `placeholder`             | `Snippet`                  | Shown until the map exists.                                                                                                         |
+| `aria-label`              | `string`                   | Name of the map for screen readers. It makes the map a region of the page.                                                          |
+| `id`, `class`, `style`    | `string`                   | For the element of the map. The class must be in global CSS.                                                                        |
+| `map`                     | `Map`                      | The [map itself](https://leafletjs.com/reference.html#map), for `bind:map`.                                                         |
+
+The other [options of Leaflet](https://leafletjs.com/reference.html#map-option), such as `scrollWheelZoom` and `maxBounds`, are props too. They apply when the map is created. To change one later, use `{#key}` or a method of the map. The map loads the missing tiles by itself when the size of its element changes.
+
+To keep your state in step with the map, write its place back:
+
+```svelte
+<MapContainer
+  {center}
+  {zoom}
+  eventHandlers={{
+    moveend: ({ target }) => {
+      center = target.getCenter();
+      zoom = target.getZoom();
+    }
+  }}
+/>
+```
+
+### `TileLayer`
+
+`TileLayer` takes `url` and the [options of Leaflet](https://leafletjs.com/reference.html#tilelayer), such as `maxZoom` and `subdomains`. It follows `url`, `opacity`, `zIndex` and `attribution`. `attribution` is HTML, which most providers require. `eventHandlers` and `bind:tileLayer` work as in the other components.
+
+### `Marker`
+
+| Prop            | Type                        | Description                                                                                                                                                                     |
+| --------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `position`      | `[lat, lng]`                | Position of the marker.                                                                                                                                                         |
+| `icon`          | `Snippet \| object \| Icon` | Your own content in place of the pin, or the options for an [`Icon`](https://leafletjs.com/reference.html#icon) or a [`DivIcon`](https://leafletjs.com/reference.html#divicon). |
+| `draggable`     | `boolean`                   | Lets the visitor drag the marker.                                                                                                                                               |
+| `opacity`       | `number`                    | Default: 1.                                                                                                                                                                     |
+| `zIndexOffset`  | `number`                    | Puts the marker in front of others, for example with 1000.                                                                                                                      |
+| `alt`, `title`  | `string`                    | Name of the pin for screen readers, and its tooltip in the browser.                                                                                                             |
+| `eventHandlers` | `object`                    | Handlers for the [events of the marker](https://leafletjs.com/reference.html#marker-event), such as `click` and `dragend`.                                                      |
+| `children`      | `Snippet`                   | The `Popup` and the `Tooltip` of the marker.                                                                                                                                    |
+| `marker`        | `Marker`                    | The [marker itself](https://leafletjs.com/reference.html#marker), for `bind:marker`.                                                                                            |
+
+The first five props can change at any time. The other [options of Leaflet](https://leafletjs.com/reference.html#marker-option) are props too.
+
+A snippet shows your own content, whose center is at the position. For an image, pass its options. `iconAnchor` is the point of the image that is at the position:
+
+```svelte
+<Marker position={station}>
+  {#snippet icon()}<span class="price">¥ 1,200</span>{/snippet}
+  <Popup>Room for two</Popup>
+</Marker>
+
+<Marker position={hotel} icon={{ iconUrl: '/hotel.svg', iconSize: [30, 40], iconAnchor: [15, 40] }} alt="Hotel" />
+```
+
+Buttons, links and fields belong in a `Popup`: the marker itself takes the focus and opens the popup with the Enter key.
+
+### `Popup` and `Tooltip`
+
+In a `Marker` the popup opens on a click, and the tooltip when the pointer is over the marker or the marker has the focus. Their content is rendered only while they are open, and they follow its size.
+
+Outside of a marker they open at their `position`, and again each time it changes. The handler `remove` tells when a popup has closed:
+
+```svelte
+<Popup position={place} eventHandlers={{ remove: () => (place = undefined) }}>Here</Popup>
+```
+
+The options of the [popup](https://leafletjs.com/reference.html#popup-option), such as `maxWidth` and `autoClose`, and those of the [tooltip](https://leafletjs.com/reference.html#tooltip-option), such as `permanent` and `direction`, are props. They apply when the component is created. To open a popup from your code, call `marker.openPopup()` with `bind:marker`. To open it from the start, use the `add` event:
+
+```svelte
+<Marker position={station} eventHandlers={{ add: ({ target }) => target.openPopup() }}>
+  <Popup>Tokyo Station</Popup>
+</Marker>
+```
+
+### `ZoomControl`, `ScaleControl` and `AttributionControl`
+
+The map has the buttons for the zoom and the attribution already. To put the buttons into another corner, turn off those of the map:
+
+```svelte
+<MapContainer center={station} zoom={14} zoomControl={false} style="height: 400px">
+  <ZoomControl position="bottomright" />
+  <ScaleControl imperial={false} />
+</MapContainer>
+```
+
+They follow `position`. Their other [options](https://leafletjs.com/reference.html#control-zoom) apply when they are created. With `attributionControl={false}` and `<AttributionControl prefix={false} />` the attribution has no link to Leaflet.
+
+### `useMap`, `useMapEvent` and `useMapEvents`
+
+They give a component inside of `MapContainer` the [map itself](https://leafletjs.com/reference.html#map). `useMapEvents` also listens to events while the component is there, and `useMapEvent(type, handler)` to a single one:
+
+```svelte
+<!-- Place.svelte, for use inside of MapContainer -->
+<script>
+  import { Marker, useMapEvents } from 'svelte-third-parties/leaflet';
+
+  let position = $state.raw();
+  const map = useMapEvents({
+    click: ({ latlng }) => {
+      position = latlng;
+      map.panTo(latlng);
+    }
+  });
+</script>
+
+{#if position}
+  <Marker {position} alt="Chosen place" />
+{/if}
+```
+
+### Leaflet in your own code
+
+Leaflet 1.9 does not run on the server. With `import L from 'leaflet'` in a component, a page that is rendered on the server gives an error 500. The components do without it: icons are plain options, and `crs` takes a name. For shapes, plugins and everything else that has no component here, import Leaflet in `onMount`:
+
+```svelte
+<!-- Area.svelte, for use inside of MapContainer -->
+<script>
+  import { onMount } from 'svelte';
+  import { useMap } from 'svelte-third-parties/leaflet';
+
+  const map = useMap();
+
+  onMount(() => {
+    let area;
+    let removed = false;
+    import('leaflet').then(({ Circle }) => {
+      if (!removed) area = new Circle([35.681, 139.767], { radius: 300 }).addTo(map);
+    });
+    return () => {
+      removed = true;
+      area?.remove();
+    };
+  });
+</script>
+```
+
+When a page needs `L` in many places, turn off the rendering on the server for it with `export const ssr = false;` in its `+page.js`. Then the usual import works, and the components take objects of Leaflet too, such as `icon={new L.Icon({ … })}`.
+
+### Migrating from `react-leaflet`
+
+| React                                                                        | Svelte                                                                                           |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `import 'leaflet/dist/leaflet.css'`, code that repairs `L.Icon.Default`      | Not needed                                                                                       |
+| `dynamic(() => import('./Map'), { ssr: false })`                             | Not needed, unless your own code imports Leaflet, see [above](#leaflet-in-your-own-code)         |
+| `url="https://…/{z}/{x}/{y}.png"`                                            | A string in the script, passed as `{url}`                                                        |
+| `className` of `MapContainer`                                                | `class`. The option `className` of the other components stays                                    |
+| `style={{ height: 400 }}`                                                    | `style="height: 400px"`                                                                          |
+| `ref`                                                                        | `bind:map`, `bind:marker`, `bind:popup`, `bind:tooltip` or `bind:tileLayer`, with `$state.raw()` |
+| `center`, `zoom` and `bounds`, which only set the start                      | The map also follows their changes. Pass a constant when it should not                           |
+| `icon={new L.Icon({ … })}`, `icon={L.divIcon({ html: renderToString(…) })}`  | `icon={{ … }}`, a snippet named `icon`                                                           |
+| The map is created at once                                                   | It is created near the viewport, unless you set `loading="eager"`                                |
+| `useMapEvents` with handlers that change                                     | It keeps the handlers of the first call. They can read your state at any time                    |
+| `Circle`, `Polyline`, `GeoJSON`, `LayersControl`, `Pane` and the other parts | Not available. Use Leaflet through `useMap()`, see [above](#leaflet-in-your-own-code)            |
+
 ## Google reCAPTCHA
 
 `ReCAPTCHA` protects a form with the checkbox of [reCAPTCHA](https://docs.cloud.google.com/recaptcha/docs/instrument-web-pages-with-checkbox), or without one. It has the name and the props of [`react-google-recaptcha`](https://github.com/dozoisch/react-google-recaptcha). For a key that gives a score (reCAPTCHA v3), see [With a score](#with-a-score).
@@ -2840,7 +3035,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -2873,6 +3068,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `Map`                                                                                                                                                                                                                           | `worker-src`                                          | `blob:`                                                                                                                        |
 | `Map` as a vector map                                                                                                                                                                                                           | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                                           |
 | `StaticMap`                                                                                                                                                                                                                     | `img-src`                                             | `https://maps.googleapis.com`                                                                                                  |
+| `TileLayer`                                                                                                                                                                                                                     | `img-src`                                             | The host of `url`                                                                                                              |
+| `MapContainer`, `Marker`                                                                                                                                                                                                        | `img-src`                                             | `data:` for the pins, and the hosts of your own images                                                                         |
 | `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                                                                                                          | `script-src`                                          | `https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`                                                         |
 | `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                                                                                                          | `frame-src`                                           | `https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`                                                    |
 | `ReCAPTCHA`, `GoogleReCaptchaProvider`                                                                                                                                                                                          | `connect-src`                                         | `https://www.google.com/recaptcha/`                                                                                            |
