@@ -88,7 +88,7 @@
         // It shows and hides together with the group
         isInGroup = true;
         container.addLayer(overlay);
-      }
+      } else if (map.hasLayer(container as Leaflet.LayerGroup)) map.addLayer(overlay);
     }
   );
 

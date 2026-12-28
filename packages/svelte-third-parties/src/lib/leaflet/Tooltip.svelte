@@ -16,7 +16,7 @@
 
   let { position, eventHandlers, attribution, children, tooltip = $bindable(), ...options }: Props = $props();
 
-  const { L, pane } = getLeaflet('Tooltip');
+  const { L, map, pane } = getLeaflet('Tooltip');
   const parent = getOverlay();
   const overlay = untrack(
     () => new L.Tooltip(withoutUndefined<Leaflet.TooltipOptions & LayerProps>({ pane }, { ...options, attribution }))
@@ -25,7 +25,21 @@
     parent &&
     (() => {
       parent.bindTooltip(overlay);
+
+      // In a group Leaflet opens a permanent one only when a layer is there already, and does not move it later
+      let waits = false;
+      const openAgain = () => {
+        if (waits || !options.permanent || !map.hasLayer(parent)) return;
+        waits = true;
+        queueMicrotask(() => {
+          waits = false;
+          if (parent.getTooltip() === overlay) parent.unbindTooltip().bindTooltip(overlay);
+        });
+      };
+      parent.on('layeradd layerremove', openAgain);
+
       return () => {
+        parent.off('layeradd layerremove', openAgain);
         if (parent.getTooltip() === overlay) parent.unbindTooltip();
       };
     });

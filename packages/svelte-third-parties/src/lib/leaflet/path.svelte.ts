@@ -10,6 +10,13 @@ export interface PathProps extends Omit<Leaflet.PathOptions, 'attribution'>, Lay
   children?: Snippet;
 }
 
+/** Puts looks together, the later ones first. The copy of `dashArray` reads its content, which the page can change in place. */
+export function mergeLooks(...looks: (Leaflet.PathOptions | undefined)[]) {
+  const look = withoutUndefined(...looks);
+  if (Array.isArray(look.dashArray)) look.dashArray = [...look.dashArray];
+  return look;
+}
+
 /** Creates the layer of a shape and follows the props that all shapes have. The component adds it to the container. */
 export function createPath<Path extends Leaflet.Path>(
   name: string,
@@ -20,11 +27,11 @@ export function createPath<Path extends Leaflet.Path>(
   const group = getPathOptions();
   const getOptions = () => {
     const { pathOptions, eventHandlers: _, ...options } = props();
-    return withoutUndefined<Leaflet.PathOptions>({ pane }, group?.(), options, pathOptions);
+    return mergeLooks({ pane }, group?.(), options, pathOptions);
   };
   const layer = untrack(() => create(L, getOptions()));
   setOverlay(layer);
-  followLayer(layer, map, props);
+  followLayer(layer, map, () => ({ eventHandlers: props().eventHandlers, attribution: getOptions().attribution }));
 
   // `setStyle` leaves an option as it was when the page takes it away
   const defaults: Leaflet.PathOptions = Object.getPrototypeOf(layer.options);

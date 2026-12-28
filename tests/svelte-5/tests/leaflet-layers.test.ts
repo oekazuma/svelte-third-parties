@@ -45,12 +45,20 @@ const click = (page: Page, selector: string) => page.locator(selector).click({ f
 test('draws shapes and follows their props', async ({ page }) => {
   const circle = page.locator('#shapes path.circle');
   await expect(circle).toHaveAttribute('stroke', 'red');
-  await expect(circle).toHaveAttribute('stroke-dasharray', '4');
+  await expect(circle).toHaveAttribute('stroke-dasharray', '4,2');
+  await press(page, 'Dash');
+  await expect(circle).toHaveAttribute('stroke-dasharray', '4,2,8');
+  const sources = page.locator('#shapes .leaflet-control-attribution');
+  await expect(sources).toContainText('First source');
+  await press(page, 'Source');
+  await expect(sources).toContainText('Second source');
+  await expect(sources).not.toContainText('First source');
   const before = await width(page, '#shapes path.circle');
   await press(page, 'Circle');
   await expect(circle).toHaveAttribute('stroke', 'blue');
   // An option that the page takes away goes back to the default
   await expect(circle).not.toHaveAttribute('stroke-dasharray');
+  await expect(sources).not.toContainText('source');
   expect(await width(page, '#shapes path.circle')).toBeGreaterThan(before * 1.8);
   expect(await log(page)).toEqual(['move']);
   await press(page, 'Same circle');
@@ -96,8 +104,11 @@ test('gives the shapes of a group its look, its events and its popup', async ({ 
 
 test('shows GeoJSON that comes later, and styles it with state', async ({ page }) => {
   const features = page.locator('#shapes path.feature');
+  const tooltip = page.locator('#shapes .leaflet-tooltip', { hasText: 'Areas' });
+  await expect(tooltip).toHaveCount(0);
   await press(page, 'Data');
   await expect(features).toHaveCount(2);
+  await expect(tooltip).toBeVisible();
   await expect(features.nth(0)).toHaveAttribute('stroke', 'blue');
   // `onEachFeature` comes after `style`
   await expect(features.nth(1)).toHaveAttribute('stroke', 'black');
@@ -111,6 +122,13 @@ test('shows GeoJSON that comes later, and styles it with state', async ({ page }
 
   await press(page, 'Other data');
   await expect(features).toHaveCount(1);
+  // The tooltip moves to the middle of the new data
+  await expect
+    .poll(async () => {
+      const [label, area] = [await tooltip.boundingBox(), await features.boundingBox()];
+      return label && area && Math.abs(label.x + label.width - (area.x + area.width / 2));
+    })
+    .toBeLessThan(15);
   await expect(features).toHaveAttribute('stroke', 'blue');
   await expect(page.locator('#shapes img.leaflet-marker-icon')).toHaveCount(0);
   await press(page, 'Select');
@@ -122,6 +140,8 @@ test('covers an area with an image, a video and SVG', async ({ page }) => {
   const drawing = page.locator('#images svg.drawing');
   const size = (await drawing.boundingBox())!;
   await expect(drawing).toHaveCSS('opacity', '0.5');
+  await expect(drawing).toHaveCSS('z-index', '3');
+  await expect(page.locator('#images video')).toHaveCSS('z-index', '2');
   await expect(image).toHaveCSS('opacity', '0.5');
   await expect(image).toHaveAttribute('src', /red/);
   const before = (await image.boundingBox())!;
@@ -134,7 +154,8 @@ test('covers an area with an image, a video and SVG', async ({ page }) => {
   await image.click({ force: true });
   await expect(popup(page, 'images').getByText('Image')).toBeVisible();
 
-  await expect(drawing).toHaveAttribute('viewBox', '0 0 10 10');
+  const content = page.locator('#images svg[viewBox="0 0 10 10"]');
+  await expect(content).toHaveClass(/light/);
   await expect(drawing).toHaveCSS('opacity', '1');
   expect((await drawing.boundingBox())!.width).toBeCloseTo(size.width, 0);
   expect((await drawing.boundingBox())!.height).toBeGreaterThan(size.height + 20);
@@ -145,6 +166,12 @@ test('covers an area with an image, a video and SVG', async ({ page }) => {
   expect((await rect.boundingBox())!.width).toBeCloseTo((await drawing.boundingBox())!.width, 0);
   await press(page, 'More');
   await expect(drawing.getByTestId('circle')).toBeVisible();
+  // The classes, the place and the size are those of Leaflet
+  const now = await drawing.boundingBox();
+  await press(page, 'Tone');
+  await expect(content).toHaveClass(/dark/);
+  await expect(drawing).toHaveClass(/leaflet-image-layer.*leaflet-interactive/);
+  expect(await drawing.boundingBox()).toEqual(now);
 });
 
 test('plays a video and stops it', async ({ page }) => {
@@ -182,6 +209,11 @@ test('asks a WMS server for the current parameters', async ({ page }) => {
   await expect.poll(last).toEqual(['a', 'rivers', 'image/png', 'true', '2026-02-02', 'WMS', 'EPSG:3857']);
   await press(page, 'No time');
   await expect.poll(last).toEqual(['a', 'rivers', 'image/png', 'true', null, 'WMS', 'EPSG:3857']);
+  await press(page, 'Server');
+  await expect.poll(last).toEqual(['b', 'lakes', 'image/png', 'true', null, 'WMS', 'EPSG:3857']);
+  // The new server never gets the parameters for the former one
+  const toNew = maps.filter(({ searchParams }) => searchParams.get('map') === 'b');
+  expect(new Set(toNew.map(({ searchParams }) => searchParams.get('layers')))).toEqual(new Set(['lakes']));
 });
 
 test('lets the visitor choose layers', async ({ page }) => {
@@ -257,4 +289,36 @@ test('leaves nothing behind when the visitor goes to another page', async ({ pag
   await expect(page.getByRole('link', { name: 'YouTube', exact: true })).toBeVisible();
   // Leaflet takes popups away after 200 milliseconds
   await page.waitForTimeout(300);
+});
+
+test('opens a popup in a group again at another position', async ({ page }) => {
+  const note = popup(page, 'layers').getByText('Note');
+  await press(page, 'Note');
+  await expect(note).toBeVisible();
+  await page.locator('#layers').getByRole('button', { name: 'Close popup' }).click();
+  await expect(note).toHaveCount(0);
+  await press(page, 'Note');
+  await expect(note).toBeVisible();
+});
+
+test('keeps a layer under control that comes while the former one fades out', async ({ page }) => {
+  const place = page.locator('#layers').getByAltText('Place');
+  await place.click();
+  await expect(page.getByText('Place 1')).toBeVisible();
+  await press(page, 'Version');
+  await expect(place).toHaveCount(2);
+  await expect(place).toHaveCount(1);
+  await press(page, 'Places');
+  await expect(place).toHaveCount(0);
+});
+
+test('leaves no handler on the map when the control goes', async ({ page }) => {
+  const handlers = () =>
+    page.evaluate(() => (window.layers as unknown as { _events: { click?: unknown[] } })._events.click?.length ?? 0);
+  const before = await handlers();
+  await press(page, 'Control');
+  await expect(page.locator('#layers .leaflet-control-layers')).toHaveCount(0);
+  await press(page, 'Control');
+  await expect(page.locator('#layers .leaflet-control-layers')).toHaveCount(1);
+  expect(await handlers()).toBe(before);
 });

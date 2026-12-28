@@ -33,14 +33,18 @@
   let visible = untrack(() => checked);
   setContainer({
     addLayer(added: Layer) {
+      // The former one is still there while the content of its popup fades out
+      if (layer) visible = map.hasLayer(layer);
       layer = added;
       control[add](added, name);
       if (visible) map.addLayer(added);
     },
     removeLayer(removed: Layer) {
-      // For the layer that comes in its place
-      visible = map.hasLayer(removed);
-      layer = undefined;
+      if (layer === removed) {
+        // For the layer that comes in its place
+        visible = map.hasLayer(removed);
+        layer = undefined;
+      }
       control.removeLayer(removed);
       map.removeLayer(removed);
     }

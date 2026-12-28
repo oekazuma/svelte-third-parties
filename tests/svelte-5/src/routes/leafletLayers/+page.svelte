@@ -1,12 +1,14 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import { fade } from 'svelte/transition';
   import type {
     FeatureGroup as Group,
     GeoJSONOptions,
     LatLngBoundsExpression,
     Map,
     PathOptions,
-    Polyline as Line
+    Polyline as Line,
+    StyleFunction
   } from 'leaflet';
   import {
     Circle,
@@ -54,6 +56,10 @@
   });
   const collection = (...features: ReturnType<typeof feature>[]) => ({ type: 'FeatureCollection' as const, features });
 
+  const style: StyleFunction = (feature) => {
+    if (feature?.geometry.type === 'Point') throw new Error('Leaflet asks only for the look of lines and areas');
+    return { className: 'feature', color: feature?.properties.name === selected ? 'red' : 'blue' };
+  };
   const onEachFeature: GeoJSONOptions['onEachFeature'] = (feature, layer) => {
     if (feature.properties.name === 'Own') (layer as Line).setStyle({ color: 'black' });
   };
@@ -70,10 +76,11 @@
   let log = $state<string[]>([]);
   const add = (text: string) => void log.push(text);
 
+  const dashes = $state([4, 2]);
   let circle = $state<{ center: [number, number]; radius: number; pathOptions: PathOptions }>({
     center: [40, -60],
     radius: 1_000_000,
-    pathOptions: { color: 'red', dashArray: '4', className: 'circle' }
+    pathOptions: { color: 'red', dashArray: dashes, className: 'circle', attribution: 'First source' }
   });
   let points = $state<[number, number][]>([
     [-40, -80],
@@ -96,6 +103,8 @@
   let color = $state('red');
   let opacity = $state(0.5);
   let playing = $state(false);
+  let server = $state('a');
+  let tone = $state('light');
   let time = $state<string | undefined>('2026-01-01');
   let video = $state('a');
   let wmsLayers = $state('roads');
@@ -105,6 +114,10 @@
   let collapsed = $state(true);
   let tiles = $state('light');
   let paned = $state(true);
+  let control = $state(true);
+  let note = $state<[number, number]>();
+  let places = $state(true);
+  let version = $state(1);
 </script>
 
 <MapContainer
@@ -147,11 +160,12 @@
   </FeatureGroup>
   <GeoJSON
     {data}
-    style={(feature) => ({ className: 'feature', color: feature?.properties.name === selected ? 'red' : 'blue' })}
+    {style}
     {onEachFeature}
     eventHandlers={{ click: ({ propagatedFrom }) => (selected = propagatedFrom.feature.properties.name) }}
   >
     <Popup>Feature {selected}</Popup>
+    <Tooltip permanent>Areas</Tooltip>
   </GeoJSON>
 </MapContainer>
 
@@ -173,9 +187,11 @@
     play={playing}
     muted
     className="video"
+    zIndex={2}
   />
   <SVGOverlay
-    attributes={{ viewBox: '0 0 10 10', preserveAspectRatio: 'none' }}
+    attributes={{ viewBox: '0 0 10 10', preserveAspectRatio: 'none', class: tone, style: `color: ${color}` }}
+    zIndex={3}
     bounds={drawing}
     {opacity}
     interactive
@@ -186,7 +202,7 @@
     {#if more}<circle cx="5" cy="5" r="2" data-testid="circle" />{/if}
   </SVGOverlay>
   <WMSTileLayer
-    url="https://wms.example/?map=a"
+    url="https://wms.example/?map={server}"
     layers={wmsLayers}
     format="image/png"
     transparent
@@ -207,23 +223,35 @@
     overlayremove: ({ name }) => add(`-${name}`)
   }}
 >
-  <LayersControl {collapsed}>
-    {#if light}
-      <LayersControl.BaseLayer name="Light" checked>
-        {#key tiles}<TileLayer url="https://tiles.example/{tiles}/{'{z}/{x}/{y}'}.png" />{/key}
-      </LayersControl.BaseLayer>
-    {/if}
-    <LayersControl.BaseLayer name="Dark"
-      ><TileLayer url="https://tiles.example/dark/{'{z}/{x}/{y}'}.png" /></LayersControl.BaseLayer
-    >
-    <LayersControl.Overlay name="Traffic" {...traffic}>
-      <LayerGroup>
-        <Marker position={[0, 0]} alt="Jam"><Popup>Slow</Popup></Marker>
-        <Circle center={[20, 20]} radius={500_000} className="jam" />
-        <Tooltip position={[-30, 0]} permanent>Label of the traffic</Tooltip>
-      </LayerGroup>
-    </LayersControl.Overlay>
-  </LayersControl>
+  {#if control}
+    <LayersControl {collapsed}>
+      {#if light}
+        <LayersControl.BaseLayer name="Light" checked>
+          {#key tiles}<TileLayer url="https://tiles.example/{tiles}/{'{z}/{x}/{y}'}.png" />{/key}
+        </LayersControl.BaseLayer>
+      {/if}
+      <LayersControl.BaseLayer name="Dark"
+        ><TileLayer url="https://tiles.example/dark/{'{z}/{x}/{y}'}.png" /></LayersControl.BaseLayer
+      >
+      <LayersControl.Overlay name="Traffic" {...traffic}>
+        <LayerGroup>
+          <Marker position={[0, 0]} alt="Jam"><Popup>Slow</Popup></Marker>
+          <Circle center={[20, 20]} radius={500_000} className="jam" />
+          <Tooltip position={[-30, 0]} permanent>Label of the traffic</Tooltip>
+        </LayerGroup>
+      </LayersControl.Overlay>
+      <LayersControl.Overlay name="Places" checked={places}>
+        {#key version}
+          <Marker position={[-60, 60]} alt="Place">
+            <Popup autoPan={false}><p out:fade|global={{ duration: 300 }}>Place {version}</p></Popup>
+          </Marker>
+        {/key}
+      </LayersControl.Overlay>
+    </LayersControl>
+  {/if}
+  {#if note}
+    <LayerGroup><Popup position={note} autoPan={false}>Note</Popup></LayerGroup>
+  {/if}
   {#if paned}
     <Pane name="labels" class="mine" style="z-index: 650">
       <Circle center={[-20, -40]} radius={500_000} className="label" />
@@ -236,6 +264,8 @@
   >Circle</button
 >
 <button onclick={() => (circle = { ...circle })}>Same circle</button>
+<button onclick={() => dashes.push(8)}>Dash</button>
+<button onclick={() => (circle.pathOptions.attribution = 'Second source')}>Source</button>
 <button onclick={() => points.push([-60, -40])}>Point</button>
 <button onclick={() => (corner = 30)}>Corner</button>
 <button onclick={() => (look = { color: 'teal' })}>Look</button>
@@ -275,6 +305,12 @@
 <button onclick={() => (tiles = 'other')}>Tiles</button>
 <button onclick={() => (light = false)}>No light</button>
 <button onclick={() => (paned = !paned)}>Pane</button>
+<button onclick={() => ((server = 'b'), (wmsLayers = 'lakes'))}>Server</button>
+<button onclick={() => (tone = 'dark')}>Tone</button>
+<button onclick={() => (control = !control)}>Control</button>
+<button onclick={() => (note = [-20, note ? -10 : -60])}>Note</button>
+<button onclick={() => (places = !places)}>Places</button>
+<button onclick={() => (version += 1)}>Version</button>
 
 <a href={resolve('/')}>Home</a>
 

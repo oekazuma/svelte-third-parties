@@ -2,15 +2,7 @@
   import type * as Leaflet from 'leaflet';
   import { untrack } from 'svelte';
   import { getLeaflet } from './context.js';
-  import {
-    follow,
-    followContent,
-    followLayer,
-    followLook,
-    place,
-    withoutUndefined,
-    type LayerProps
-  } from './layer.svelte.js';
+  import { followContent, followLayer, followLook, place, withoutUndefined, type LayerProps } from './layer.svelte.js';
 
   interface Props extends Omit<Leaflet.WMSOptions, 'attribution' | 'crs'>, LayerProps {
     /** The address of the [WMS](https://leafletjs.com/reference.html#tilelayer-wms) server. */
@@ -53,18 +45,19 @@
   );
 
   followLayer(layer, map, () => ({ eventHandlers, attribution }));
-  follow(
-    () => url,
-    (url) => void layer.setUrl(url)
-  );
   const defaults = { ...layer.wmsParams };
   let former: object = {};
-  followContent(getParams, (params) => {
-    // Leaflet only adds parameters
-    for (const name of Object.keys(former)) delete layer.wmsParams[name as keyof Leaflet.WMSParams];
-    former = params;
-    layer.setParams({ ...defaults, ...params });
-  });
+  followContent(
+    () => ({ url, params: getParams() }),
+    ({ url, params }) => {
+      // Without a request, so that a new server never gets the parameters for the former one
+      layer.setUrl(url, true);
+      // Leaflet only adds parameters
+      for (const name of Object.keys(former)) delete layer.wmsParams[name as keyof Leaflet.WMSParams];
+      former = params;
+      layer.setParams({ ...defaults, ...params });
+    }
+  );
   followLook(layer, () => ({ opacity, zIndex }));
   place(layer, container, (exists) => (wmsTileLayer = exists ? layer : undefined));
 </script>

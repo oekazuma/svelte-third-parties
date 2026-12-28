@@ -17,6 +17,8 @@
   const control = untrack(() => new L.Control.Layers(undefined, undefined, withoutUndefined({ ...options })));
   setLayersControl(control);
 
+  // Leaflet leaves it behind when the control goes
+  const removeHandler = () => void map.off('click', control.collapse, control);
   follow(
     () => options.position,
     (position) => {
@@ -28,12 +30,16 @@
     (collapsed) => {
       if (collapsed === control.options.collapsed) return;
       control.options.collapsed = collapsed;
-      // Leaflet reads the option only when the control comes to the map, and leaves this handler behind when it goes
-      map.off('click', control.collapse, control);
-      control.remove().addTo(map);
+      // Leaflet reads the option only when the control comes to the map
+      control.remove();
+      removeHandler();
+      control.addTo(map);
     }
   );
-  place(control, map, (exists) => (layersControl = exists ? control : undefined));
+  place(control, map, (exists) => {
+    layersControl = exists ? control : undefined;
+    if (!exists) removeHandler();
+  });
 </script>
 
 {@render children?.()}

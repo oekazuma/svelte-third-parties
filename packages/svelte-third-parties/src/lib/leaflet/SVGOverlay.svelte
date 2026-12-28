@@ -28,7 +28,10 @@
   );
 </script>
 
-<!-- Leaflet moves the inner element onto the map. The outer one stays, so that Svelte can still remove the component. -->
+<!--
+  Leaflet moves the outer `<svg>` onto the map. The `<div>` stays, so that Svelte can still remove the component. The page
+  gets an `<svg>` of its own, because Leaflet writes the size, the place and its classes into the other one.
+-->
 <div hidden>
-  <svg bind:this={svg} {...attributes}>{@render children?.()}</svg>
+  <svg bind:this={svg}><svg {...attributes}>{@render children?.()}</svg></svg>
 </div>

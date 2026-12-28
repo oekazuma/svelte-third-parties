@@ -1,6 +1,6 @@
 import type * as Leaflet from 'leaflet';
 import type { Snippet } from 'svelte';
-import { followContent, followLayer, followLook, withoutUndefined, type LayerProps } from './layer.svelte.js';
+import { followContent, followLayer, followLook, listen, withoutUndefined, type LayerProps } from './layer.svelte.js';
 
 export interface ImageProps extends Omit<Leaflet.ImageOverlayOptions, 'attribution'>, LayerProps {
   /** Two opposite corners of the area that it covers. */
@@ -27,4 +27,12 @@ export function followImage(
     (bounds) => void layer.setBounds(bounds as Leaflet.LatLngBounds)
   );
   followLook(layer, props);
+  // Leaflet does so by itself only for images
+  $effect(() =>
+    listen(layer, {
+      add: () => {
+        if (props().zIndex !== undefined) layer.setZIndex(layer.options.zIndex ?? 1);
+      }
+    })
+  );
 }

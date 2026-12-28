@@ -2,6 +2,7 @@
   import type * as Leaflet from 'leaflet';
   import { untrack, type Snippet } from 'svelte';
   import { getLeaflet, getPathOptions, setOverlay } from './context.js';
+  import { mergeLooks } from './path.svelte.js';
   import { follow, followLayer, place, withoutUndefined, type LayerProps } from './layer.svelte.js';
 
   interface Props extends Omit<Leaflet.GeoJSONOptions, 'attribution' | 'style'>, LayerProps {
@@ -32,7 +33,7 @@
   const group = getPathOptions();
   type Feature = Parameters<Leaflet.StyleFunction>[0];
   const getStyle = (feature: Feature) =>
-    withoutUndefined(group?.(), pathOptions, typeof style === 'function' ? style(feature) : style);
+    mergeLooks(group?.(), pathOptions, typeof style === 'function' ? style(feature) : style);
 
   let shown = untrack(() => data);
   const layer = untrack(
@@ -62,8 +63,12 @@
     const isNew = current !== styled;
     styled = current;
     // New features have their style already, and `onEachFeature` may have changed it
-    if (isNew) layer.eachLayer((part) => void getStyle((part as Leaflet.Layer & { feature?: Feature }).feature));
-    else layer.resetStyle();
+    if (isNew) {
+      layer.eachLayer((part) => {
+        // Leaflet does not ask for the look of a pin either
+        if ('setStyle' in part) getStyle((part as Leaflet.GeoJSON).feature as Feature);
+      });
+    } else layer.resetStyle();
   });
   place(layer, container, (exists) => (geoJSON = exists ? layer : undefined));
 </script>
