@@ -2244,11 +2244,14 @@ const stripe = new Stripe(STRIPE_SECRET_KEY);
 
 export async function POST({ cookies, url }) {
   const order = await findOrder(cookies);
-  let session = order.sessionId && (await stripe.checkout.sessions.retrieve(order.sessionId));
-  if (session?.status === 'complete') error(409, 'This order is complete');
+  let session =
+    order.sessionId && (await stripe.checkout.sessions.retrieve(order.sessionId, { expand: ['payment_intent'] }));
+  // A payment that takes days can fail when the session is complete already. That session takes no other one
+  const failed = session?.status === 'complete' && session.payment_intent?.status === 'requires_payment_method';
+  if (session?.status === 'complete' && !failed) error(409, 'This order is complete');
 
   // The same session for each visit, because the visitor could pay two open ones. A session ends after a day
-  if (!session || session.status === 'expired') {
+  if (!session || session.status === 'expired' || failed) {
     session = await stripe.checkout.sessions.create(
       {
         ui_mode: 'embedded_page',
@@ -2267,7 +2270,7 @@ export async function POST({ cookies, url }) {
 
 These names of the `ui_mode` need version `2026-03-25.dahlia` of the Stripe API or a later one, which an older version of the package `stripe` does not use. There, they are `embedded` and `custom`.
 
-After the payment, Stripe sends the visitor to `return_url`. With `redirect_on_completion: 'never'` in its place the visitor stays on your page, and `onComplete` in the `options` runs. In both cases, deliver when your server gets the event `checkout.session.completed` through a [webhook](https://docs.stripe.com/checkout/fulfillment) and its `payment_status` is not `unpaid`. Some ways to pay take days. For those, `checkout.session.async_payment_succeeded` follows.
+After the payment, Stripe sends the visitor to `return_url`. With `redirect_on_completion: 'never'` in its place the visitor stays on your page, and `onComplete` in the `options` runs. In both cases, deliver when your server gets the event `checkout.session.completed` through a [webhook](https://docs.stripe.com/checkout/fulfillment) and its `payment_status` is not `unpaid`. Some ways to pay take days. For those, `checkout.session.async_payment_succeeded` follows, or `checkout.session.async_payment_failed`. After a failure, ask the visitor to pay again. The code above makes a new session then.
 
 | Prop of `EmbeddedCheckoutProvider` | Description                                                                                                                                                                                                                                             |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

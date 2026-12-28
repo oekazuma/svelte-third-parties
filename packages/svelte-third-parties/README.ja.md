@@ -2244,11 +2244,14 @@ const stripe = new Stripe(STRIPE_SECRET_KEY);
 
 export async function POST({ cookies, url }) {
   const order = await findOrder(cookies);
-  let session = order.sessionId && (await stripe.checkout.sessions.retrieve(order.sessionId));
-  if (session?.status === 'complete') error(409, 'この注文は完了しています');
+  let session =
+    order.sessionId && (await stripe.checkout.sessions.retrieve(order.sessionId, { expand: ['payment_intent'] }));
+  // 何日かかかる支払いは、セッションが完了したあとで失敗することがある。そのセッションでは、もう支払えない
+  const failed = session?.status === 'complete' && session.payment_intent?.status === 'requires_payment_method';
+  if (session?.status === 'complete' && !failed) error(409, 'この注文は完了しています');
 
   // 開いたセッションが 2 つあると両方で支払えるので、何度開いても同じものを使う。セッションは 1 日で終わる
-  if (!session || session.status === 'expired') {
+  if (!session || session.status === 'expired' || failed) {
     session = await stripe.checkout.sessions.create(
       {
         ui_mode: 'embedded_page',
@@ -2267,7 +2270,7 @@ export async function POST({ cookies, url }) {
 
 この `ui_mode` の名前は、Stripe API のバージョン `2026-03-25.dahlia` 以降のものです。古い `stripe` パッケージが使うバージョンでは、`embedded` と `custom` になります。
 
-支払いが済むと、Stripe が訪問者を `return_url` へ移動させます。代わりに `redirect_on_completion: 'never'` を指定すると、訪問者はページに残り、`options` の `onComplete` が実行されます。どちらの場合も、商品は、サーバーが [Webhook](https://docs.stripe.com/checkout/fulfillment) で `checkout.session.completed` を受け取り、`payment_status` が `unpaid` でないことを確かめてから渡してください。完了まで何日かかかる支払い方法では、あとから `checkout.session.async_payment_succeeded` が届きます。
+支払いが済むと、Stripe が訪問者を `return_url` へ移動させます。代わりに `redirect_on_completion: 'never'` を指定すると、訪問者はページに残り、`options` の `onComplete` が実行されます。どちらの場合も、商品は、サーバーが [Webhook](https://docs.stripe.com/checkout/fulfillment) で `checkout.session.completed` を受け取り、`payment_status` が `unpaid` でないことを確かめてから渡してください。完了まで何日かかかる支払い方法では、あとから `checkout.session.async_payment_succeeded` か `checkout.session.async_payment_failed` が届きます。失敗したときは、もう一度支払ってもらってください。上のコードは、そのときに新しいセッションを作ります。
 
 | `EmbeddedCheckoutProvider` の Prop | 説明                                                                                                                                                                                                                                   |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
