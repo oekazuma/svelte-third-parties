@@ -201,7 +201,7 @@ To use more than one pixel, render a component for each. Events go to all of the
 
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score) the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -284,6 +284,77 @@ All Meta pixels on a page share one script. When their triggers differ, the firs
 - The state applies to every pixel of the same service on the page.
 - When the visitor rejects first and agrees later, the Meta Pixel sends the events from the time in between, and the TikTok Pixel drops them.
 - With denied consent the scripts still load and can set cookies. TikTok sets one on `tiktok.com`. To load nothing before the visitor agrees, render the components inside `{#if}`.
+
+## Google AdSense
+
+`Adsense` shows an ad unit of [Google AdSense](https://adsense.google.com) and loads its script. Create the unit in AdSense and take the values from its code, where they are called `data-ad-client` and `data-ad-slot`:
+
+```svelte
+<script>
+  import { Adsense } from 'svelte-third-parties/google-adsense';
+</script>
+
+<Adsense client="ca-pub-XXXXXXXXXXXXXXXX" adSlot="1234567890" responsive="true" style="min-height: 280px" />
+```
+
+| Prop         | Type                           | Description                                                                                                         |
+| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `client`     | `string`                       | Required. Your publisher ID with `ca-pub-` in front.                                                                |
+| `adSlot`     | `string`                       | Required. ID of the ad unit.                                                                                        |
+| `format`     | `string`                       | `auto`, `fluid`, or shapes such as `rectangle, horizontal`. Pass `""` for an ad with a fixed size. Default: `auto`. |
+| `layout`     | `string`                       | For example `in-article`.                                                                                           |
+| `layoutKey`  | `string`                       | The key of an in-feed ad.                                                                                           |
+| `responsive` | `boolean \| 'true' \| 'false'` | `true` lets the ad take the full width of a phone, which Google recommends. Default: `'false'`.                     |
+| `adTest`     | `string`                       | The `data-adtest` attribute.                                                                                        |
+| `fallback`   | `Snippet`                      | Takes the place of the ad when Google has none, and when the script is blocked.                                     |
+| `onError`    | `(error: Error) => void`       | Runs when the ad cannot be requested, for example because of a content blocker, but not when Google has none.       |
+| `trigger`    | `'idle' \| 'interaction'`      | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                      |
+| `nonce`      | `string`                       | CSP nonce for the script element.                                                                                   |
+
+Other HTML attributes are passed to the `<ins>` element of the ad. An ad with a fixed size takes the size from `style`:
+
+```svelte
+<Adsense
+  client="ca-pub-XXXXXXXXXXXXXXXX"
+  adSlot="1234567890"
+  format=""
+  style="display: inline-block; width: 300px; height: 250px"
+/>
+```
+
+- Google shows ads only on a site that it has approved. To [connect your site](https://support.google.com/adsense/answer/7584263), add `<meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX" />` to `src/app.html` or use an `ads.txt` file, because the component adds the script only in the browser. When `src/app.html` already has the script of AdSense, the component uses that one.
+- Each component requests one ad, as soon as it has a width. One that your CSS hides on phones requests nothing there.
+- The component does not request another ad when its props change. In a layout, or on a page that stays while its content changes, `{#key page.url.pathname}` around it, with `page` from `$app/state`, gives a new ad for each address. Do not use it to refresh ads without an action of the visitor, which the [policies of Google](https://support.google.com/adsense/answer/1346295) forbid.
+- Reserve the height with `min-height`, so that the page does not move when the ad appears. Google writes its own size into the `style` of the ad, and `height: auto` into elements around it that have a fixed height. Do not change `style` afterwards, because that removes the size.
+- Without a `fallback` the reserved place stays empty when there is no ad. An empty one, `{#snippet fallback()}{/snippet}`, closes it, and the content below moves up. With the setting "Fill empty in-page ads" of AdSense, Google takes care of such a place itself and marks it as `unfill-optimized`. The `fallback` does not appear then.
+- Replace all ad units of a page that you have written by hand. Google fills the first `<ins class="adsbygoogle">` that is still empty, which could be one of them in place of the component.
+
+### Consent for ads
+
+For personalized ads in the European Economic Area, the United Kingdom and Switzerland, Google requires a [consent tool that it has certified](https://support.google.com/adsense/answer/13554116). AdSense has one of its own, which you turn on under "Privacy & messaging". This package has no function for that consent. To load nothing before the visitor agrees, render `Adsense` inside `{#if}`.
+
+### Auto ads
+
+For Auto ads, turn them on in AdSense and load the script with [`Script`](#other-scripts) in the root layout. `Adsense` uses the same script:
+
+```svelte
+<Script
+  src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX"
+  crossorigin="anonymous"
+/>
+```
+
+### Migrating from `@ctrl/react-adsense`
+
+`Adsense` has the same props, apart from these. The same holds for `Adsense.Google` of `react-adsense`.
+
+| React                          | Svelte                                                                |
+| ------------------------------ | --------------------------------------------------------------------- |
+| `slot`                         | `adSlot`, because Svelte uses `slot` on components for something else |
+| `className`                    | `class`                                                               |
+| `style={{ minHeight: 280 }}`   | `style="min-height: 280px"`                                           |
+| `pageLevelAds`                 | Not available, see [Auto ads](#auto-ads)                              |
+| A `key` with the current route | `{#key page.url.pathname}` around the component                       |
 
 ## YouTube Embed
 
@@ -3151,14 +3222,14 @@ They also take these handlers:
 Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script element.
 
 - A page loads each URL once, also when several components use it. The attributes of the first one apply, `integrity` included. The script stays when the component is removed.
-- For a service that has a component here, use that component. When `Script` loads the same URL first, the component skips its setup, the consent defaults included.
+- For a service that has a component here, use that component. When `Script` loads the same URL first, the component skips its setup, the consent defaults included. The script of AdSense for [Auto ads](#auto-ads) is an exception.
 - When other code has already added a script with this URL, `Script` does not add it again. `onLoad` and `onReady` then run once the page has loaded, even if that script is still loading or has failed.
 - When the snippet of a service also contains inline code, for example a function that queues calls, put that code in `$effect.pre`. It runs before the script.
 - To wait for something else, such as the consent of the visitor, render `Script` inside `{#if}`.
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -3224,6 +3295,8 @@ Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonc
 A map is a vector map with `renderingType="VECTOR"`, or when its map ID says so. Without `'wasm-unsafe-eval'` it has no labels, such as the names of places, also when you use `'strict-dynamic'`. The [guide of Google](https://developers.google.com/maps/documentation/javascript/content-security-policy) lists `'unsafe-eval'` for `Map`, which allows more than the map uses. When `style-src` has a nonce, Google takes it from the first `<style>` or stylesheet link of the page that has one, so add `<style nonce="…"></style>` if there is none. Also allow `'unsafe-inline'` in `style-src-attr`, or set the height of the map with a class: the browser ignores the `style` prop otherwise.
 
 The button of `GoogleLogin` takes its nonce from the first `<script>` that has one. When `style-src` has a nonce, it has to be the same, and `style-src-attr` needs `'unsafe-inline'`. Without it the button works, but it shows no logo and ignores `width`.
+
+For `Adsense`, Google supports only a [strict policy](https://support.google.com/adsense/answer/16283098), with a nonce and `'strict-dynamic'` in `script-src`. It names no hosts, because they change over time.
 
 If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With a Google Maps key of your own in the `AddressElement` of Stripe, allow `https://maps.googleapis.com` in `script-src` and `connect-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 

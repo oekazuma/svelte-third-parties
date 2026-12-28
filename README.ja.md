@@ -11,7 +11,7 @@
 
 Google アナリティクス、Meta ピクセル、YouTube、Google マップなどの外部サービスを効率よく読み込むコンポーネント集です。Svelte と SvelteKit のアプリに簡単に追加でき、表示の速さを保てます。
 
-- 計測と広告（Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル）
+- 計測と広告（Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、Google AdSense）
 - 動画と投稿（YouTube、Vimeo、X、Instagram）
 - 地図（Google マップの埋め込み、画像、操作できる地図と、Leaflet の地図）
 - フォーム、ログイン、支払い、予約（Google reCAPTCHA、hCaptcha、Cloudflare Turnstile、Google ログイン、PayPal、Stripe、Calendly、Cal.com、Typeform）

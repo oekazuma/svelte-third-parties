@@ -201,7 +201,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -284,6 +284,77 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 - 同意の状態は、ページにある同じサービスのピクセルすべてに適用されます。
 - 訪問者がいったん拒否してから同意した場合、その間のイベントを、Meta ピクセルは同意のあとに送り、TikTok ピクセルは破棄します。
 - 同意が拒否されていてもスクリプトは読み込まれ、Cookie が設定されることがあります。TikTok は `tiktok.com` の Cookie を設定します。同意の前に何も読み込まないようにするには、コンポーネントを `{#if}` の中に置きます。
+
+## Google AdSense
+
+`Adsense` は [Google AdSense](https://adsense.google.com) の広告ユニットを表示し、そのスクリプトも読み込みます。AdSense で広告ユニットを作り、発行されたコードの `data-ad-client` と `data-ad-slot` の値を渡してください。
+
+```svelte
+<script>
+  import { Adsense } from 'svelte-third-parties/google-adsense';
+</script>
+
+<Adsense client="ca-pub-XXXXXXXXXXXXXXXX" adSlot="1234567890" responsive="true" style="min-height: 280px" />
+```
+
+| Prop         | 型                             | 説明                                                                                                                          |
+| ------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `client`     | `string`                       | 必須。`ca-pub-` で始まるパブリッシャー ID。                                                                                   |
+| `adSlot`     | `string`                       | 必須。広告ユニットの ID。                                                                                                     |
+| `format`     | `string`                       | `auto`、`fluid`、または `rectangle, horizontal` のような形の指定。サイズを固定した広告では `""` を渡します。既定値は `auto`。 |
+| `layout`     | `string`                       | `in-article` など。                                                                                                           |
+| `layoutKey`  | `string`                       | インフィード広告のキー。                                                                                                      |
+| `responsive` | `boolean \| 'true' \| 'false'` | `true` にすると、スマートフォンで広告が画面の幅いっぱいに広がります。Google はこちらを勧めています。既定値は `'false'`。      |
+| `adTest`     | `string`                       | `data-adtest` 属性。                                                                                                          |
+| `fallback`   | `Snippet`                      | 表示できる広告がないときと、スクリプトがブロックされたときに、広告の代わりに表示する内容。                                    |
+| `onError`    | `(error: Error) => void`       | コンテンツブロッカーなどで広告をリクエストできないときに呼ばれます。表示できる広告がないだけのときは呼ばれません。            |
+| `trigger`    | `'idle' \| 'interaction'`      | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。           |
+| `nonce`      | `string`                       | script 要素に付ける CSP の nonce。                                                                                            |
+
+そのほかの HTML 属性は、広告の `<ins>` 要素に渡されます。サイズを固定した広告では、`style` でサイズを指定します。
+
+```svelte
+<Adsense
+  client="ca-pub-XXXXXXXXXXXXXXXX"
+  adSlot="1234567890"
+  format=""
+  style="display: inline-block; width: 300px; height: 250px"
+/>
+```
+
+- 広告は、Google の審査を通ったサイトにだけ表示されます。[サイトの接続](https://support.google.com/adsense/answer/7584263)では、`src/app.html` に `<meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX" />` を書くか、`ads.txt` を使ってください。コンポーネントは、ブラウザの中でだけスクリプトを追加するためです。`src/app.html` に AdSense のスクリプトがすでにあれば、コンポーネントはそれを使います。
+- 広告は、コンポーネントに幅ができたときに 1 回だけリクエストされます。スマートフォンで CSS によって隠している広告は、そこではリクエストされません。
+- prop が変わっても、新しい広告はリクエストされません。レイアウトに置いた広告や、内容だけが変わるページの広告は、`$app/state` の `page` を使って `{#key page.url.pathname}` で囲むと、アドレスが変わるたびに新しくなります。訪問者の操作なしに広告を更新することは、[Google のポリシー](https://support.google.com/adsense/answer/1346295)で禁止されています。
+- 広告が表示されたときにページの内容が動かないように、`min-height` で高さを確保してください。Google は、広告の `style` にサイズを書き込み、高さを固定した外側の要素には `height: auto` を書き込みます。あとから `style` を変えると、書き込まれたサイズが消えます。
+- `fallback` を渡さない場合、広告がないときは確保した場所が空いたままになります。空の `{#snippet fallback()}{/snippet}` を渡すと場所が詰まり、下の内容が上に動きます。AdSense の設定で、空いた広告枠を Google に任せている場合、Google はその枠に `unfill-optimized` という印を付けます。このとき `fallback` は表示されません。
+- 自分で書いた広告ユニットは、ページにあるものをすべて置き換えてください。Google は、まだ空いている最初の `<ins class="adsbygoogle">` に広告を入れるので、コンポーネントではなくそちらに入ることがあります。
+
+### 広告の同意
+
+欧州経済領域、英国、スイスでパーソナライズ広告を出すには、[Google の認定を受けた同意ツール](https://support.google.com/adsense/answer/13554116)が必要です。AdSense にも用意されていて、「プライバシーとメッセージ」で有効にできます。このパッケージには、この同意のための関数はありません。訪問者が同意するまで何も読み込まないようにするには、`Adsense` を `{#if}` の中に置いてください。
+
+### 自動広告
+
+自動広告を使うには、AdSense で有効にし、ルートレイアウトの [`Script`](#そのほかのスクリプト) でスクリプトを読み込みます。`Adsense` も同じスクリプトを使います。
+
+```svelte
+<Script
+  src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX"
+  crossorigin="anonymous"
+/>
+```
+
+### `@ctrl/react-adsense` からの移行
+
+`Adsense` の props は、次の点を除いて同じです。`react-adsense` の `Adsense.Google` から移行するときも同じです。
+
+| React                        | Svelte                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `slot`                       | `adSlot`。Svelte では、コンポーネントの `slot` が別の意味を持つためです |
+| `className`                  | `class`                                                                 |
+| `style={{ minHeight: 280 }}` | `style="min-height: 280px"`                                             |
+| `pageLevelAds`               | ありません。[自動広告](#自動広告)を見てください                         |
+| 現在のルートを渡した `key`   | コンポーネントを囲む `{#key page.url.pathname}`                         |
 
 ## YouTube の埋め込み
 
@@ -3151,14 +3222,14 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 `id`、`nonce`、`data-*` など、そのほかの属性は script 要素に渡されます。
 
 - 複数のコンポーネントで使っても、同じ URL のスクリプトは 1 つのページで 1 回だけ読み込まれます。`integrity` を含む属性は、最初のコンポーネントのものが使われます。コンポーネントがなくなっても、スクリプトは残ります。
-- 専用のコンポーネントがあるサービスでは、そのコンポーネントを使ってください。`Script` が先に同じ URL を読み込むと、専用のコンポーネントは、同意の既定値を含む初期設定を行いません。
+- 専用のコンポーネントがあるサービスでは、そのコンポーネントを使ってください。`Script` が先に同じ URL を読み込むと、専用のコンポーネントは、同意の既定値を含む初期設定を行いません。[自動広告](#自動広告)のための AdSense のスクリプトは例外です。
 - 同じ URL のスクリプトをほかのコードがすでに追加している場合、`Script` は追加しません。このとき `onLoad` と `onReady` は、ページの読み込みが終わった時点で呼ばれます。そのスクリプトが読み込み中でも、失敗していても同じです。
 - サービスのスニペットに、呼び出しをためておく関数などのインラインのコードもある場合は、そのコードを `$effect.pre` に書きます。スクリプトより先に実行されます。
 - 訪問者の同意など、ほかの条件を待つには、`Script` を `{#if}` の中に置きます。
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -3224,6 +3295,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 `renderingType="VECTOR"` を指定した地図と、マップ ID でベクターに設定した地図は、ベクター地図になります。`'wasm-unsafe-eval'` がないと、地名などの文字が表示されません。`'strict-dynamic'` を使っている場合も必要です。[Google のガイド](https://developers.google.com/maps/documentation/javascript/content-security-policy)では `Map` に `'unsafe-eval'` が挙げられていますが、地図が使うものより広い許可です。`style-src` に nonce を使っている場合、Google は、ページの中で nonce の付いた最初の `<style>` かスタイルシートの `<link>` から nonce を取ります。どちらもなければ `<style nonce="…"></style>` を加えてください。このとき、`style` prop はブラウザに無視されます。`style-src-attr` に `'unsafe-inline'` を許可するか、地図の高さをクラスで指定してください。
 
 `GoogleLogin` のボタンは、nonce を持つ最初の `<script>` からその値を受け取ります。`style-src` に nonce を使っている場合は、同じ値にして、`style-src-attr` に `'unsafe-inline'` を加えてください。加えないとボタンは押せますが、ロゴが表示されず、`width` も効きません。
+
+`Adsense` について Google が対応しているのは、`script-src` に nonce と `'strict-dynamic'` を使う[厳格なポリシー](https://support.google.com/adsense/answer/16283098)だけです。広告が使うホストは変わっていくので、許可するホストの一覧はありません。
 
 `gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。Stripe の `AddressElement` で自分の Google マップのキーを使う場合は、`script-src` と `connect-src` に `https://maps.googleapis.com` を追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
