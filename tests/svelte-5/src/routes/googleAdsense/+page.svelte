@@ -11,6 +11,7 @@
   let props = $state.raw({ adSlot: '1', class: 'mine', style: 'min-height: 100px' });
   let wide = $state(false);
   let another = $state(false);
+  let words = $state(true);
   let key = $state(0);
 </script>
 
@@ -40,9 +41,16 @@
   </Adsense>
 </div>
 
-<Adsense {client} adSlot="unfilled" {trigger} layout="in-article" format="fluid" data-testid="replaced">
-  {#snippet fallback()}<p>Our own words</p>{/snippet}
-</Adsense>
+<Adsense
+  {client}
+  adSlot="unfilled"
+  {trigger}
+  layout="in-article"
+  format="fluid"
+  data-testid="replaced"
+  fallback={words ? own : undefined}
+/>
+{#snippet own()}<p>Our own words</p>{/snippet}
 
 <Adsense
   {client}
@@ -63,6 +71,7 @@
 <button onclick={() => (props = { ...props, adSlot: '4' })}>Other slot</button>
 <button onclick={() => key++}>New ad</button>
 <button onclick={() => (another = true)}>Another</button>
+<button onclick={() => (words = false)}>No fallback</button>
 <a href={resolve('/')}>Top</a>
 
 <output>{log.join(', ')}</output>

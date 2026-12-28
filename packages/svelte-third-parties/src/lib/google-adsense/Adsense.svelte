@@ -50,6 +50,12 @@
   let empty = $state(false);
 
   function ad(element: HTMLElement) {
+    // The page has taken the fallback away. Without the class, no other ad ends up in this element.
+    if (empty) {
+      requested = false;
+      return;
+    }
+
     let removed = false;
     let api: AdsenseApi;
 

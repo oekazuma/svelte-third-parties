@@ -331,7 +331,7 @@ Other HTML attributes are passed to the `<ins>` element of the ad. An ad with a 
 
 ### Consent for ads
 
-For personalized ads in the European Economic Area, the United Kingdom and Switzerland, Google requires a [consent tool that it has certified](https://support.google.com/adsense/answer/13554116). AdSense has one of its own, which you turn on under "Privacy & messaging". This package has no function for that consent. To load nothing before the visitor agrees, render `Adsense` inside `{#if}`.
+For personalized ads in the European Economic Area, the United Kingdom and Switzerland, Google requires a [consent tool that it has certified](https://support.google.com/adsense/answer/13554116). AdSense has one of its own, which you turn on under "Privacy & messaging". This package has no function for that consent. To load nothing before the visitor agrees, render `Adsense` inside `{#if}`, and the `Script` for [Auto ads](#auto-ads) too.
 
 ### Auto ads
 

@@ -127,6 +127,22 @@ test('asks for another ad only when the page renders a new component', async ({ 
   expect((await ads(page)).slice(before)).toEqual(['4']);
 });
 
+test('asks for no second ad when the fallback goes', async ({ page }) => {
+  await page.goto('/googleAdsense');
+  await expect(page.getByText('Our own words')).toBeVisible();
+  await expect(page.getByTestId('kept')).toHaveAttribute('data-ad-status', 'unfilled');
+  const before = (await ads(page)).length;
+
+  await click(page, 'No fallback');
+  await expect(page.getByTestId('replaced')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  expect(await ads(page)).toHaveLength(before);
+
+  await click(page, 'Another');
+  await expect(page.getByTestId('another')).toHaveAttribute('data-ad-status', 'filled');
+  await expect(page.getByTestId('replaced')).not.toHaveAttribute('data-adsbygoogle-status');
+});
+
 test('asks for nothing when the visitor leaves before the script has loaded', async ({ page }) => {
   let answer!: () => void;
   const answered = new Promise<void>((resolve) => (answer = resolve));

@@ -376,7 +376,7 @@ Replace each `<ins class="adsbygoogle">` by `Adsense`, and remove every `adsbygo
 <Adsense client="ca-pub-XXXXXXXXXXXXXXXX" adSlot="1234567890" responsive="true" style="min-height: 280px" />
 ```
 
-- `data-ad-client`, `data-ad-slot`, `data-ad-format`, `data-ad-layout`, `data-ad-layout-key` and `data-full-width-responsive` become `client`, `adSlot`, `format`, `layout`, `layoutKey` and `responsive`. It is `adSlot`, not `slot`. Without `data-ad-format` the ad has a fixed size: pass `format=""` and keep the size in `style`.
+- `data-ad-client`, `data-ad-slot`, `data-ad-format`, `data-ad-layout`, `data-ad-layout-key`, `data-full-width-responsive` and `data-adtest` become `client`, `adSlot`, `format`, `layout`, `layoutKey`, `responsive` and `adTest`. It is `adSlot`, not `slot`. Without `data-ad-format` the ad has a fixed size: pass `format=""` and keep the size in `style`.
 - Leave the script of AdSense in `src/app.html` when it is there: the component uses it, and Auto ads and the approval of the site can depend on it. When it is not there, add none. For the approval put `<meta name="google-adsense-account" content="ca-pub-…" />` into `src/app.html`.
 - Use only the IDs of the user, never made-up ones or those of an example. Do not click ads to test them, and do not add code that refreshes them by itself: Google forbids both.
 - An ad in a layout stays the same after a navigation. When the user wants a new one for each page, put `{#key page.url.pathname}` around it.
