@@ -166,7 +166,7 @@ test('opens the popup and the tooltip of a snippet beside it', async ({ page }) 
   await open(page);
   const price = (await page.getByTestId('price').boundingBox())!;
   const tooltip = page.locator('.leaflet-tooltip', { has: page.getByTestId('price-tooltip') });
-  expect((await tooltip.boundingBox())!.x).toBeGreaterThanOrEqual(price.x + price.width - 1);
+  await expect.poll(async () => (await tooltip.boundingBox())!.x).toBeGreaterThanOrEqual(price.x + price.width - 1);
   await press(page, 'Label');
   await expect
     .poll(async () => {

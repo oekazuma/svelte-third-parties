@@ -141,7 +141,7 @@ Each vendor has its own entry point: `svelte-third-parties/cal`, `/calendly`, `/
 - For checks with the real Instagram use the posts `C3Sk6d2MTjI` (photo), `DgP25HIRQ_z` (reel) and `DhYz_xBjd-P` (gallery) and the profile `nasa`, and only a few times. A page that Instagram leaves empty looks like a post that is gone.
 - `react-leaflet` has the Hippocratic License. Use its names, its props and its documentation, and never copy its code.
 - Leaflet 1.9 fails on the server, so only `leaflet/load.ts` imports it, with `import()`. The rest takes `L` from the context of `MapContainer`.
-- After a build Leaflet does not find the images of its pins. `load.ts` sets their addresses, unless the page has already done so.
+- After a build Leaflet does not find the images of its pins. `load.ts` therefore replaces the method that puts the addresses together. It leaves the options alone, so that folders and images of the page come first, also when it sets them later.
 - Leaflet calls the handlers of the page in the middle of its own methods, also in an effect. `follow` keeps what they read out of the effect. Otherwise an effect that they change runs for ever.
 - `DivOverlay` puts its element into the popup by itself and never calls `setContent`: with it Leaflet takes the content out and puts it back at each `update`, and a field in it loses the focus.
 - Popups and tooltips are bound before their marker comes to the map, because child effects run first and `place` is the last effect of `Marker`. A page can therefore open the popup in the `add` event.
