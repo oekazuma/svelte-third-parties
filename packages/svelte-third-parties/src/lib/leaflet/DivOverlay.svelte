@@ -27,34 +27,11 @@
   $effect(() =>
     untrack(() => {
       let timer: ReturnType<typeof setTimeout>;
-      let frame = 0;
-      const update = () => {
-        cancelAnimationFrame(frame);
-        // In the next frame, because Safari reports an error when the size of an observed element changes in between
-        frame = requestAnimationFrame(() => overlay.update());
-      };
-      const sizes = new ResizeObserver(update);
-      const changes = new MutationObserver(update);
-
       const show = () => {
         clearTimeout(timer);
-        if (!children) return;
-        // Not with `setContent`: Leaflet would take the content out and put it back at each update, and the element in it
-        // would lose the focus
-        const element = overlay.getElement()!;
-        (element.querySelector('.leaflet-popup-content') ?? element).append(content);
         open = true;
-        sizes.observe(content);
-        changes.observe(content, { childList: true, characterData: true, subtree: true });
-      };
-      const stop = () => {
-        clearTimeout(timer);
-        cancelAnimationFrame(frame);
-        sizes.disconnect();
-        changes.disconnect();
       };
       const hide = () => {
-        stop();
         // Leaflet fades it out for 200 milliseconds
         timer = setTimeout(() => (open = overlay.isOpen()), 200);
       };
@@ -63,12 +40,39 @@
       const detach = attach?.();
       return () => {
         overlay.off({ add: show, remove: hide });
-        stop();
+        clearTimeout(timer);
         detach?.();
         overlay.remove();
       };
     })
   );
+
+  // Without children the page can still use `setContent`
+  const filled = $derived(open && !!children);
+  // Before Svelte renders the children, which would otherwise start in a hidden element
+  $effect.pre(() => {
+    if (!filled) return;
+    // Not with `setContent`: Leaflet would take the content out and put it back at each update, and the element in it
+    // would lose the focus
+    const element = untrack(() => overlay).getElement()!;
+    (element.querySelector('.leaflet-popup-content') ?? element).append(content);
+
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      // In the next frame, because Safari reports an error when the size of an observed element changes in between
+      frame = requestAnimationFrame(() => overlay.update());
+    };
+    const sizes = new ResizeObserver(update);
+    const changes = new MutationObserver(update);
+    sizes.observe(content);
+    changes.observe(content, { childList: true, characterData: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+      changes.disconnect();
+    };
+  });
 
   const lat = $derived(position && ('lat' in position ? position.lat : position[0]));
   const lng = $derived(position && ('lng' in position ? position.lng : position[1]));
@@ -81,9 +85,9 @@
 
   // With the content, and before the browser draws it
   follow(
-    () => open,
-    (open) => {
-      if (open) overlay.update();
+    () => filled,
+    (filled) => {
+      if (filled) overlay.update();
     }
   );
 </script>

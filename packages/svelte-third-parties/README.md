@@ -921,8 +921,14 @@ Leaflet 1.9 does not run on the server. With `import L from 'leaflet'` in a comp
 
   onMount(() => {
     let area;
-    import('leaflet').then(({ Circle }) => (area = new Circle([35.681, 139.767], { radius: 300 }).addTo(map)));
-    return () => area?.remove();
+    let removed = false;
+    import('leaflet').then(({ Circle }) => {
+      if (!removed) area = new Circle([35.681, 139.767], { radius: 300 }).addTo(map);
+    });
+    return () => {
+      removed = true;
+      area?.remove();
+    };
   });
 </script>
 ```

@@ -11,7 +11,11 @@ interface LeafletContext {
 const LEAFLET = Symbol('leaflet');
 const OVERLAY = Symbol('leaflet-overlay');
 
-export const setLeaflet = (context: LeafletContext) => setContext(LEAFLET, context);
+export function setLeaflet(context: LeafletContext) {
+  setContext(LEAFLET, context);
+  // A map can be in the popup of a marker of another map
+  setContext(OVERLAY, undefined);
+}
 
 export function getLeaflet(name: string): LeafletContext {
   const context = getContext<LeafletContext | undefined>(LEAFLET);

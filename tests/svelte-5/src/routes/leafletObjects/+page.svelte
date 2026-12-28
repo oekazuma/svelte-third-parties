@@ -20,10 +20,12 @@
   });
 </script>
 
+<!-- Playwright can move the mouse within a millisecond, which Leaflet takes for a throw that glides for minutes -->
 <MapContainer
   bind:map
   center={place}
   {zoom}
+  inertia={false}
   style="height: 200px"
   eventHandlers={{
     moveend: ({ target }) => {

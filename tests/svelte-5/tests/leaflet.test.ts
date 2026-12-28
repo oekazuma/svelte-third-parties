@@ -1,10 +1,11 @@
-import type { Map, Marker } from 'leaflet';
+import type { Icon, Map, Marker } from 'leaflet';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 declare global {
   interface Window {
     map: Map;
+    late: Map;
     marker: Marker;
     same: boolean;
   }
@@ -72,6 +73,18 @@ test('shows the default pin, an own image and a snippet', async ({ page }) => {
     expect(await page.getByAltText(name).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   }
 
+  // Folders and images of the page keep working, also those that it sets later
+  const urls = await page.evaluate(() => {
+    const Default = window.marker.options.icon!.constructor as typeof Icon.Default;
+    const url = (icon = new Default()) => icon.createIcon().getAttribute('src');
+    const folder = url(new Default({ imagePath: '/one/' }));
+    Default.mergeOptions({ iconUrl: '/own.png', iconRetinaUrl: '/own.png' });
+    const image = url();
+    Default.mergeOptions({ iconUrl: 'marker-icon.png', iconRetinaUrl: 'marker-icon.png', imagePath: '/all/' });
+    return [folder, image, url()];
+  });
+  expect(urls).toEqual([expect.stringMatching(/^\/one\/marker-icon(-2x)?\.png$/), '/own.png', '/all/marker-icon.png']);
+
   const distance = () =>
     page.getByTestId('price').evaluate((price) => {
       const { x, y, width, height } = price.getBoundingClientRect();
@@ -101,9 +114,13 @@ test('renders the content of a popup only while it is open', async ({ page }) =>
   // The page has the last word about the style
   await expect(popup(page).locator('.leaflet-popup-content')).toHaveCSS('margin', '4px');
 
-  await popup(page).getByRole('button', { name: 'Close popup' }).click();
-  // Leaflet fades it out, and it must not shrink meanwhile
-  await expect(popup(page).getByText('Notes')).toHaveCount(1);
+  // Leaflet fades it out, and it must not shrink meanwhile. In one step, because the fading takes only 200 milliseconds
+  const fading = await popup(page).evaluate(async (popup) => {
+    popup.querySelector<HTMLElement>('.leaflet-popup-close-button')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    return popup.textContent;
+  });
+  expect(fading).toContain('Notes');
   await expect(popup(page)).toHaveCount(0);
   await expect.poll(() => log(page)).toEqual(['load', 'ready', 'pin added', 'notes in', 'popup closed', 'notes out']);
 
@@ -150,6 +167,13 @@ test('opens the popup and the tooltip of a snippet beside it', async ({ page }) 
   const price = (await page.getByTestId('price').boundingBox())!;
   const tooltip = page.locator('.leaflet-tooltip', { has: page.getByTestId('price-tooltip') });
   expect((await tooltip.boundingBox())!.x).toBeGreaterThanOrEqual(price.x + price.width - 1);
+  await press(page, 'Label');
+  await expect
+    .poll(async () => {
+      const { x, width } = (await page.getByTestId('price').boundingBox())!;
+      return width > price.width + 20 && (await tooltip.boundingBox())!.x >= x + width - 1;
+    })
+    .toBe(true);
   await page.getByTestId('price').click();
   await expect(page.getByTestId('price-popup')).toBeVisible();
   await settled(page);
@@ -335,4 +359,49 @@ test('shows a place that comes later, and lets the page write it back', async ({
   const before = await written();
   await settled(page);
   expect(await written()).toEqual(before);
+});
+
+test('goes from the options of an icon to a snippet', async ({ page }) => {
+  await page.goto('/leafletChanges');
+  await expect(page.getByAltText('Image')).toBeVisible();
+  await press(page, 'Own');
+  await expect(page.getByTestId('label')).toHaveCount(2);
+  for (const [index, lng] of [0, 40].entries()) {
+    const icon = page.locator('.leaflet-marker-icon', { has: page.getByTestId('label') }).nth(index);
+    const distance = await icon.evaluate((icon, lng) => {
+      const { x, y, width, height } = icon.firstElementChild!.getBoundingClientRect();
+      const corner = window.map.getContainer().getBoundingClientRect();
+      const point = window.map.latLngToContainerPoint([0, lng]);
+      return Math.max(Math.abs(x + width / 2 - corner.x - point.x), Math.abs(y + height / 2 - corner.y - point.y));
+    }, lng);
+    expect(distance).toBeLessThan(1.5);
+  }
+
+  await page
+    .locator('.leaflet-marker-icon', { has: page.getByTestId('label') })
+    .nth(1)
+    .focus();
+  await expect(page.getByRole('tooltip')).toHaveText('Tip');
+});
+
+test('renders the content of a popup that comes after it has opened', async ({ page }) => {
+  await page.goto('/leafletChanges');
+  await expect(popup(page)).toHaveCount(1);
+  await press(page, 'Load');
+  await expect(popup(page).getByText('Loaded')).toBeVisible();
+});
+
+test('a map in a popup has popups of its own', async ({ page }) => {
+  await page.goto('/leafletChanges');
+  await page.getByAltText('Outer').click();
+  await expect(page.locator('.leaflet-container .leaflet-container').getByTestId('inner')).toBeVisible();
+});
+
+test('shows a place that comes after a zoom', async ({ page }) => {
+  await page.goto('/leafletChanges');
+  await expect.poll(() => page.evaluate(() => window.late?.getZoom())).toBe(5);
+  await press(page, 'Find');
+  await expect
+    .poll(() => page.evaluate(() => [{ ...window.late.getCenter() }, window.late.getZoom()]).catch(String))
+    .toEqual([{ lat: 10, lng: 20 }, 5]);
 });

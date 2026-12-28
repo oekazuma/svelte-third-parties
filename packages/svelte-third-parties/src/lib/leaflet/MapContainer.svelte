@@ -60,6 +60,8 @@
   let L: typeof Leaflet;
   let created: Leaflet.Map | undefined;
   let ready = $state(false);
+  // Before that `getCenter` throws, also when there is a zoom already
+  let hasView = false;
 
   setLeaflet({
     get L() {
@@ -85,6 +87,7 @@
       if (removed) return;
       created = new L.Map(element, withoutUndefined({ ...options, crs: typeof crs === 'string' ? L.CRS[crs] : crs }));
       map = created;
+      created.whenReady(() => (hasView = true));
       // Before the map shows a place, which is the `load` event
       listenToMap(eventHandlers);
       if (whenReady) created.whenReady(whenReady);
@@ -126,10 +129,10 @@
       const former = last;
       last = next;
       if (!created) return;
-      const now = created.getZoom() === undefined ? undefined : { ...created.getCenter(), zoom: created.getZoom() };
+      const now = hasView ? { ...created.getCenter(), zoom: created.getZoom() } : undefined;
       const moved = next.lat !== former.lat || next.lng !== former.lng;
       const target = (moved && next.lat !== undefined) || !now ? next : now;
-      const level = next.zoom === former.zoom && now ? now.zoom : (next.zoom ?? now?.zoom);
+      const level = next.zoom === former.zoom && now ? now.zoom : (next.zoom ?? created.getZoom());
       if (target.lat === undefined || target.lng === undefined || level === undefined) return;
       if (target.lat === now?.lat && target.lng === now.lng && level === now.zoom) return;
       created.setView([target.lat, target.lng], level);

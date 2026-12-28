@@ -57,13 +57,32 @@
   followLayer(layer, map, () => ({ eventHandlers, attribution }));
 
   follow(createIcon, (icon) => {
-    if (icon && icon !== layer.options.icon) layer.setIcon(icon);
+    if (!icon || icon === layer.options.icon) return;
+    const element = layer.getElement();
+    // Leaflet uses the element again, with the size of the former icon
+    if (element) Object.assign(element.style, { width: '', height: '', margin: '' });
+    layer.setIcon(icon);
+
+    // The new element has no listeners for the focus yet
+    const tooltip = layer.getTooltip();
+    if (!element || !tooltip || element === layer.getElement()) return;
+    const open = tooltip.isOpen();
+    layer.unbindTooltip().bindTooltip(tooltip);
+    if (open) layer.openTooltip();
   });
-  // Where the popup and the tooltip begin, which Leaflet reads each time
-  $effect(() => {
-    if (typeof icon !== 'function' || !content) return;
-    Object.assign(layer.options.icon!.options, { popupAnchor: [0, -height / 2], tooltipAnchor: [width / 2, 0] });
-  });
+  // Where the popup and the tooltip begin
+  follow(
+    () => (typeof icon === 'function' && content ? { width, height } : undefined),
+    (size) => {
+      if (!size) return;
+      Object.assign(layer.options.icon!.options, {
+        popupAnchor: [0, -size.height / 2],
+        tooltipAnchor: [size.width / 2, 0]
+      });
+      layer.getPopup()?.update();
+      layer.getTooltip()?.update();
+    }
+  );
 
   // Numbers, because a page may pass a new object with the same position
   const lat = $derived('lat' in position ? position.lat : position[0]);
