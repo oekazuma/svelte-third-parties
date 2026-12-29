@@ -509,9 +509,218 @@ Clarity は、クライアント側の遷移のたびに新しいページとし
 - Cloudflare Web Analytics には独自のイベントを送る機能がないため、そのための関数もありません。
 - ページにすでに Cloudflare のスクリプトがある場合、`CloudflareWebAnalytics` は何も追加しません。
 
+## PostHog
+
+`PostHogProvider` は [PostHog](https://posthog.com) を起動します。ページビュー、イベント、機能フラグ、セッションの録画、アンケートに使えます。コンポーネントと関数の名前や prop は [`@posthog/react`](https://posthog.com/docs/libraries/react) と同じです。`posthog-js` の 1.336.0 以上を使うので、このパッケージと一緒にインストールしてください。
+
+```sh
+npm install posthog-js
+```
+
+新しい pnpm では、`posthog-js` が使う `core-js` のインストールスクリプトを許可するかどうか決めるまで、インストールが止まります。このスクリプトはメッセージを表示するだけなので、`pnpm approve-builds '!core-js'` で拒否できます。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { posthog, PostHogProvider } from 'svelte-third-parties/posthog';
+
+  let { children } = $props();
+
+  const options = {
+    api_host: 'https://us.i.posthog.com',
+    defaults: '2026-08-30',
+    capture_pageview: false,
+    capture_pageleave: true
+  };
+
+  afterNavigate(() => {
+    posthog.capture('$pageview');
+  });
+</script>
+
+<PostHogProvider apiKey="phc_…" {options}>
+  {@render children()}
+</PostHogProvider>
+```
+
+PostHog は遷移を自動で数えられますが、SvelteKit では新しいページが表示される前に数えるため、前のページのタイトルが送られます。そこで上の例では、自動の計測を止めて `afterNavigate` でページビューを送っています。SvelteKit を使わない場合、`capture_pageview`、`capture_pageleave`、`afterNavigate` は要りません。
+
+| Prop      | 型                        | 説明                                                                                                                                                                   |
+| --------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`  | `string`                  | `client` を使わない場合は必須。PostHog のプロジェクトのトークン。                                                                                                      |
+| `options` | `Partial<PostHogConfig>`  | PostHog の[設定](https://posthog.com/docs/libraries/js/config)。変えると新しい値が反映されます。中の関数だけを変えた場合は反映されません。                             |
+| `client`  | `PostHog`                 | `apiKey` と `options` の代わりに渡す、自分で起動した `posthog-js` のクライアント。`posthog` からは使えないので、[`usePostHog`](#posthog-のイベント) を使ってください。 |
+| `trigger` | `'idle' \| 'interaction'` | PostHog の読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                      |
+
+`posthog-js` の大きさは約 120 kB です。ブラウザはページの表示後に読み込むので、最初のスクリプトには含まれません。サーバーでは実行されません。
+
+### PostHog のイベント
+
+`posthog` には [`posthog-js`](https://posthog.com/docs/libraries/js/usage) のすべての関数があり、コンポーネントの外でも呼べます。PostHog の読み込みが終わる前の呼び出しは、読み込みを待ちます。
+
+```svelte
+<script>
+  import { posthog } from 'svelte-third-parties/posthog';
+</script>
+
+<button onclick={() => posthog.capture('signup', { plan: 'pro' })}>登録する</button>
+```
+
+- 読み込みを待つ呼び出しは値を返しません。`posthog.get_distinct_id()` のように値を読む関数は、イベントハンドラーで呼ぶか、先に `posthog.__loaded` を確かめてください。
+- `usePostHog()` は同じ関数を返します。プロバイダーに `client` を渡した場合は、そのクライアントを返します。コンポーネントの初期化中に呼んでください。
+- この用途で `posthog-js` を直接インポートしないでください。最初のスクリプトに含まれてしまい、SvelteKit のサーバーでは関数が存在しないことがあります。
+
+エラーを送るには、Svelte（5.3 以上）のエラー境界を使います。SvelteKit では、`src/hooks.client.js` の `handleError` でも送れます。
+
+```svelte
+<svelte:boundary onerror={(error) => posthog.captureException(error)}>
+  <Checkout />
+
+  {#snippet failed()}問題が起きました。{/snippet}
+</svelte:boundary>
+```
+
+### 機能フラグ
+
+次の関数は、`PostHogProvider` の中でフラグの値を追います。値は `current` で読みます。
+
+```svelte
+<script>
+  import { useFeatureFlagEnabled } from 'svelte-third-parties/posthog';
+
+  const newCheckout = useFeatureFlagEnabled('new-checkout', false);
+</script>
+
+{#if newCheckout.current}
+  <NewCheckout />
+{:else}
+  <Checkout />
+{/if}
+```
+
+| 関数                                         | `current`                                                                |
+| -------------------------------------------- | ------------------------------------------------------------------------ |
+| `useFeatureFlagEnabled(flag, defaultValue?)` | フラグがオンかどうか。                                                   |
+| `useFeatureFlagVariantKey(flag)`             | バリアント。バリアントのないフラグでは `true` か `false`。               |
+| `useFeatureFlagPayload(flag)`                | ペイロード。これだけを読んでも、実験でフラグを使ったとは数えられません。 |
+| `useFeatureFlagResult(flag)`                 | `{ key, enabled, variant, payload }`                                     |
+| `useActiveFeatureFlags()`                    | オンになっているすべてのフラグの名前。                                   |
+
+- フラグが届くまでの間と、存在しないフラグでは、`current` は `undefined` か `defaultValue` です。`useActiveFeatureFlags` では空の配列です。
+- フラグの名前が変わる場合は、`useFeatureFlagEnabled(() => flag)` のように関数を渡します。
+
+`PostHogFeature` はフラグに応じて中身を表示し、訪問者が見たことと、最初のクリックを送ります。
+
+```svelte
+<script>
+  import { PostHogFeature } from 'svelte-third-parties/posthog';
+</script>
+
+<PostHogFeature flag="banner" match="summer">
+  {#snippet children(payload)}<p>{payload.text}</p>{/snippet}
+  {#snippet fallback()}<p>ようこそ</p>{/snippet}
+</PostHogFeature>
+```
+
+| Prop                        | 型                         | 説明                                                                                 |
+| --------------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
+| `flag`                      | `string`                   | 必須。フラグの名前。                                                                 |
+| `match`                     | `string \| boolean`        | このバリアントのときだけ中身を表示します。省略すると、`false` 以外の値で表示します。 |
+| `children`                  | `Snippet<[payload]>`       | 中身。                                                                               |
+| `fallback`                  | `Snippet`                  | 中身の代わりに表示するもの。フラグが届くまでの間も表示します。                       |
+| `trackView`                 | `boolean`                  | 中身が画面に入ったときに `$feature_view` を送ります。既定値は `true`。               |
+| `trackInteraction`          | `boolean`                  | 最初のクリックで `$feature_interaction` を送ります。既定値は `true`。                |
+| `visibilityObserverOptions` | `IntersectionObserverInit` | 見たとみなす条件。既定では、中身の 1 割が画面に入ったとき。                          |
+
+`class` などのほかの属性は、中身を囲む `<div>` に付きます。自分のマークアップで同じイベントを送るには、`captureFeatureView({ flag, posthog })` と `captureFeatureInteraction({ flag, posthog })` を使います。
+
+#### サーバーの HTML にフラグを反映する
+
+フラグが届くまで、訪問者には `fallback` か既定値の表示が見えます。これを避けるには、[サーバーでフラグを評価](https://posthog.com/docs/feature-flags/bootstrapping)して渡します。サーバーもその値で HTML を作ります。
+
+```svelte
+<PostHogProvider apiKey="phc_…" options={{ ...options, bootstrap: { distinctID, featureFlags, featureFlagPayloads } }}>
+  {@render children()}
+</PostHogProvider>
+```
+
+フラグを渡すと、PostHog は起動時に新しいフラグを取得しないことがあります。渡す値が古い可能性がある場合は、`onMount` で `posthog.reloadFeatureFlags()` を呼んでください。
+
+### 訪問者が見たものを送る
+
+`PostHogCaptureOnViewed` は、中身が初めて画面に入ったときに `$element_viewed` を送ります。
+
+```svelte
+<script>
+  import { PostHogCaptureOnViewed } from 'svelte-third-parties/posthog';
+</script>
+
+<PostHogCaptureOnViewed name="prices" properties={{ page: 'home' }}>
+  <Prices />
+</PostHogCaptureOnViewed>
+```
+
+| Prop               | 型                         | 説明                                                                            |
+| ------------------ | -------------------------- | ------------------------------------------------------------------------------- |
+| `name`             | `string`                   | イベントの `element_name` に入る名前。                                          |
+| `properties`       | `Record<string, any>`      | イベントに加えるプロパティ。                                                    |
+| `trackAllChildren` | `boolean`                  | 子要素ごとにイベントを送り、位置を `child_index` に入れます。既定値は `false`。 |
+| `observerOptions`  | `IntersectionObserverInit` | 見たとみなす条件。既定では、中身の 1 割が画面に入ったとき。                     |
+
+ほかの属性は、中身を囲む `<div>` に付きます。
+
+### PostHog の同意
+
+訪問者が同意するまで何も保存せず、計測もしないようにするには、次の 2 つのオプションを両方指定します。1 つ目だけでは Cookie が設定されます。
+
+```svelte
+<script>
+  const options = {
+    // …
+    opt_out_capturing_by_default: true,
+    opt_out_persistence_by_default: true
+  };
+
+  function accept() {
+    posthog.opt_in_capturing();
+    // 今開いているページ
+    posthog.capture('$pageview');
+  }
+</script>
+
+<button onclick={accept}>アクセス解析を許可する</button>
+<button onclick={() => posthog.opt_out_capturing()}>アクセス解析を拒否する</button>
+```
+
+- PostHog は選択を次の訪問でも覚えています。
+- 同意の前のイベントは送られません。
+- 同意の前でも、PostHog は設定とフラグをサーバーから取得します。同意のあとにだけ通信するには、プロバイダーを `{#if}` の中に置きます。ページはプロバイダーの中ではなく、隣に置いてください。機能フラグ用のコンポーネントと関数はプロバイダーの中でしか動かないので、このときページでは使えません。
+
+### 自分のドメインを通して PostHog を使う
+
+コンテンツブロッカーは PostHog への通信を止めます。自分のドメインを通して送るには、[PostHog の SvelteKit 用ガイド](https://posthog.com/docs/advanced/proxy/sveltekit)に沿ってプロキシを用意します。`api_host` にはプロキシのパスかホストを、`ui_host` には `https://us.posthog.com` か `https://eu.posthog.com` を指定してください。
+
+### SvelteKit でのセッションの録画
+
+サーバーでページを描画する場合は、[PostHog の案内](https://posthog.com/docs/session-replay/troubleshooting#ensure-assets-are-imported-from-the-base-url-in-svelte)に従って、SvelteKit の設定に `paths: { relative: false }` を加えてください。録画がページのスタイルや画像を絶対パスで見つけられるようになります。
+
+### `@posthog/react` からの移行
+
+`svelte-third-parties/posthog` からインポートします。`import posthog from 'posthog-js'` は `import { posthog } from 'svelte-third-parties/posthog'` に変えます。違いは次のとおりです。
+
+| `@posthog/react`                                         | `svelte-third-parties/posthog`                                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `const enabled = useFeatureFlagEnabled('a')`             | `const enabled = useFeatureFlagEnabled('a')` のあと、`enabled.current` で読みます。ほかのフラグ用の関数も同じです。 |
+| `<PostHogFeature>{(payload) => …}</PostHogFeature>`      | `{#snippet children(payload)}…{/snippet}`                                                                           |
+| `fallback={<p>…</p>}`                                    | `{#snippet fallback()}<p>…</p>{/snippet}`                                                                           |
+| `PostHogErrorBoundary`、`setupReactErrorHandler`         | `<svelte:boundary>`。[PostHog のイベント](#posthog-のイベント)を見てください。                                      |
+| `useThumbSurvey`                                         | ありません。回答は `posthog.capture('survey sent', …)` で送ります。                                                 |
+| Next.js の `instrumentation-client` の `posthog.init(…)` | `PostHogProvider`                                                                                                   |
+
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -3669,7 +3878,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -3691,6 +3900,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `MicrosoftClarity`                                                                                                                                                                                                                   | `img-src`                                             | `https://*.clarity.ms https://c.bing.com`                                                                                            |
 | `CloudflareWebAnalytics`                                                                                                                                                                                                             | `script-src`                                          | `https://static.cloudflareinsights.com`                                                                                              |
 | `CloudflareWebAnalytics`                                                                                                                                                                                                             | `connect-src`                                         | `https://cloudflareinsights.com`                                                                                                     |
+| `PostHogProvider`                                                                                                                                                                                                                    | `script-src`、`connect-src`                           | `https://*.posthog.com`                                                                                                              |
+| セッションの録画を使う `PostHogProvider`                                                                                                                                                                                             | `worker-src`                                          | `blob: data:`                                                                                                                        |
 | `Script`                                                                                                                                                                                                                             | `script-src`                                          | `src` のホスト                                                                                                                       |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `script-src`                                          | `https://www.youtube.com`                                                                                                            |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                                   |
@@ -3738,6 +3949,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `Cal`、`getCalApi`                                                                                                                                                                                                                   | `script-src`、`frame-src`                             | `https://app.cal.com`                                                                                                                |
 | `Cal`、`getCalApi`                                                                                                                                                                                                                   | `style-src`                                           | `'unsafe-inline'`                                                                                                                    |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`width` か `height` を使う `Widget` と `InstagramEmbed`、`containerStyles` を使う PayPal のカードの入力欄、`style` を文字列で渡すすべてのコンポーネント | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                                    |
+
+PostHog のアンケートは、スタイルをインラインで追加します。`style-src` に nonce を使っている場合は、`PostHogProvider` の `options` で渡してください。書き方は `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }` です。PostHog に自分のプロキシを使う場合は、`*.posthog.com` の代わりにそのホストを許可します。
 
 バージョン 5 の PayPal の SDK は、ページにインラインスクリプトを追加します。ブラウザに止められないように、`options` の `dataCspNonce` に nonce を渡してください。
 
