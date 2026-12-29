@@ -245,6 +245,27 @@ test.describe('PlaceAutocomplete', () => {
     await expect(log(page)).toHaveText('load, input, input, place formattedAddress of Kobe-Station');
   });
 
+  test('forgets a place when the page or a reset changes the text before its details arrive', async ({ page }) => {
+    await page.goto('/googlePlaces');
+    await change(page, (page) => (page.delays = { 'Osaka-Castle': 400 }));
+    for (const name of ['Reset', 'Kyoto']) {
+      await field(page).getByRole('textbox').fill('Osaka');
+      await click(page, 'Osaka Castle');
+      await click(page, name);
+      await page.waitForTimeout(600);
+    }
+    expect(await read(page, (page) => page.details)).toHaveLength(2);
+    await expect(log(page)).toHaveText('load, input, input');
+  });
+
+  test('gives the place to a page that shortens the text at once', async ({ page }) => {
+    await page.goto('/googlePlaces?short');
+    await field(page).getByRole('textbox').fill('Osaka');
+    await click(page, 'Osaka Castle');
+    await expect(log(page)).toHaveText('load, input, place formattedAddress of Osaka-Castle');
+    await expect(field(page)).toHaveJSProperty('value', 'Osaka');
+  });
+
   test('follows the value of the page, the button that empties it, and the reset of the form', async ({ page }) => {
     await page.goto('/googlePlaces');
     await expect(field(page)).toBeVisible();
@@ -362,6 +383,30 @@ test.describe('useAutocompleteSuggestions', () => {
     await search(page).fill('Nara');
     await expect(items(page)).toHaveCount(2);
     expect(await tokens(page)).toEqual([1, 2, 3]);
+  });
+
+  test('looks up a chosen text again in a new search', async ({ page }) => {
+    await search(page).fill('Osaka');
+    await click(page, 'Osaka Castle');
+    await expect(page.getByTestId('chosen')).toHaveText('formattedAddress of Osaka-Castle');
+    await search(page).fill('');
+    await search(page).fill('Osaka Castle');
+    await expect(items(page)).toHaveCount(2);
+
+    await click(page, 'Osaka Castle Castle');
+    await expect(page.getByTestId('chosen')).toHaveText('formattedAddress of Osaka Castle-Castle');
+    await click(page, 'New session');
+    await search(page).fill('Osaka Castle Castle');
+    await expect(items(page)).toHaveCount(2);
+    expect(await tokens(page)).toEqual([1, 2, 3]);
+  });
+
+  test('asks nothing when the session ends before the visitor pauses', async ({ page }) => {
+    await search(page).fill('Osaka');
+    await click(page, 'New session');
+    await page.waitForTimeout(400);
+    expect(await inputs(page)).toEqual([]);
+    await expect(items(page)).toHaveCount(0);
   });
 
   test('reports a failure once, and forgets it when Google answers again', async ({ page }) => {

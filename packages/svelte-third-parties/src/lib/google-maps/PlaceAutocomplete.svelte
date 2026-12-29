@@ -114,17 +114,22 @@
     lastOptions = options;
   });
 
+  /** The place that belongs to the text of the field. */
+  let latest: google.maps.places.Place | undefined;
+
   $effect(() => {
-    if (field && field.value !== (value ?? '')) field.value = value ?? '';
+    if (!field || field.value === (value ?? '')) return;
+    field.value = value ?? '';
+    latest = undefined;
   });
 
   $effect(() => {
     if (!field) return;
     const element = field;
-    let latest: google.maps.places.Place | undefined;
 
     async function select({ placePrediction }: google.maps.places.PlacePredictionSelectEvent) {
-      value = element.value;
+      // At once, because a page that changes this text still wants the place
+      flushSync(() => (value = element.value));
       const place = (latest = placePrediction.toPlace());
       try {
         if (fields?.length) await place.fetchFields({ fields });

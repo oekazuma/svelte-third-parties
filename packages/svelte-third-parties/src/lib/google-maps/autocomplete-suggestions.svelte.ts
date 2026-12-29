@@ -41,7 +41,7 @@ export function useAutocompleteSuggestions(
   /** What the page may write into the field after a choice. */
   let chosen: unknown[] = [];
 
-  /** Ends the wait for the current request. */
+  /** Ends the wait for the current request, or the one before it. */
   let cancel: (() => void) | undefined;
 
   function clear() {
@@ -77,19 +77,21 @@ export function useAutocompleteSuggestions(
     if (!library) return;
 
     return untrack(() => {
+      if (chosen.includes(text)) return clear();
+      // The visitor looks for something else
+      chosen = [];
       // A request without text throws, and one with only spaces finds nothing
-      if (!text.trim() || chosen.includes(text)) return clear();
+      if (!text.trim()) return clear();
       const timer = setTimeout(() => void request(library, details), debounce);
-      return () => {
-        clearTimeout(timer);
-        cancel?.();
-      };
+      cancel = () => clearTimeout(timer);
+      return () => cancel?.();
     });
   });
 
   function resetSession() {
     clear();
     sessionToken = undefined;
+    chosen = [];
   }
 
   return {
@@ -104,8 +106,8 @@ export function useAutocompleteSuggestions(
     },
     async fetchPlace({ placePrediction }, fields) {
       if (!placePrediction) throw new Error('svelte-third-parties: this suggestion has no place');
-      chosen = [placePrediction.text.text];
       resetSession();
+      chosen = [placePrediction.text.text];
       const place = placePrediction.toPlace();
       await place.fetchFields({ fields });
       chosen.push(place.formattedAddress, place.displayName);

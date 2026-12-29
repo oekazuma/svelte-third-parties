@@ -12,6 +12,11 @@
   const add = (entry: string) => entries.push(entry);
   const fail = (error: unknown) => add('error ' + (error as Error).message.replace('svelte-third-parties: ', ''));
 
+  // A page that changes the text of the field
+  $effect(() => {
+    if (page.url.searchParams.has('short') && address.includes(' ')) address = address.split(' ')[0];
+  });
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     add('sent ' + new URLSearchParams([...new FormData(event.target as HTMLFormElement)] as string[][]));
