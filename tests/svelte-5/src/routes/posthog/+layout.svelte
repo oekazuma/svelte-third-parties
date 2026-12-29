@@ -18,12 +18,14 @@
   let shown = $state(!has('noProvider'));
   let log = $state<string[]>([]);
   let host = $state('posthog');
+  let allowed = $state.raw(/nothing/);
 
   const options = $derived({
     api_host: `https://${host}.example.com`,
     defaults: '2026-08-30' as const,
     capture_pageview: false,
     capture_pageleave: true,
+    autocapture: { url_allowlist: [allowed] },
     // So that the tests can read what is sent, and because PostHog ignores browsers that a program controls
     disable_compression: true,
     request_batching: false,
@@ -37,6 +39,8 @@
     ...bootstrap
   });
 
+  const allowlist = () => (posthog.config.autocapture as { url_allowlist: RegExp[] }).url_allowlist;
+
   afterNavigate(() => {
     posthog.capture('$pageview');
   });
@@ -45,7 +49,10 @@
 <nav>
   <a href={resolve('/posthog')}>First</a>
   <a href={resolve('/posthog/next')}>Next</a>
-  <button onclick={() => posthog.capture('Click')}>Capture</button>
+  <button onclick={() => posthog.capture('Click', posthog.__loaded ? { autocapture: String(allowlist()) } : {})}>
+    Capture
+  </button>
+  <button onclick={() => (allowed = /everything/)}>Allow</button>
   <button onclick={() => posthog.identify('visitor')}>Identify</button>
   <button onclick={() => posthog.opt_in_capturing()}>Accept</button>
   <button onclick={() => (host = 'other')}>Other host</button>
@@ -63,4 +70,8 @@
     <PostHogFlags />
     {@render children()}
   </PostHogProvider>
+{/if}
+
+{#if has('two')}
+  <PostHogProvider apiKey="phc_made_up" {options} trigger="interaction" />
 {/if}

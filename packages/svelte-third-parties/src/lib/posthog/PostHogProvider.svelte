@@ -21,9 +21,9 @@
   });
 
   // Not `onMount`: children run theirs before this component, so their calls would come before the start.
-  $effect.pre(() => (client ? undefined : initPostHog(apiKey, options, trigger)));
-
   $effect.pre(() => {
+    const cancelStart = client ? undefined : initPostHog(apiKey, options, trigger);
+
     const update = () => (changed = {});
     let stop: (() => void) | undefined;
     const start = (loaded: NonNullable<typeof client>) => {
@@ -33,6 +33,7 @@
     };
     const cancel = client ? start(client) : whenLoaded(start);
     return () => {
+      cancelStart?.();
       cancel?.();
       stop?.();
     };

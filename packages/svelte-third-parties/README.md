@@ -527,19 +527,20 @@ Newer versions of pnpm stop at `core-js`, which `posthog-js` uses, until you dec
 
   let { children } = $props();
 
-  const options = {
-    api_host: 'https://us.i.posthog.com',
-    defaults: '2026-08-30',
-    capture_pageview: false,
-    capture_pageleave: true
-  };
-
   afterNavigate(() => {
     posthog.capture('$pageview');
   });
 </script>
 
-<PostHogProvider apiKey="phc_…" {options}>
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
+    api_host: 'https://us.i.posthog.com',
+    defaults: '2026-08-30',
+    capture_pageview: false,
+    capture_pageleave: true
+  }}
+>
   {@render children()}
 </PostHogProvider>
 ```
@@ -557,7 +558,7 @@ PostHog can count navigations by itself, but in SvelteKit it does so before the 
 
 ### Events for PostHog
 
-`posthog` has all functions of [`posthog-js`](https://posthog.com/docs/libraries/js/usage). You can also call them outside of components. Calls from before PostHog has loaded wait for it:
+`posthog` has all functions of [`posthog-js`](https://posthog.com/docs/libraries/js/usage). You can also call them outside of components. When a `PostHogProvider` is on the page, calls wait until PostHog has loaded. Without one they are dropped:
 
 ```svelte
 <script>
@@ -567,7 +568,9 @@ PostHog can count navigations by itself, but in SvelteKit it does so before the 
 <button onclick={() => posthog.capture('signup', { plan: 'pro' })}>Sign up</button>
 ```
 
-- A call that waits returns nothing. To read a value such as `posthog.get_distinct_id()`, do so in an event handler, or check `posthog.__loaded` first.
+- A call that waits returns nothing. Before you read a value such as `posthog.get_distinct_id()`, check `posthog.__loaded`, also in an event handler.
+- An event that waits keeps its time and the address of its page. A page view still gets the title of the page that is open when PostHog starts.
+- For PostHog the visit begins on the page that is open when it starts. With `trigger="interaction"` that is the second page when the first click opens a link, and the campaign in the address of the first one is lost. Leave `trigger` out when you measure campaigns.
 - `usePostHog()` returns the same functions, or the `client` of the provider when it has one. Call it during the initialization of a component.
 - Do not import `posthog-js` itself for this. It would become part of the first scripts, and in SvelteKit its functions can be missing on the server.
 
@@ -640,7 +643,13 @@ Other attributes, such as `class`, go to the `<div>` around the content. For mar
 The visitor sees the `fallback` or the default value first, until the flags have arrived. To avoid that, [evaluate the flags on your server](https://posthog.com/docs/feature-flags/bootstrapping) and pass them on. The server then renders with them too:
 
 ```svelte
-<PostHogProvider apiKey="phc_…" options={{ ...options, bootstrap: { distinctID, featureFlags, featureFlagPayloads } }}>
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
+    // …
+    bootstrap: { distinctID, featureFlags, featureFlagPayloads }
+  }}
+>
   {@render children()}
 </PostHogProvider>
 ```
@@ -675,12 +684,23 @@ Other attributes go to the `<div>` around the content.
 To store and count nothing before the visitor agrees, set both of these options. The first one alone still sets cookies:
 
 ```svelte
-<script>
-  const options = {
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
     // …
     opt_out_capturing_by_default: true,
     opt_out_persistence_by_default: true
-  };
+  }}
+>
+  {@render children()}
+</PostHogProvider>
+```
+
+Then pass on what the visitor chooses:
+
+```svelte
+<script>
+  import { posthog } from 'svelte-third-parties/posthog';
 
   function accept() {
     posthog.opt_in_capturing();

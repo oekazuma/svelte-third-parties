@@ -24,23 +24,23 @@
 
   let element = $state<HTMLDivElement>();
   // The flags that have been reported. The effect runs again for each new object in the props.
-  let viewed: string | undefined;
-  let used: string | undefined;
+  const viewed: string[] = [];
+  const used: string[] = [];
 
   $effect(() => {
     if (!element) return;
     const options = { flag, posthog, flagVariant: variant.current };
     const view = watchView(visibilityObserverOptions, () => {
-      if (viewed === options.flag) return;
-      viewed = options.flag;
+      if (viewed.includes(options.flag)) return;
+      viewed.push(options.flag);
       captureFeatureView(options);
     });
     if (trackView) view.add(element);
 
     const controller = new AbortController();
     const report = () => {
-      if (used === options.flag) return;
-      used = options.flag;
+      if (used.includes(options.flag)) return;
+      used.push(options.flag);
       captureFeatureInteraction(options);
     };
     if (trackInteraction) {

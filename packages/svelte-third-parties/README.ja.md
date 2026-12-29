@@ -527,19 +527,20 @@ npm install posthog-js
 
   let { children } = $props();
 
-  const options = {
-    api_host: 'https://us.i.posthog.com',
-    defaults: '2026-08-30',
-    capture_pageview: false,
-    capture_pageleave: true
-  };
-
   afterNavigate(() => {
     posthog.capture('$pageview');
   });
 </script>
 
-<PostHogProvider apiKey="phc_…" {options}>
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
+    api_host: 'https://us.i.posthog.com',
+    defaults: '2026-08-30',
+    capture_pageview: false,
+    capture_pageleave: true
+  }}
+>
   {@render children()}
 </PostHogProvider>
 ```
@@ -557,7 +558,7 @@ PostHog は遷移を自動で数えられますが、SvelteKit では新しい�
 
 ### PostHog のイベント
 
-`posthog` には [`posthog-js`](https://posthog.com/docs/libraries/js/usage) のすべての関数があり、コンポーネントの外でも呼べます。PostHog の読み込みが終わる前の呼び出しは、読み込みを待ちます。
+`posthog` には [`posthog-js`](https://posthog.com/docs/libraries/js/usage) のすべての関数があり、コンポーネントの外でも呼べます。ページに `PostHogProvider` があれば、呼び出しは PostHog の読み込みを待ちます。ない場合は捨てられます。
 
 ```svelte
 <script>
@@ -567,7 +568,9 @@ PostHog は遷移を自動で数えられますが、SvelteKit では新しい�
 <button onclick={() => posthog.capture('signup', { plan: 'pro' })}>登録する</button>
 ```
 
-- 読み込みを待つ呼び出しは値を返しません。`posthog.get_distinct_id()` のように値を読む関数は、イベントハンドラーで呼ぶか、先に `posthog.__loaded` を確かめてください。
+- 読み込みを待つ呼び出しは値を返しません。`posthog.get_distinct_id()` のように値を読むときは、イベントハンドラーの中でも、先に `posthog.__loaded` を確かめてください。
+- 読み込みを待つイベントには、呼んだときの時刻とページのアドレスが入ります。ただし、ページビューのタイトルは、PostHog が起動したときに開いているページのものになります。
+- PostHog は、起動したときに開いているページから訪問が始まったとみなします。`trigger="interaction"` で最初のクリックがリンクだった場合は 2 ページ目から始まり、最初のアドレスに付いたキャンペーンの情報は失われます。キャンペーンを計測するときは `trigger` を付けないでください。
 - `usePostHog()` は同じ関数を返します。プロバイダーに `client` を渡した場合は、そのクライアントを返します。コンポーネントの初期化中に呼んでください。
 - この用途で `posthog-js` を直接インポートしないでください。最初のスクリプトに含まれてしまい、SvelteKit のサーバーでは関数が存在しないことがあります。
 
@@ -640,7 +643,13 @@ PostHog は遷移を自動で数えられますが、SvelteKit では新しい�
 フラグが届くまで、訪問者には `fallback` か既定値の表示が見えます。これを避けるには、[サーバーでフラグを評価](https://posthog.com/docs/feature-flags/bootstrapping)して渡します。サーバーもその値で HTML を作ります。
 
 ```svelte
-<PostHogProvider apiKey="phc_…" options={{ ...options, bootstrap: { distinctID, featureFlags, featureFlagPayloads } }}>
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
+    // …
+    bootstrap: { distinctID, featureFlags, featureFlagPayloads }
+  }}
+>
   {@render children()}
 </PostHogProvider>
 ```
@@ -675,12 +684,23 @@ PostHog は遷移を自動で数えられますが、SvelteKit では新しい�
 訪問者が同意するまで何も保存せず、計測もしないようにするには、次の 2 つのオプションを両方指定します。1 つ目だけでは Cookie が設定されます。
 
 ```svelte
-<script>
-  const options = {
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
     // …
     opt_out_capturing_by_default: true,
     opt_out_persistence_by_default: true
-  };
+  }}
+>
+  {@render children()}
+</PostHogProvider>
+```
+
+そのうえで、訪問者の選択を伝えます。
+
+```svelte
+<script>
+  import { posthog } from 'svelte-third-parties/posthog';
 
   function accept() {
     posthog.opt_in_capturing();

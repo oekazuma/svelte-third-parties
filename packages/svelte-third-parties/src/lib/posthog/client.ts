@@ -8,6 +8,9 @@ let waiting: Set<(client: PostHog) => void> | undefined;
 /** Whether the page has had a provider. */
 let known = false;
 let settings: { apiKey: string; options: Partial<PostHogConfig> | undefined; text: string } | undefined;
+let loading = false;
+/** How many providers wait for their trigger. */
+let pending = 0;
 
 /** Runs `callback` when the client is there, and never when no provider loads it. Returns a function that cancels it. */
 export function whenLoaded(callback: (client: PostHog) => void): () => void {
@@ -19,15 +22,19 @@ export function whenLoaded(callback: (client: PostHog) => void): () => void {
 export const getClient = () => client;
 
 async function load(): Promise<void> {
+  // Another provider can have been faster
+  if (!settings || loading || client) return;
+  loading = true;
   try {
     // Only here, because `posthog-js` has 120 kB, and on the server its functions can be missing.
     const { default: loaded } = await import('posthog-js');
-    loaded.init(settings!.apiKey, settings!.options);
+    loaded.init(settings.apiKey, settings.options);
     client = loaded;
   } catch (error) {
     settings = undefined;
     console.error('svelte-third-parties: posthog-js could not be loaded', error);
   }
+  loading = false;
   const callbacks = waiting;
   waiting = undefined;
   if (!client) return;
@@ -51,36 +58,52 @@ export function initPostHog(
     console.warn('svelte-third-parties: PostHogProvider needs an apiKey or a client');
     return;
   }
-  const text = JSON.stringify(options) ?? '';
+  // JSON has no regular expressions, which some options are
+  const text = JSON.stringify(options, (_, value) => (value instanceof RegExp ? String(value) : value)) ?? '';
   if (settings) {
     if (apiKey !== settings.apiKey) {
       console.warn('svelte-third-parties: PostHogProvider keeps the first apiKey');
     }
-    if (text === settings.text) return;
-    settings = { ...settings, options, text };
-    if (options) untrack(() => client?.set_config(options));
-    return;
+    if (text !== settings.text) {
+      settings = { ...settings, options, text };
+      if (options) untrack(() => client?.set_config(options));
+    }
+  } else {
+    settings = { apiKey, options, text };
+    waiting ??= new Set();
   }
-
-  settings = { apiKey, options, text };
-  waiting ??= new Set();
+  if (loading || client) return;
   if (!trigger) {
     void load();
     return;
   }
-  let started = false;
-  const cancel = waitFor(trigger, () => {
-    started = true;
-    void load();
-  });
+
+  pending++;
+  const cancel = waitFor(trigger, () => void load());
   return () => {
     cancel();
-    if (started) return;
+    pending--;
+    if (pending || loading || client) return;
     settings = undefined;
     // With new options the provider starts again at once, and the calls go on waiting
     queueMicrotask(() => {
       if (!settings) waiting = undefined;
     });
+  };
+}
+
+/** Keeps the time and the page of an event that waits. PostHog itself would take those from the moment it sends it. */
+function keepOrigin([event, properties, options]: Parameters<PostHog['capture']>) {
+  const timestamp = new Date();
+  const { href, origin, pathname, search, hash } = location;
+  return (client: PostHog) => {
+    // These options work only for an address that PostHog reads by itself
+    const { mask_personal_data_properties: masked, disable_capture_url_hashes: withoutHash } = client.config;
+    const page = location.href !== href && {
+      $pathname: pathname,
+      $current_url: origin + pathname + (masked ? '' : search) + (withoutHash ? '' : hash)
+    };
+    return client.capture(event, { ...page, ...properties }, { timestamp, ...options });
   };
 }
 
@@ -106,9 +129,10 @@ function createStandIn(path: PropertyKey[]): PostHog {
     },
     apply(_, __, args) {
       let result: unknown;
+      const capture = waiting && path.join() === 'capture' && keepOrigin(args as Parameters<PostHog['capture']>);
       const cancel = whenLoaded((client) => {
         const target = path.slice(0, -1).reduce((part: Any, key) => part?.[key], client);
-        result = target[path.at(-1)!](...args);
+        result = capture ? capture(client) : target[path.at(-1)!](...args);
       });
       if (!known && typeof window !== 'undefined') {
         console.warn('svelte-third-parties: PostHog has not been initialized');

@@ -4,6 +4,7 @@ import { expect, test } from './fixtures';
 // The pages use the real `posthog-js`. Its requests go to a made-up host, and these tests answer them.
 interface Sent {
   event: string;
+  timestamp: string;
   host: string;
   properties: Record<string, unknown>;
 }
@@ -40,9 +41,7 @@ test.beforeEach(async ({ page }) => {
       // What PostHog sends when the visitor leaves is no JSON
       const body = route.request().postData() ?? '';
       if (url.pathname.startsWith('/e') && body.startsWith('{')) {
-        for (const { event, properties } of JSON.parse(body).batch) {
-          sent.push({ event, properties, host: url.hostname });
-        }
+        for (const event of JSON.parse(body).batch) sent.push({ ...event, host: url.hostname });
       }
       await route.fulfill({ headers, json: {} });
     }
@@ -96,6 +95,46 @@ test('sends the calls from before the library in their order', async ({ page }) 
   // The first of the two listeners counts single calls, the second, which has ended before the library came, hundreds
   await expect(output(page, 'flags')).toHaveText(LOADED);
   await expect(output(page, 'calls')).toHaveText(/^[1-9]\d?$/);
+});
+
+test('keeps the page and the time of the calls that wait', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await routeLibrary(page, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/posthog?early#secret');
+  await click(page, 'Capture');
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page.getByRole('heading')).toHaveText('Next');
+  const released = Date.now();
+  release();
+
+  await expect.poll(() => events('$pageview').length).toBe(2);
+  const [first, next] = events('$pageview');
+  expect(first.properties).toMatchObject({ $pathname: '/posthog' });
+  expect(next.properties).toMatchObject({ $pathname: '/posthog/next', title: 'Next page' });
+  expect(Date.parse(first.timestamp)).toBeLessThan(released);
+  // PostHog leaves out the hash too
+  expect(first.properties.$current_url).toMatch(/\/posthog\?early$/);
+  expect(events('Click')[0].properties.$pathname).toBe('/posthog');
+  await expect(output(page, 'log')).toContainText('$pageview');
+
+  await click(page, 'Capture');
+  await expect.poll(() => events('Click').length).toBe(2);
+  expect(events('Click')[1].properties.$pathname).toBe('/posthog/next');
+});
+
+test('goes on waiting for the other provider when one of them goes', async ({ page }) => {
+  await page.goto('/posthog?later&two');
+  // Without the pointer, which would start PostHog
+  await page.getByRole('button', { name: 'Toggle' }).dispatchEvent('click');
+  await expect(output(page, 'flags')).toBeHidden();
+  expect(hosts).toEqual([]);
+  await click(page, 'Capture');
+  await expect.poll(() => events('Click').length).toBe(1);
+  expect(events('$pageview')).toHaveLength(1);
 });
 
 test('gives the flags when they arrive, and when they change', async ({ page }) => {
@@ -167,6 +206,20 @@ test('shows a feature and reports it once', async ({ page }) => {
   await expect(page.getByText('No blue')).toBeVisible();
 });
 
+test('reports each flag of a feature once', async ({ page }) => {
+  await page.goto('/posthog/next');
+  const seen = () => events('$feature_view').map(({ properties }) => properties.feature_flag);
+  await expect.poll(seen).toEqual(['color']);
+  await click(page, 'Swap');
+  await expect.poll(seen).toEqual(['color', 'beta']);
+  await click(page, 'Swap');
+  await expect(page.getByText('Feature color')).toBeVisible();
+  await click(page, 'Capture');
+  await expect.poll(() => events('Click').length).toBe(1);
+  await expect(output(page, 'log')).toContainText('Click');
+  expect(seen()).toEqual(['color', 'beta']);
+});
+
 test('reports what the visitor has seen, once', async ({ page }) => {
   await page.goto('/posthog');
   await expect(output(page, 'flags')).toHaveText(LOADED);
@@ -230,6 +283,13 @@ test('takes over new options, and starts only once', async ({ page }) => {
     .poll(() => events('Click').map(({ host }) => host))
     .toEqual(['posthog.example.com', 'other.example.com']);
   expect(warnings.filter((text) => /posthog/i.test(text))).toEqual([]);
+
+  // JSON has no regular expressions, so a comparison as text can miss them
+  await click(page, 'Allow');
+  await click(page, 'Capture');
+  await expect
+    .poll(() => events('Click').map(({ properties }) => properties.autocapture))
+    .toEqual(['/nothing/', '/nothing/', '/everything/']);
 });
 
 test('works with a client of the page', async ({ page }) => {
@@ -281,9 +341,10 @@ test('does not disturb the page when the library cannot be loaded', async ({ pag
   await expect(output(page, 'flags')).toHaveText(UNKNOWN);
   expect(hosts).toEqual([]);
 
-  // A browser remembers a module that has failed, so only a new page can load it
+  // With other options the provider tries again
   fails = false;
-  await page.goto('/posthog');
+  await click(page, 'Other host');
   await expect(output(page, 'flags')).toHaveText(LOADED);
-  expect(events('Click')).toEqual([]);
+  await click(page, 'Capture');
+  await expect.poll(() => events('Click').length).toBe(1);
 });
