@@ -112,10 +112,12 @@ export const enableTrackingForMe: Fathom['enableTrackingForMe'] = call('enableTr
 
 /** Whether the tracking is on in this browser. */
 export function isTrackingEnabled(): boolean {
+  // Node has a `localStorage` too, and warns when it is read
+  if (typeof window === 'undefined') return true;
   try {
     return !localStorage.getItem('blockFathomTracking');
   } catch {
-    // On the server, and in a browser that allows the page no storage
+    // In a browser that allows the page no storage
     return true;
   }
 }
