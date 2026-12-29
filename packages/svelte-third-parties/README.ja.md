@@ -309,9 +309,209 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 - クライアント側のページ遷移も数えられます。開発中は、SvelteKit が `history_api_conflict` という警告を 1 回出します。詳しくは [Plausible](#plausible) を参照してください。
 - 1 つのページで使えるウェブサイト ID は 1 つです。ページにすでに Umami のスクリプトがある場合、`UmamiAnalytics` はそのスクリプトを、その設定のまま使います。
 
+## Fathom
+
+`FathomAnalytics` は、ハイドレーション中に [Fathom](https://usefathom.com) を読み込みます。Fathom が自動で数えるのは最初のページだけなので、ページを移動するたびに `trackPageview` を呼びます。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { FathomAnalytics, trackPageview } from 'svelte-third-parties/fathom';
+
+  let { children } = $props();
+
+  // `enter` は最初のページ。Fathom が自動で数える
+  afterNavigate(({ type }) => {
+    if (type !== 'enter') trackPageview();
+  });
+</script>
+
+<FathomAnalytics siteId="ABCDEFGH" />
+
+{@render children()}
+```
+
+`spa` オプションを使うと Fathom が遷移を自動で数えますが、SvelteKit には向きません。Fathom は、アドレスが変わった時点ですぐに数えます。`<link rel="canonical">` のあるページでは、その時点でまだ前のページの値が残っているため、前のページがもう一度数えられます。ページ内リンクや [shallow routing](https://svelte.dev/docs/kit/shallow-routing) も数えられます。
+
+関数の名前と引数は [`fathom-client`](https://github.com/derrickreimer/fathom-client) と同じです。
+
+```svelte
+<script>
+  import { trackEvent } from 'svelte-third-parties/fathom';
+</script>
+
+<button onclick={() => trackEvent('Sign up', { _value: 100 })}>登録</button>
+```
+
+| 関数                                            | 説明                                                                                                                   |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `trackEvent(name, { _value })`                  | [イベント](https://usefathom.com/docs/events/overview)を送ります。`_value` は金額で、単位はセントです。                |
+| `trackPageview({ url, referrer })`              | ページビューを数えます。引数がなければ、今のページを数えます。                                                         |
+| `setSite(siteId)`                               | 以後のデータを別のサイトに送ります。                                                                                   |
+| `blockTrackingForMe()`、`enableTrackingForMe()` | このブラウザでの計測を止める関数と、再開する関数。自分の訪問を除くときに使います。Fathom が `alert` で結果を示します。 |
+| `isTrackingEnabled()`                           | `blockTrackingForMe()` のあとは `false` を返します。                                                                   |
+| `load(siteId, options)`                         | コンポーネントを使わずに Fathom を読み込みます。オプションは、下の表から `siteId`、`trigger`、`nonce` を除いたもの。   |
+
+スクリプトを読み込む前の呼び出しは、読み込みを待って実行されます。広告ブロッカーがスクリプトを止めた場合は、何も起こりません。
+
+| Prop                                 | 型                              | 説明                                                                                                                                                                            |
+| ------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `siteId`                             | `string`                        | 必須。Fathom のサイト ID。                                                                                                                                                      |
+| `auto`                               | `boolean`                       | `false` にすると、最初のページを自動で数えません。その場合は上の例の `type` の条件を外し、`trackPageview` で数えます。既定値は `true`。                                         |
+| `canonical`                          | `boolean`                       | `false` にすると、`<link rel="canonical">` ではなく、ページのアドレスを送ります。既定値は `true`。                                                                              |
+| `honorDNT`                           | `boolean`                       | ブラウザが追跡の拒否を設定している場合に、何も送りません。                                                                                                                      |
+| `includedDomains`、`excludedDomains` | `string[]`                      | 数えるホストと、数えないホスト。Fathom の[ファイアウォール](https://usefathom.com/docs/script/firewall)でも同じ設定ができます。                                                 |
+| `spa`                                | `'auto' \| 'history' \| 'hash'` | 遷移を数えます。上の説明を参照してください。SvelteKit を使わず、ルーターから遷移の通知を受け取れないアプリに向きます。                                                          |
+| `url`                                | `string`                        | スクリプトの URL。既定値は `https://cdn.usefathom.com/script.js`。                                                                                                              |
+| `trigger`                            | `'idle' \| 'interaction'`       | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。スクリプトは数 KB なので、ほとんどのサイトでは不要です。 |
+| `nonce`                              | `string`                        | script 要素に付ける CSP の nonce。                                                                                                                                              |
+
+- Fathom は `localhost` やプレビューでの訪問も数えます。除くには、Fathom のファイアウォールか上の prop で設定してください。
+- ページにすでに Fathom のスクリプトがある場合、`FathomAnalytics` はそのスクリプトを、その設定のまま使います。
+
+### `fathom-client` からの移行
+
+`svelte-third-parties/fathom` からインポートします。`import * as Fathom` の書き方も使えます。関数とオプションの名前はすべて同じです。`Fathom.load()` はそのまま残すことも、コンポーネントに置き換えることもできます。
+
+- ルートの変更後に `trackPageview` を呼んでいるコードは、上の例のように `afterNavigate` に置き換えます。
+- スクリプトを読み込む前に引数なしで呼んだ `trackPageview()` が、同じページを二重に数えることはありません。`auto` を `false` にした場合は、スクリプトを読み込んだ時点で開いているページを数えます。
+
+## Microsoft Clarity
+
+`MicrosoftClarity` は、ハイドレーション中に [Microsoft Clarity](https://clarity.microsoft.com) を読み込みます。Clarity は、訪問者の操作を録画し、ヒートマップを作るサービスです。プロジェクト ID は、Clarity のプロジェクトの設定にあります。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { MicrosoftClarity } from 'svelte-third-parties/clarity';
+
+  let { children } = $props();
+</script>
+
+<MicrosoftClarity projectId="XXXXXXXXXX" />
+
+{@render children()}
+```
+
+`Clarity` には [`@microsoft/clarity`](https://www.npmjs.com/package/@microsoft/clarity) の関数があります。スクリプトを読み込む前の呼び出しは、読み込みを待って実行されます。
+
+```svelte
+<script>
+  import { Clarity } from 'svelte-third-parties/clarity';
+</script>
+
+<button onclick={() => Clarity.event('signup')}>登録</button>
+```
+
+| 関数                                                                 | 説明                                                                                                            |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `event(name)`                                                        | 独自のイベントを送ります。                                                                                      |
+| `setTag(key, value)`                                                 | 絞り込みに使うタグを付けます。`value` は文字列か、文字列の配列です。                                            |
+| `identify(customId, customSessionId?, customPageId?, friendlyName?)` | 訪問者に独自の ID を付けます。Clarity は `customId` をハッシュ化しますが、`friendlyName` はそのまま表示します。 |
+| `upgrade(reason)`                                                    | このセッションを優先して録画するよう、Clarity に伝えます。                                                      |
+| `consentV2({ ad_Storage, analytics_Storage })`                       | 訪問者の選択を、それぞれ `granted` か `denied` で伝えます。引数がなければ、両方を許可します。                   |
+| `consent(allowed)`                                                   | `consentV2` の前の版。Microsoft は廃止を予定しています。                                                        |
+| `init(projectId)`                                                    | コンポーネントを使わずに Clarity を読み込みます。                                                               |
+
+Clarity は、クライアント側の遷移のたびに新しいページとして記録を始めます。前のページのタグと ID は引き継がれません。すべてのページに付けるものは `afterNavigate` で設定してください。`afterNavigate` は最初のページでも実行されます。
+
+```svelte
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { Clarity } from 'svelte-third-parties/clarity';
+
+  let { data } = $props();
+
+  afterNavigate(() => {
+    if (data.user) Clarity.identify(data.user.id);
+    Clarity.setTag('plan', data.user?.plan ?? 'none');
+  });
+</script>
+```
+
+| Prop             | 型                        | 説明                                                                                                                    |
+| ---------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `projectId`      | `string`                  | 必須。Clarity のプロジェクト ID。                                                                                       |
+| `defaultConsent` | `'granted' \| 'denied'`   | 訪問者が選ぶまでの同意の状態。[Clarity の同意](#clarity-の同意)を参照してください。                                     |
+| `trigger`        | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。 |
+| `nonce`          | `string`                  | script 要素に付ける CSP の nonce。                                                                                      |
+
+- プロジェクト ID が間違っていても、エラーは出ません。ブラウザのネットワークパネルで、`clarity.ms/collect` への通信があるかを確かめてください。
+- 1 つのページで使えるプロジェクトは 1 つです。2 つ目は無視されます。
+- Clarity は、ページの中の機密性の高い内容を録画で隠します。ほかの要素も隠すには、[`data-clarity-mask="true"`](https://learn.microsoft.com/clarity/setup-and-installation/clarity-masking) を付けます。
+- Microsoft は、18 歳未満を対象とするサイトでの Clarity の利用を認めていません。
+- 開発中は、SvelteKit が `history_api_conflict` という警告を 1 回出します。詳しくは [Plausible](#plausible) を参照してください。
+
+### Clarity の同意
+
+欧州経済領域、イギリス、スイスからの訪問者について、Clarity のすべての機能を使うには[同意](https://learn.microsoft.com/clarity/setup-and-installation/clarity-consent-api-v2)が必要です。`defaultConsent="denied"` を指定し、訪問者が選んだら `Clarity.consentV2` を呼びます。
+
+```svelte
+<script>
+  import { Clarity, MicrosoftClarity } from 'svelte-third-parties/clarity';
+
+  const tell = (state) => Clarity.consentV2({ ad_Storage: 'denied', analytics_Storage: state });
+
+  // Clarity が動き出す前に実行されるので、最初のページから保存済みの選択に従う
+  $effect.pre(() => {
+    const saved = localStorage.getItem('clarity');
+    if (saved) tell(saved);
+  });
+
+  function choose(state) {
+    localStorage.setItem('clarity', state);
+    tell(state);
+  }
+</script>
+
+<MicrosoftClarity projectId="XXXXXXXXXX" defaultConsent="denied" />
+
+<button onclick={() => choose('granted')}>アクセス解析を許可する</button>
+<button onclick={() => choose('denied')}>アクセス解析を拒否する</button>
+```
+
+- 同意が拒否されていても、Clarity は Cookie を使わずに記録します。その場合、同じ訪問のページどうしは結び付けられません。同意の前に何も読み込まないようにするには、コンポーネントを `{#if}` の中に置きます。
+- プロジェクトの設定で Cookie がオンになっていると、`defaultConsent="denied"` でも、Clarity は開始時に Cookie を 1 つ書き、すぐに消します。書かせないようにするには、その設定をオフにします。オフにすると、Clarity は同意のあとにだけ Cookie を設定します。
+- ページで Google の[同意モード](#同意モード)を使っている場合、Clarity はそちらにも従います。Google 側の `granted` は、`consentV2` の `denied` より優先されます。両方に同じ選択を伝えてください。
+
+### `@microsoft/clarity` からの移行
+
+インポートを `import { Clarity } from 'svelte-third-parties/clarity'` に変えます。関数の名前と引数はすべて同じです。`Clarity.init()` はそのまま残すことも、コンポーネントに置き換えることもできます。
+
+## Cloudflare Web Analytics
+
+`CloudflareWebAnalytics` は [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/) を読み込みます。訪問数と、ページの表示の速さを計測するサービスです。
+
+サイトが Cloudflare のプロキシを通っている場合と、Cloudflare Pages で動いている場合、このコンポーネントは不要です。ダッシュボードで Web Analytics をオンにすると、Cloudflare がスクリプトを追加します。それ以外のサイトでは、「Manage site」に表示されるコードからトークンを取り出して渡します。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { CloudflareWebAnalytics } from 'svelte-third-parties/cloudflare-web-analytics';
+
+  let { children } = $props();
+</script>
+
+<CloudflareWebAnalytics token="XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" />
+
+{@render children()}
+```
+
+| Prop      | 型                        | 説明                                                                                                                    |
+| --------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `token`   | `string`                  | 必須。Cloudflare Web Analytics のサイトのトークン。                                                                     |
+| `spa`     | `boolean`                 | `false` にすると、最初のページだけを数えます。既定値は `true`。                                                         |
+| `trigger` | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。 |
+| `nonce`   | `string`                  | script 要素に付ける CSP の nonce。                                                                                      |
+
+- クライアント側のページ遷移も数えられます。ハッシュだけが変わる遷移も含みます。
+- Cloudflare Web Analytics には独自のイベントを送る機能がないため、そのための関数もありません。
+- ページにすでに Cloudflare のスクリプトがある場合、`CloudflareWebAnalytics` は何も追加しません。
+
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -364,6 +564,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 - 地域ごとに既定値を変えるには、`[{ analytics_storage: 'denied', region: ['NO', 'DE'] }, { analytics_storage: 'granted' }]` のような配列を渡します。
 - 同意バナーがあとから読み込まれる場合は、タグが待つ時間をミリ秒で `wait_for_update` に指定します。
 - 同意が拒否されていても、タグは読み込まれ、Cookie を使わない通信を行います。同意の前に何も読み込まないようにするには、コンポーネントを `{#if}` の中に置きます。
+- Microsoft Clarity も `updateConsent` に従います。`defaultConsent` には従いません。[Clarity の同意](#clarity-の同意)を参照してください。
 
 ## ピクセルの同意
 
@@ -3446,7 +3647,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
   import Script from 'svelte-third-parties/script';
 </script>
 
-<Script src="https://cdn.usefathom.com/script.js" data-site="ABCDEFGH" data-spa="auto" trigger="idle" />
+<Script src="https://example.com/widget.js" data-site="ABCDEFGH" trigger="idle" />
 ```
 
 | Prop       | 型                                   | 説明                                                                                                                          |
@@ -3468,7 +3669,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -3484,6 +3685,12 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `PlausibleProvider`                                                                                                                                                                                                                  | `script-src`, `connect-src`                           | `https://plausible.io`                                                                                                               |
 | `UmamiAnalytics`                                                                                                                                                                                                                     | `script-src`                                          | `https://cloud.umami.is`                                                                                                             |
 | `UmamiAnalytics`                                                                                                                                                                                                                     | `connect-src`                                         | `https://gateway.umami.is`                                                                                                           |
+| `FathomAnalytics`                                                                                                                                                                                                                    | `script-src`、`img-src`、`connect-src`                | `https://cdn.usefathom.com`                                                                                                          |
+| `MicrosoftClarity`                                                                                                                                                                                                                   | `script-src`                                          | `https://www.clarity.ms https://scripts.clarity.ms`                                                                                  |
+| `MicrosoftClarity`                                                                                                                                                                                                                   | `connect-src`                                         | `https://*.clarity.ms`                                                                                                               |
+| `MicrosoftClarity`                                                                                                                                                                                                                   | `img-src`                                             | `https://*.clarity.ms https://c.bing.com`                                                                                            |
+| `CloudflareWebAnalytics`                                                                                                                                                                                                             | `script-src`                                          | `https://static.cloudflareinsights.com`                                                                                              |
+| `CloudflareWebAnalytics`                                                                                                                                                                                                             | `connect-src`                                         | `https://cloudflareinsights.com`                                                                                                     |
 | `Script`                                                                                                                                                                                                                             | `script-src`                                          | `src` のホスト                                                                                                                       |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `script-src`                                          | `https://www.youtube.com`                                                                                                            |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                                   |
@@ -3540,7 +3747,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 `Adsense` について Google が対応しているのは、`script-src` に nonce と `'strict-dynamic'` を使う[厳格なポリシー](https://support.google.com/adsense/answer/16283098)だけです。広告が使うホストは変わっていくので、許可するホストの一覧はありません。
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。Plausible や Umami の `src` を変えた場合は、そのホストを `script-src` と `connect-src` で許可します。`endpoint` や `hostUrl` を設定した場合は、`connect-src` にはそのホストを使います。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。Stripe の `AddressElement` で自分の Google マップのキーを使う場合は、`script-src` と `connect-src` に `https://maps.googleapis.com` を追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。Plausible や Umami の `src` を変えた場合は、そのホストを `script-src` と `connect-src` で許可します。`endpoint` や `hostUrl` を設定した場合は、`connect-src` にはそのホストを使います。Fathom の `url` を変えた場合は、`cdn.usefathom.com` の代わりにそのホストを許可します。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。Stripe の `AddressElement` で自分の Google マップのキーを使う場合は、`script-src` と `connect-src` に `https://maps.googleapis.com` を追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 
