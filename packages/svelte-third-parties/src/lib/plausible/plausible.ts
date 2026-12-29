@@ -38,7 +38,7 @@ export interface PlausibleProps {
   src: string;
   /** Options for `plausible.init()`. Read once, when the component is first rendered. */
   init?: PlausibleInit;
-  /** With `false` nothing is loaded and events are dropped. Defaults to `true`. */
+  /** With `false` nothing is loaded. It does not stop a script that has run already. Defaults to `true`. */
   enabled?: boolean;
   /** Hash of the script, for [Subresource Integrity](https://developer.mozilla.org/docs/Web/Security/Subresource_Integrity). */
   integrity?: string;

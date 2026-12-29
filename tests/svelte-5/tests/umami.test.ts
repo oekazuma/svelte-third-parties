@@ -7,7 +7,8 @@ const script = `(() => {
   window.reports = [];
   const page = () => ({ website: dataset.websiteId, url: location.pathname });
   const send = async (type, payload) => {
-    const changed = dataset.beforeSend ? await window[dataset.beforeSend](type, payload) : payload;
+    const beforeSend = window[dataset.beforeSend];
+    const changed = typeof beforeSend === 'function' ? await beforeSend(type, payload) : payload;
     if (changed) window.reports.push([type, changed]);
   };
   window.umami ??= {
@@ -70,6 +71,19 @@ test('sends events, and asks the latest beforeSend first', async ({ page }) => {
       ['event', { ...view, name: 'Signup', data: { plan: 'pro' } }],
       ['event', { ...view, url: '/other', tag: 'second' }]
     ]);
+});
+
+test('asks a beforeSend that comes after the script, until it goes again', async ({ page }) => {
+  await page.goto('/umami?plain');
+  await expect.poll(async () => (await reports(page)).length).toBe(3);
+  await click(page, 'Filter');
+  await click(page, 'Secret');
+  await click(page, 'Sign up');
+  await click(page, 'Filter');
+  await click(page, 'Secret');
+  await expect
+    .poll(async () => (await reports(page)).slice(3).map((report) => (report as [string, object])[1]))
+    .toMatchObject([{ name: 'Signup', tag: 'first' }, { name: 'secret' }]);
 });
 
 test('loads the script of an instance of your own', async ({ page }) => {

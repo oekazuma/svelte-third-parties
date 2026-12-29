@@ -45,8 +45,8 @@ export interface UmamiProps extends UmamiOptions {
   /** URL of the script of your own instance. Defaults to that of Umami Cloud. */
   src?: string;
   /**
-   * Runs before anything is sent. Return the payload, also a changed one, or `null` to send nothing. Instances before
-   * Umami 2.18 ignore it and send everything.
+   * Runs before anything is sent. Return the payload, also a changed one, or `null` to send nothing. An asynchronous
+   * function needs Umami 3. Instances before 2.18 ignore it and send everything.
    */
   beforeSend?: (
     type: string,
@@ -103,8 +103,9 @@ export function initUmami({
   // Umami takes only the name of a global function. It stays when the component goes, because Umami goes on too.
   Object.assign(window, { [BEFORE_SEND]: beforeSend });
 
-  // Not `window.umamiConfig`, which instances before 3.5 do not read
-  const attributes: Record<string, unknown> = { nonce, 'data-before-send': beforeSend && BEFORE_SEND };
+  // Not `window.umamiConfig`, which instances before 3.5 do not read. The name of the function is there also without a
+  // function, because Umami reads it only once, and one can come later.
+  const attributes: Record<string, unknown> = { nonce, 'data-before-send': BEFORE_SEND };
   for (const [name, value] of Object.entries(options)) {
     attributes[`data-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`] = value;
   }

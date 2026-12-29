@@ -234,7 +234,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 | ------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src`         | `string`                  | 必須。スクリプトの URL。                                                                                                                                                                                                         |
 | `init`        | `object`                  | `plausible.init()` の[オプション](https://plausible.io/docs/script-extensions#plausibleinit-configuration)。`customProperties`、`hashBasedRouting`、`endpoint` など。コンポーネントが最初に表示されるときに 1 回だけ読まれます。 |
-| `enabled`     | `boolean`                 | `false` にすると何も読み込まず、イベントも送りません。既定値は `true`。                                                                                                                                                          |
+| `enabled`     | `boolean`                 | `false` にすると何も読み込みません。すでに動いているスクリプトは止まりません。既定値は `true`。                                                                                                                                  |
 | `trigger`     | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。スクリプトは数 KB なので、ほとんどのサイトでは不要です。                                                  |
 | `integrity`   | `string`                  | スクリプトのハッシュ。自分のサーバーに置いたファイルなど、内容が変わらないものだけに使ってください。                                                                                                                             |
 | `nonce`       | `string`                  | script 要素に付ける CSP の nonce。                                                                                                                                                                                               |
@@ -295,13 +295,13 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 `window.umami` の関数と違い、スクリプトを読み込む前にも呼べます。広告ブロッカーがスクリプトを止めても、エラーになりません。`data-umami-event` 属性も、スクリプトを読み込んだあとは使えます。
 
-| Prop         | 型                                   | 説明                                                                                                                                                                            |
-| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `websiteId`  | `string`                             | 必須。Umami のウェブサイト ID。                                                                                                                                                 |
-| `src`        | `string`                             | スクリプトの URL。既定値は `https://cloud.umami.is/script.js`。                                                                                                                 |
-| `beforeSend` | `(type, payload) => payload \| null` | 送信の前に実行されます。送る内容を返すか、`null` を返して送信をやめます。内容は変更でき、非同期の関数も使えます。2.18 より前の Umami はこの関数を無視し、すべて送ります。       |
-| `trigger`    | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。スクリプトは数 KB なので、ほとんどのサイトでは不要です。 |
-| `nonce`      | `string`                             | script 要素に付ける CSP の nonce。                                                                                                                                              |
+| Prop         | 型                                   | 説明                                                                                                                                                                                       |
+| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `websiteId`  | `string`                             | 必須。Umami のウェブサイト ID。                                                                                                                                                            |
+| `src`        | `string`                             | スクリプトの URL。既定値は `https://cloud.umami.is/script.js`。                                                                                                                            |
+| `beforeSend` | `(type, payload) => payload \| null` | 送信の前に実行されます。送る内容を返すか、`null` を返して送信をやめます。内容は変更できます。非同期の関数には Umami 3 が必要です。2.18 より前の Umami はこの関数を無視し、すべて送ります。 |
+| `trigger`    | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。スクリプトは数 KB なので、ほとんどのサイトでは不要です。            |
+| `nonce`      | `string`                             | script 要素に付ける CSP の nonce。                                                                                                                                                         |
 
 そのほかの [Umami のオプション](https://umami.is/docs/tracker-configuration)は、キャメルケースの props で渡します。たとえば `data-exclude-search="true"` は `excludeSearch` です。使えるのは `hostUrl`、`domains`、`tag`、`distinctId`、`autoTrack`、`autoPageview`、`excludeSearch`、`excludeHash`、`doNotTrack`、`performance`、`errors`、`release`、`environment`、`salt`、`saltRotation`、`fetchCredentials` です。Umami は、スクリプトを読み込むときに 1 回だけ読みます。新しいバージョンが必要なものもあり、Umami のドキュメントに書かれています。
 

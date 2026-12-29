@@ -9,6 +9,7 @@
 
   let shown = $state(!page.url.searchParams.has('off'));
   let tag = $state('first');
+  let filter = $state(!page.url.searchParams.has('plain'));
   let log = $state<string[]>([]);
 </script>
 
@@ -21,7 +22,7 @@
     excludeSearch
     doNotTrack={false}
     domains={['localhost', 'example.com']}
-    beforeSend={(type, payload) => (payload.name === 'secret' ? null : { ...payload, tag })}
+    beforeSend={filter ? (type, payload) => (payload.name === 'secret' ? null : { ...payload, tag }) : undefined}
   />
 {/if}
 <Early />
@@ -36,6 +37,7 @@
 <button onclick={() => umami.track('secret')}>Secret</button>
 <button onclick={() => umami.track((payload) => ({ ...payload, url: '/other' }))}>Page view</button>
 <button onclick={() => (tag = 'second')}>Other tag</button>
+<button onclick={() => (filter = !filter)}>Filter</button>
 <button onclick={() => (shown = !shown)}>Toggle</button>
 <a href={resolve('/')}>Top</a>
 
