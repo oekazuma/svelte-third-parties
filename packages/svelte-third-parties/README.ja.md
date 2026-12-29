@@ -199,9 +199,119 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 | `trigger`        | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。                         |
 | `nonce`          | `string`                  | script 要素に付ける CSP の nonce。                                                                                                              |
 
+## Plausible
+
+`PlausibleProvider` は、ハイドレーション中に [Plausible](https://plausible.io) を読み込みます。props は [`next-plausible`](https://github.com/4lejandrito/next-plausible) 4 と同じです。スクリプトの URL は、Plausible のサイト設定で確かめてください。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { PlausibleProvider } from 'svelte-third-parties/plausible';
+
+  let { children } = $props();
+</script>
+
+<PlausibleProvider src="https://plausible.io/js/pa-XXXXX.js" />
+
+{@render children()}
+```
+
+`usePlausible` は、[カスタムイベント](https://plausible.io/docs/custom-event-goals)を送る関数を返します。
+
+```svelte
+<script>
+  import { usePlausible } from 'svelte-third-parties/plausible';
+
+  const plausible = usePlausible();
+</script>
+
+<button onclick={() => plausible('Signup', { props: { plan: 'pro' } })}>登録</button>
+```
+
+スクリプトを読み込む前のイベントは、読み込みを待って送られます。広告ブロッカーがスクリプトを止めた場合、イベントは送られませんが、エラーにはならず、`callback` も実行されます。`usePlausible<{ Signup: { plan: string }; Left: never }>()` のようにイベントの型を渡すと、TypeScript が名前とプロパティを確かめます。
+
+| Prop          | 型                        | 説明                                                                                                                                                                                                                             |
+| ------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src`         | `string`                  | 必須。スクリプトの URL。                                                                                                                                                                                                         |
+| `init`        | `object`                  | `plausible.init()` の[オプション](https://plausible.io/docs/script-extensions#plausibleinit-configuration)。`customProperties`、`hashBasedRouting`、`endpoint` など。コンポーネントが最初に表示されるときに 1 回だけ読まれます。 |
+| `enabled`     | `boolean`                 | `false` にすると何も読み込みません。すでに動いているスクリプトは止まりません。既定値は `true`。                                                                                                                                  |
+| `trigger`     | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。スクリプトは数 KB なので、ほとんどのサイトでは不要です。                                                  |
+| `integrity`   | `string`                  | スクリプトのハッシュ。自分のサーバーに置いたファイルなど、内容が変わらないものだけに使ってください。                                                                                                                             |
+| `nonce`       | `string`                  | script 要素に付ける CSP の nonce。                                                                                                                                                                                               |
+| `scriptProps` | `object`                  | script 要素に付けるそのほかの属性。                                                                                                                                                                                              |
+
+`plausible()` の 2 つ目の引数には、次のオプションを渡せます。
+
+| オプション    | 型                                     | 説明                                                                                  |
+| ------------- | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `props`       | `object`                               | イベントの[カスタムプロパティ](https://plausible.io/docs/custom-props/introduction)。 |
+| `revenue`     | `{ currency: string, amount: number }` | [売上の目標](https://plausible.io/docs/ecommerce-revenue-tracking)に使う金額。        |
+| `u`           | `string`                               | ページのアドレスの代わりに記録するアドレス。                                          |
+| `interactive` | `boolean`                              | `false` にすると、このイベントだけの訪問は直帰のままになります。                      |
+| `callback`    | `(result?) => void`                    | イベントを送ったあとに実行されます。送れなかったときも、結果なしで実行されます。      |
+
+- Plausible は `localhost` での訪問を数えません。数えるには `init` で `captureOnLocalhost` を設定します。ほかのホストに置いたプレビューは数えられるので、除くには `enabled` を使ってください。
+- `customProperties` には関数も渡せます。ページビューとイベントのたびに実行されるので、変わる値を返せます。
+- クライアント側のページ遷移も数えられます。SvelteKit のハッシュルーターでは `hashBasedRouting` を設定してください。パスの代わりに、ハッシュの変化を数えます。
+- 開発中は、SvelteKit が `history_api_conflict` という警告を 1 回出します。Plausible と Umami が、遷移を検知するために `history.pushState` を置き換えるためです。遷移は問題なく動き、本番用のビルドでは警告も出ません。
+- 3.1 より前のセルフホスト版などの古いスクリプトは、`init` ではなく URL と属性で設定します。例は `<PlausibleProvider src="https://plausible.example.com/js/script.js" scriptProps={{ 'data-domain': 'example.com' }} />` です。
+
+### `next-plausible` からの移行
+
+`PlausibleProvider` と `usePlausible` を `svelte-third-parties/plausible` からインポートします。`PlausibleProvider` はデフォルトエクスポートではありません。バージョン 3 から移行する場合、オプションは `next-plausible` の[移行ガイド](https://github.com/4lejandrito/next-plausible/blob/master/MIGRATION.md)に従って書き換えてください。
+
+- `enabled` の既定値は `true` です。`next-plausible` は本番環境以外で自動的に止まりますが、このパッケージは環境を判定できません。必要な場合は、条件を自分で渡してください。
+- `withPlausibleProxy` はありません。サーバーやホスティングで[プロキシ](https://plausible.io/docs/proxy/introduction)を用意し、そのアドレスを `src` と `init` の `endpoint` に渡してください。
+- `scriptProps` の属性は、`crossorigin` のように HTML の名前で書きます。
+
+## Umami
+
+`UmamiAnalytics` は、ハイドレーション中に [Umami](https://umami.is) を読み込みます。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { UmamiAnalytics } from 'svelte-third-parties/umami';
+
+  let { children } = $props();
+</script>
+
+<UmamiAnalytics websiteId="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" />
+
+{@render children()}
+```
+
+自分のサーバーで動かしている場合は、そのスクリプトの URL を `src` に渡します。
+
+`umami` には、[Umami の関数](https://umami.is/docs/tracker-functions)のうち `track`、`identify`、`captureException` があります。
+
+```svelte
+<script>
+  import { umami } from 'svelte-third-parties/umami';
+</script>
+
+<button onclick={() => umami.track('signup', { plan: 'pro' })}>登録</button>
+```
+
+`window.umami` の関数と違い、スクリプトを読み込む前にも呼べます。広告ブロッカーがスクリプトを止めても、エラーになりません。`data-umami-event` 属性も、スクリプトを読み込んだあとは使えます。
+
+| Prop         | 型                                   | 説明                                                                                                                                                                                       |
+| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `websiteId`  | `string`                             | 必須。Umami のウェブサイト ID。                                                                                                                                                            |
+| `src`        | `string`                             | スクリプトの URL。既定値は `https://cloud.umami.is/script.js`。                                                                                                                            |
+| `beforeSend` | `(type, payload) => payload \| null` | 送信の前に実行されます。送る内容を返すか、`null` を返して送信をやめます。内容は変更できます。非同期の関数には Umami 3 が必要です。2.18 より前の Umami はこの関数を無視し、すべて送ります。 |
+| `trigger`    | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。スクリプトは数 KB なので、ほとんどのサイトでは不要です。            |
+| `nonce`      | `string`                             | script 要素に付ける CSP の nonce。                                                                                                                                                         |
+
+そのほかの [Umami のオプション](https://umami.is/docs/tracker-configuration)は、キャメルケースの props で渡します。たとえば `data-exclude-search="true"` は `excludeSearch` です。使えるのは `hostUrl`、`domains`、`tag`、`distinctId`、`autoTrack`、`autoPageview`、`excludeSearch`、`excludeHash`、`doNotTrack`、`performance`、`errors`、`release`、`environment`、`salt`、`saltRotation`、`fetchCredentials` です。Umami は、スクリプトを読み込むときに 1 回だけ読みます。新しいバージョンが必要なものもあり、Umami のドキュメントに書かれています。
+
+- Umami は `localhost` やプレビューでの訪問も数えます。`domains={['example.com', 'www.example.com']}` のように、数えるホストを `domains` に渡してください。
+- クライアント側のページ遷移も数えられます。開発中は、SvelteKit が `history_api_conflict` という警告を 1 回出します。詳しくは [Plausible](#plausible) を参照してください。
+- 1 つのページで使えるウェブサイト ID は 1 つです。ページにすでに Umami のスクリプトがある場合、`UmamiAnalytics` はそのスクリプトを、その設定のまま使います。
+
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -3197,17 +3307,14 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## そのほかのスクリプト
 
-`Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャット、ほかのアクセス解析、投稿の埋め込みなどに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
+`Script` は、専用のコンポーネントがないサービスのスクリプトを読み込みます。チャットや、ほかのアクセス解析などに使えます。使い方は [`next/script`](https://nextjs.org/docs/app/api-reference/components/script) と同じです。
 
 ```svelte
 <script>
   import Script from 'svelte-third-parties/script';
 </script>
 
-<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/ID/">
-  <a href="https://www.instagram.com/p/ID/">Instagram の投稿</a>
-</blockquote>
-<Script src="https://www.instagram.com/embed.js" trigger="idle" onReady={() => window.instgrm.Embeds.process()} />
+<Script src="https://cdn.usefathom.com/script.js" data-site="ABCDEFGH" data-spa="auto" trigger="idle" />
 ```
 
 | Prop       | 型                                   | 説明                                                                                                                          |
@@ -3229,7 +3336,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -3242,6 +3349,9 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `MetaPixel`                                                                                                                                                                                                                          | `img-src`、`connect-src`                              | `https://www.facebook.com`                                                                                                           |
 | `TikTokPixel`                                                                                                                                                                                                                        | `script-src`                                          | `https://analytics.tiktok.com`                                                                                                       |
 | `TikTokPixel`                                                                                                                                                                                                                        | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                                                     |
+| `PlausibleProvider`                                                                                                                                                                                                                  | `script-src`, `connect-src`                           | `https://plausible.io`                                                                                                               |
+| `UmamiAnalytics`                                                                                                                                                                                                                     | `script-src`                                          | `https://cloud.umami.is`                                                                                                             |
+| `UmamiAnalytics`                                                                                                                                                                                                                     | `connect-src`                                         | `https://gateway.umami.is`                                                                                                           |
 | `Script`                                                                                                                                                                                                                             | `script-src`                                          | `src` のホスト                                                                                                                       |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `script-src`                                          | `https://www.youtube.com`                                                                                                            |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                                   |
@@ -3298,7 +3408,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 `Adsense` について Google が対応しているのは、`script-src` に nonce と `'strict-dynamic'` を使う[厳格なポリシー](https://support.google.com/adsense/answer/16283098)だけです。広告が使うホストは変わっていくので、許可するホストの一覧はありません。
 
-`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。Stripe の `AddressElement` で自分の Google マップのキーを使う場合は、`script-src` と `connect-src` に `https://maps.googleapis.com` を追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
+`gtmScriptUrl`、`gaScriptUrl`、`scriptUrl` を指定した場合は、その URL のホストを許可してください。Plausible や Umami の `src` を変えた場合は、そのホストを `script-src` と `connect-src` で許可します。`endpoint` や `hostUrl` を設定した場合は、`connect-src` にはそのホストを使います。自分で運用する Cal.com では、`embedJsUrl` のホストを `script-src` に、`calOrigin` のホストを `frame-src` に追加します。Stripe の `AddressElement` で自分の Google マップのキーを使う場合は、`script-src` と `connect-src` に `https://maps.googleapis.com` を追加します。`useRecaptchaNet` を使う場合は、`www.google.com` の代わりに `www.recaptcha.net` を許可します。TikTok は、地域やピクセルの設定によってほかのホストも使うことがあります。ブロックされた通信がないかを、ブラウザのコンソールで確かめてください。`Script` で読み込むスクリプトには、ほかのソースも必要になることがあります。各サービスのドキュメントを見てください。Google タグマネージャーや Google アナリティクスで設定したタグには、[それぞれのソース](https://developers.google.com/tag-platform/security/guides/csp)が必要です。
 
 ## `@next/third-parties` からの移行
 

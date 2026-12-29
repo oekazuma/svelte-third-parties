@@ -199,9 +199,119 @@ To use more than one pixel, render a component for each. Events go to all of the
 | `trigger`        | `'idle' \| 'interaction'` | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                    |
 | `nonce`          | `string`                  | CSP nonce for the script element.                                                                                                 |
 
+## Plausible
+
+`PlausibleProvider` loads [Plausible](https://plausible.io) during hydration. It has the props of [`next-plausible`](https://github.com/4lejandrito/next-plausible) 4. Take the URL of the script from the settings of your site in Plausible:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { PlausibleProvider } from 'svelte-third-parties/plausible';
+
+  let { children } = $props();
+</script>
+
+<PlausibleProvider src="https://plausible.io/js/pa-XXXXX.js" />
+
+{@render children()}
+```
+
+`usePlausible` returns the function that sends [custom events](https://plausible.io/docs/custom-event-goals):
+
+```svelte
+<script>
+  import { usePlausible } from 'svelte-third-parties/plausible';
+
+  const plausible = usePlausible();
+</script>
+
+<button onclick={() => plausible('Signup', { props: { plan: 'pro' } })}>Sign up</button>
+```
+
+Events from before the script wait for it. When a content blocker stops the script, they are dropped without an error, and `callback` still runs. With the type of your events, `usePlausible<{ Signup: { plan: string }; Left: never }>()`, TypeScript checks their names and properties.
+
+| Prop          | Type                      | Description                                                                                                                                                                                                                |
+| ------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src`         | `string`                  | Required. URL of the script.                                                                                                                                                                                               |
+| `init`        | `object`                  | [Options](https://plausible.io/docs/script-extensions#plausibleinit-configuration) for `plausible.init()`, such as `customProperties`, `hashBasedRouting` and `endpoint`. Read once, when the component is first rendered. |
+| `enabled`     | `boolean`                 | With `false` nothing is loaded. It does not stop a script that has run already. Default: `true`.                                                                                                                           |
+| `trigger`     | `'idle' \| 'interaction'` | Loads the script later, see [Load the scripts later](#load-the-scripts-later). The script has only a few KB, so most sites do not need it.                                                                                 |
+| `integrity`   | `string`                  | Hash of the script. Use it only for a file that does not change, for example on a server of your own.                                                                                                                      |
+| `nonce`       | `string`                  | CSP nonce for the script element.                                                                                                                                                                                          |
+| `scriptProps` | `object`                  | Other attributes for the script element.                                                                                                                                                                                   |
+
+The second argument of `plausible()` can have these options:
+
+| Option        | Type                                   | Description                                                                            |
+| ------------- | -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `props`       | `object`                               | [Custom properties](https://plausible.io/docs/custom-props/introduction) of the event. |
+| `revenue`     | `{ currency: string, amount: number }` | Amount for [revenue goals](https://plausible.io/docs/ecommerce-revenue-tracking).      |
+| `u`           | `string`                               | Address to report in place of that of the page.                                        |
+| `interactive` | `boolean`                              | `false` keeps a visit with only this event a bounce.                                   |
+| `callback`    | `(result?) => void`                    | Runs when the event has been sent, and without a result when it could not be.          |
+
+- Plausible does not count visits on `localhost` until you set `captureOnLocalhost` in `init`. It does count previews of your site on other hosts. Use `enabled` to leave them out.
+- `customProperties` can be a function. It runs for every page view and event, so it can return values that change.
+- Client-side navigations are counted. For the hash router of SvelteKit set `hashBasedRouting`, which counts changes of the hash in place of those of the path.
+- In development, SvelteKit warns once with `history_api_conflict`, because Plausible and Umami replace `history.pushState` to notice navigations. The navigation works all the same, and production builds do not warn.
+- The older script, which self-hosted versions before 3.1 have, takes its settings from its URL and attributes, not from `init`: `<PlausibleProvider src="https://plausible.example.com/js/script.js" scriptProps={{ 'data-domain': 'example.com' }} />`.
+
+### Migrating from `next-plausible`
+
+Import `PlausibleProvider` and `usePlausible` from `svelte-third-parties/plausible`. `PlausibleProvider` is no default export here. Coming from version 3, follow its [migration guide](https://github.com/4lejandrito/next-plausible/blob/master/MIGRATION.md) for the options.
+
+- `enabled` is `true` by default. `next-plausible` turns itself off outside of production, which this package cannot detect. Pass a condition of your own when you need that.
+- There is no `withPlausibleProxy`. Set up a [proxy](https://plausible.io/docs/proxy/introduction) on your server or host, and pass its addresses as `src` and as `endpoint` in `init`.
+- The attributes in `scriptProps` have their HTML names, for example `crossorigin`.
+
+## Umami
+
+`UmamiAnalytics` loads [Umami](https://umami.is) during hydration:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { UmamiAnalytics } from 'svelte-third-parties/umami';
+
+  let { children } = $props();
+</script>
+
+<UmamiAnalytics websiteId="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" />
+
+{@render children()}
+```
+
+For an instance of your own, set `src` to the URL of its script.
+
+`umami` has the [functions of Umami](https://umami.is/docs/tracker-functions) `track`, `identify` and `captureException`:
+
+```svelte
+<script>
+  import { umami } from 'svelte-third-parties/umami';
+</script>
+
+<button onclick={() => umami.track('signup', { plan: 'pro' })}>Sign up</button>
+```
+
+Unlike those of `window.umami`, you can call them before the script has loaded, and they do not fail when a content blocker stops it. The attributes `data-umami-event` work too, from the moment the script has loaded.
+
+| Prop         | Type                                 | Description                                                                                                                                                                                   |
+| ------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `websiteId`  | `string`                             | Required. ID of your website in Umami.                                                                                                                                                        |
+| `src`        | `string`                             | URL of the script. Default: `https://cloud.umami.is/script.js`.                                                                                                                               |
+| `beforeSend` | `(type, payload) => payload \| null` | Runs before anything is sent. Return the payload, also a changed one, or `null` to send nothing. An asynchronous function needs Umami 3. Instances before 2.18 ignore it and send everything. |
+| `trigger`    | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later). The script has only a few KB, so most sites do not need it.                                                    |
+| `nonce`      | `string`                             | CSP nonce for the script element.                                                                                                                                                             |
+
+The other [options of Umami](https://umami.is/docs/tracker-configuration) are props in camel case, so `data-exclude-search="true"` becomes `excludeSearch`: `hostUrl`, `domains`, `tag`, `distinctId`, `autoTrack`, `autoPageview`, `excludeSearch`, `excludeHash`, `doNotTrack`, `performance`, `errors`, `release`, `environment`, `salt`, `saltRotation` and `fetchCredentials`. Umami reads them once, when the script loads. Some need a recent version, which its documentation names.
+
+- Umami counts visits on `localhost` and on previews of your site too. Set `domains` to the hosts that count, for example `domains={['example.com', 'www.example.com']}`.
+- Client-side navigations are counted. In development, SvelteKit warns once with `history_api_conflict`, see [Plausible](#plausible).
+- A page can have one website ID. When the page already has the script of Umami, `UmamiAnalytics` uses that one with its settings.
+
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -3197,17 +3307,14 @@ They also take these handlers:
 
 ## Other scripts
 
-`Script` loads the script of a service that has no component here, such as a chat widget, another analytics tool or an embedded post. It works like [`next/script`](https://nextjs.org/docs/app/api-reference/components/script).
+`Script` loads the script of a service that has no component here, such as a chat widget or another analytics tool. It works like [`next/script`](https://nextjs.org/docs/app/api-reference/components/script).
 
 ```svelte
 <script>
   import Script from 'svelte-third-parties/script';
 </script>
 
-<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/ID/">
-  <a href="https://www.instagram.com/p/ID/">A post on Instagram</a>
-</blockquote>
-<Script src="https://www.instagram.com/embed.js" trigger="idle" onReady={() => window.instgrm.Embeds.process()} />
+<Script src="https://cdn.usefathom.com/script.js" data-site="ABCDEFGH" data-spa="auto" trigger="idle" />
 ```
 
 | Prop       | Type                                 | Description                                                                                                                |
@@ -3229,7 +3336,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -3242,6 +3349,9 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `MetaPixel`                                                                                                                                                                                                                     | `img-src`, `connect-src`                              | `https://www.facebook.com`                                                                                                     |
 | `TikTokPixel`                                                                                                                                                                                                                   | `script-src`                                          | `https://analytics.tiktok.com`                                                                                                 |
 | `TikTokPixel`                                                                                                                                                                                                                   | `connect-src`                                         | `https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us`                                                               |
+| `PlausibleProvider`                                                                                                                                                                                                             | `script-src`, `connect-src`                           | `https://plausible.io`                                                                                                         |
+| `UmamiAnalytics`                                                                                                                                                                                                                | `script-src`                                          | `https://cloud.umami.is`                                                                                                       |
+| `UmamiAnalytics`                                                                                                                                                                                                                | `connect-src`                                         | `https://gateway.umami.is`                                                                                                     |
 | `Script`                                                                                                                                                                                                                        | `script-src`                                          | The host of `src`                                                                                                              |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `script-src`                                          | `https://www.youtube.com`                                                                                                      |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                             |
@@ -3298,7 +3408,7 @@ The button of `GoogleLogin` takes its nonce from the first `<script>` that has o
 
 For `Adsense`, Google supports only a [strict policy](https://support.google.com/adsense/answer/16283098), with a nonce and `'strict-dynamic'` in `script-src`. It names no hosts, because they change over time.
 
-If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With a Google Maps key of your own in the `AddressElement` of Stripe, allow `https://maps.googleapis.com` in `script-src` and `connect-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With another `src` for Plausible or Umami, allow its host in `script-src` and `connect-src`, or in `connect-src` that of `endpoint` or `hostUrl`. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With a Google Maps key of your own in the `AddressElement` of Stripe, allow `https://maps.googleapis.com` in `script-src` and `connect-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 
