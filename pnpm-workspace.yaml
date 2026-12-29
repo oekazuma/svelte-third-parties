@@ -18,6 +18,7 @@ catalog:
   eslint: ^10.17.0
   eslint-plugin-svelte: ^3.24.1
   leaflet: ^1.9.4
+  posthog-js: ^1.467.3
   publint: ^0.3.25
   svelte: ^5.61.1
   svelte-check: ^4.8.1
@@ -28,3 +29,5 @@ catalog:
   vite-plus: 1.7.0
 overrides:
   vite@*: 'catalog:'
+allowBuilds:
+  core-js: false

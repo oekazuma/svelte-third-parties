@@ -509,9 +509,239 @@ You do not need it when your site is proxied through Cloudflare or runs on Cloud
 - Cloudflare Web Analytics has no events of your own, so there is no function for them.
 - When the page already has the script of Cloudflare, `CloudflareWebAnalytics` adds nothing.
 
+## PostHog
+
+`PostHogProvider` starts [PostHog](https://posthog.com) for page views, events, feature flags, session replay and surveys. The components and functions have the names and props of [`@posthog/react`](https://posthog.com/docs/libraries/react). They use `posthog-js`, version 1.336.0 or newer, which you install beside this package:
+
+```sh
+npm install posthog-js
+```
+
+Newer versions of pnpm stop at `core-js`, which `posthog-js` uses, until you decide about its install script. That only prints a message, so `pnpm approve-builds '!core-js'` can refuse it.
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { posthog, PostHogProvider } from 'svelte-third-parties/posthog';
+
+  let { children } = $props();
+
+  afterNavigate(() => {
+    posthog.capture('$pageview');
+  });
+</script>
+
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
+    api_host: 'https://us.i.posthog.com',
+    defaults: '2026-08-30',
+    capture_pageview: false,
+    capture_pageleave: true
+  }}
+>
+  {@render children()}
+</PostHogProvider>
+```
+
+PostHog can count navigations by itself, but in SvelteKit it does so before the new page is there, and reports the title of the former one. That is why the example turns it off and sends the page views in `afterNavigate`. Without SvelteKit, leave out `capture_pageview`, `capture_pageleave` and `afterNavigate`.
+
+| Prop      | Type                      | Description                                                                                                                                                   |
+| --------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`  | `string`                  | Required without `client`. Token of your project in PostHog.                                                                                                  |
+| `options` | `Partial<PostHogConfig>`  | The [settings](https://posthog.com/docs/libraries/js/config) of PostHog. When they change, the new ones apply, unless only a function in them has changed.    |
+| `client`  | `PostHog`                 | In place of `apiKey` and `options`, a client of `posthog-js` that you start yourself. `posthog` does not know it, so use [`usePostHog`](#events-for-posthog). |
+| `trigger` | `'idle' \| 'interaction'` | Loads PostHog later, see [Load the scripts later](#load-the-scripts-later).                                                                                   |
+
+`posthog-js` has about 120 kB. The browser loads it after your page is there, so it is not part of the first scripts, and the server never runs it.
+
+### Events for PostHog
+
+`posthog` has all functions of [`posthog-js`](https://posthog.com/docs/libraries/js/usage). You can also call them outside of components. Until PostHog has loaded, calls wait when a `PostHogProvider` is on the page, and are dropped when there is none:
+
+```svelte
+<script>
+  import { posthog } from 'svelte-third-parties/posthog';
+</script>
+
+<button onclick={() => posthog.capture('signup', { plan: 'pro' })}>Sign up</button>
+```
+
+- A call that waits returns nothing. Before you read a value such as `posthog.get_distinct_id()`, check `posthog.__loaded`, also in an event handler.
+- An event that waits keeps its time and the address of its page. A page view still gets the title of the page that is open when PostHog starts.
+- For PostHog the visit begins on the page that is open when it starts. When the visitor has gone on to another page before, the campaign in the address of the first one is lost. With `trigger="interaction"` a first tap on a link can be enough for that, so leave `trigger` out when you measure campaigns.
+- `usePostHog()` returns the same functions, or the `client` of the provider when it has one. Call it during the initialization of a component.
+- Do not import `posthog-js` itself for this. It would become part of the first scripts, and in SvelteKit its functions can be missing on the server.
+
+To report errors, use the error boundary of Svelte (5.3 or newer), and in SvelteKit also `handleError` in `src/hooks.client.js`:
+
+```svelte
+<svelte:boundary onerror={(error) => posthog.captureException(error)}>
+  <Checkout />
+
+  {#snippet failed()}Something went wrong.{/snippet}
+</svelte:boundary>
+```
+
+### Feature flags
+
+Inside of `PostHogProvider` these functions follow a flag. Read the value as `current`:
+
+```svelte
+<script>
+  import { useFeatureFlagEnabled } from 'svelte-third-parties/posthog';
+
+  const newCheckout = useFeatureFlagEnabled('new-checkout', false);
+</script>
+
+{#if newCheckout.current}
+  <NewCheckout />
+{:else}
+  <Checkout />
+{/if}
+```
+
+| Function                                     | `current`                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `useFeatureFlagEnabled(flag, defaultValue?)` | Whether the flag is on.                                                              |
+| `useFeatureFlagVariantKey(flag)`             | The variant, or `true` or `false` for a flag without variants.                       |
+| `useFeatureFlagPayload(flag)`                | The payload. To read only this does not count as a use of the flag in an experiment. |
+| `useFeatureFlagResult(flag)`                 | `{ key, enabled, variant, payload }`                                                 |
+| `useActiveFeatureFlags()`                    | The names of all flags that are on.                                                  |
+
+- Until the flags have arrived, and for a flag that does not exist, `current` is `undefined` or the `defaultValue`. `useActiveFeatureFlags` gives an empty list then.
+- For a flag that changes, pass a function: `useFeatureFlagEnabled(() => flag)`.
+
+`PostHogFeature` shows its content for a flag and reports that the visitor has seen it, and the first click on it:
+
+```svelte
+<script>
+  import { PostHogFeature } from 'svelte-third-parties/posthog';
+</script>
+
+<PostHogFeature flag="banner" match="summer">
+  {#snippet children(payload)}<p>{payload.text}</p>{/snippet}
+  {#snippet fallback()}<p>Welcome</p>{/snippet}
+</PostHogFeature>
+```
+
+| Prop                        | Type                       | Description                                                                          |
+| --------------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
+| `flag`                      | `string`                   | Required. Name of the flag.                                                          |
+| `match`                     | `string \| boolean`        | Shows the content only for this variant. Without it every value except `false` does. |
+| `children`                  | `Snippet<[payload]>`       | The content.                                                                         |
+| `fallback`                  | `Snippet`                  | What appears otherwise, also until the flags have arrived.                           |
+| `trackView`                 | `boolean`                  | Sends `$feature_view` when the content is on the screen. Default: `true`.            |
+| `trackInteraction`          | `boolean`                  | Sends `$feature_interaction` at the first click. Default: `true`.                    |
+| `visibilityObserverOptions` | `IntersectionObserverInit` | When the content counts as seen. By default a tenth of it is enough.                 |
+
+Other attributes, such as `class`, go to the `<div>` around the content. For markup of your own, `captureFeatureView({ flag, posthog })` and `captureFeatureInteraction({ flag, posthog })` send the same events.
+
+#### Flags in the HTML of the server
+
+The visitor sees the `fallback` or the default value first, until the flags have arrived. To avoid that, [evaluate the flags on your server](https://posthog.com/docs/feature-flags/bootstrapping) and pass them on. The server then renders with them too:
+
+```svelte
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
+    // …
+    bootstrap: { distinctID, featureFlags, featureFlagPayloads }
+  }}
+>
+  {@render children()}
+</PostHogProvider>
+```
+
+With these flags PostHog does not always ask for new ones when it starts. When yours may be out of date, call `posthog.reloadFeatureFlags()` in `onMount`.
+
+### What the visitor sees
+
+`PostHogCaptureOnViewed` sends `$element_viewed` when its content is on the screen for the first time:
+
+```svelte
+<script>
+  import { PostHogCaptureOnViewed } from 'svelte-third-parties/posthog';
+</script>
+
+<PostHogCaptureOnViewed name="prices" properties={{ page: 'home' }}>
+  <Prices />
+</PostHogCaptureOnViewed>
+```
+
+| Prop               | Type                       | Description                                                                                  |
+| ------------------ | -------------------------- | -------------------------------------------------------------------------------------------- |
+| `name`             | `string`                   | Is in the event as `element_name`.                                                           |
+| `properties`       | `Record<string, any>`      | More properties for the event.                                                               |
+| `trackAllChildren` | `boolean`                  | Sends an event for each child element, with its position as `child_index`. Default: `false`. |
+| `observerOptions`  | `IntersectionObserverInit` | When the content counts as seen. By default a tenth of it is enough.                         |
+
+Other attributes go to the `<div>` around the content.
+
+### Consent for PostHog
+
+To store and count nothing before the visitor agrees, set both of these options. The first one alone still sets cookies:
+
+```svelte
+<PostHogProvider
+  apiKey="phc_…"
+  options={{
+    // …
+    opt_out_capturing_by_default: true,
+    opt_out_persistence_by_default: true
+  }}
+>
+  {@render children()}
+</PostHogProvider>
+```
+
+Then pass on what the visitor chooses:
+
+```svelte
+<script>
+  import { posthog } from 'svelte-third-parties/posthog';
+
+  function accept() {
+    posthog.opt_in_capturing();
+    // The page that is open now
+    posthog.capture('$pageview');
+  }
+</script>
+
+<button onclick={accept}>Allow analytics</button>
+<button onclick={() => posthog.opt_out_capturing()}>Reject analytics</button>
+```
+
+- PostHog remembers the choice for later visits.
+- Events from before the consent are dropped.
+- To stop PostHog after a consent, call `posthog.opt_out_capturing()`. It goes on when you only remove the `PostHogProvider`.
+- PostHog still asks its server for settings and flags. To contact it only after the consent, put the provider into `{#if}`, and the pages beside it, not inside. The pages cannot use the components and functions for feature flags then, because those need the provider around them.
+
+### PostHog through your own domain
+
+Content blockers stop requests to PostHog. To send them through your domain, follow the [guide of PostHog for SvelteKit](https://posthog.com/docs/advanced/proxy/sveltekit), and set `api_host` to the path or host of your proxy and `ui_host` to `https://us.posthog.com` or `https://eu.posthog.com`.
+
+### Session replay with SvelteKit
+
+When the server renders your pages, set `paths: { relative: false }` in the configuration of SvelteKit, as [PostHog recommends](https://posthog.com/docs/session-replay/troubleshooting#ensure-assets-are-imported-from-the-base-url-in-svelte). A recording then finds the styles and images of the page by their full path.
+
+### Migrating from `@posthog/react`
+
+Import from `svelte-third-parties/posthog`, and turn `import posthog from 'posthog-js'` into `import { posthog } from 'svelte-third-parties/posthog'`. What differs:
+
+| `@posthog/react`                                         | `svelte-third-parties/posthog`                                                                      |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `const enabled = useFeatureFlagEnabled('a')`             | `const enabled = useFeatureFlagEnabled('a')`, then `enabled.current`. The same for the other flags. |
+| `<PostHogFeature>{(payload) => …}</PostHogFeature>`      | `{#snippet children(payload)}…{/snippet}`                                                           |
+| `fallback={<p>…</p>}`                                    | `{#snippet fallback()}<p>…</p>{/snippet}`                                                           |
+| `PostHogErrorBoundary`, `setupReactErrorHandler`         | `<svelte:boundary>`, see [Events for PostHog](#events-for-posthog)                                  |
+| `useThumbSurvey`                                         | Not available. `posthog.capture('survey sent', …)` sends the answer.                                |
+| `posthog.init(…)` in `instrumentation-client` of Next.js | `PostHogProvider`                                                                                   |
+
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -3669,7 +3899,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -3691,6 +3921,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `MicrosoftClarity`                                                                                                                                                                                                              | `img-src`                                             | `https://*.clarity.ms https://c.bing.com`                                                                                      |
 | `CloudflareWebAnalytics`                                                                                                                                                                                                        | `script-src`                                          | `https://static.cloudflareinsights.com`                                                                                        |
 | `CloudflareWebAnalytics`                                                                                                                                                                                                        | `connect-src`                                         | `https://cloudflareinsights.com`                                                                                               |
+| `PostHogProvider`                                                                                                                                                                                                               | `script-src`, `connect-src`                           | `https://*.posthog.com`                                                                                                        |
+| `PostHogProvider` with session replay                                                                                                                                                                                           | `worker-src`                                          | `blob: data:`                                                                                                                  |
 | `Script`                                                                                                                                                                                                                        | `script-src`                                          | The host of `src`                                                                                                              |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `script-src`                                          | `https://www.youtube.com`                                                                                                      |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                             |
@@ -3738,6 +3970,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `Cal`, `getCalApi`                                                                                                                                                                                                              | `script-src`, `frame-src`                             | `https://app.cal.com`                                                                                                          |
 | `Cal`, `getCalApi`                                                                                                                                                                                                              | `style-src`                                           | `'unsafe-inline'`                                                                                                              |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `Widget` and `InstagramEmbed` with `width` or `height`, PayPal card fields with `containerStyles`, all components to which you pass `style` as text | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                              |
+
+The surveys of PostHog add their styles inline. With a nonce in `style-src`, pass it on in the `options` of `PostHogProvider`: `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }`. With a proxy of your own for PostHog, allow its host in place of `*.posthog.com`.
 
 Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonce as `dataCspNonce` in the `options`, so that the browser does not block it.
 

@@ -18,6 +18,7 @@
     "@types/leaflet": "catalog:",
     "@types/node": "catalog:",
     "leaflet": "catalog:",
+    "posthog-js": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
     "svelte-third-parties": "workspace:*",
