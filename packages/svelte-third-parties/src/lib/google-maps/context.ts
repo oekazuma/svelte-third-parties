@@ -2,7 +2,8 @@ import { getContext, setContext } from 'svelte';
 import type { SvelteMap } from 'svelte/reactivity';
 
 interface Provider {
-  load: () => Promise<google.maps.MapsLibrary>;
+  /** Loads the API too when it is not there yet. The provider reports a failure itself. */
+  load: <Name extends keyof google.maps.ImportLibraryMap>(name: Name) => Promise<google.maps.ImportLibraryMap[Name]>;
   fail: (error: unknown) => void;
   /** Whether Google has rejected the key. From then on the methods of its objects do nothing and return nothing. */
   readonly rejected: boolean;

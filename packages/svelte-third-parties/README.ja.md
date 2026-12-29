@@ -698,7 +698,7 @@ export async function load({ fetch }) {
 
 ## 操作できる Google マップ
 
-`svelte-third-parties/google-maps` は、独自のマーカーや情報ウィンドウを置ける地図を [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript) で描画します。コンポーネントの名前と prop は [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/) と同じで、`MarkerClusterer` はこのパッケージだけにあります。1 つの場所を示すだけなら、[`GoogleMapsEmbed`](#google-マップの埋め込み) や [`StaticMap`](#staticmap) のほうが軽く済みます。
+`svelte-third-parties/google-maps` は、独自のマーカーや情報ウィンドウを置ける地図を [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript) で描画し、住所の入力を補完します。コンポーネントの名前と prop は [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/) と同じで、`MarkerClusterer` と、住所の入力欄 [`PlaceAutocomplete`](#placeautocomplete) はこのパッケージだけにあります。1 つの場所を示すだけなら、[`GoogleMapsEmbed`](#google-マップの埋め込み) や [`StaticMap`](#staticmap) のほうが軽く済みます。
 
 ```svelte
 <script>
@@ -725,20 +725,20 @@ export async function load({ fetch }) {
 
 ### `APIProvider`
 
-| Prop                 | 型                         | 説明                                                                                                                         |
-| -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`             | `string`                   | 必須。API キー。訪問者からも見えるので、利用できるサイトを制限してください。                                                 |
-| `language`           | `string`                   | 地名や操作ボタンの言語。指定しなければ、Google がブラウザの言語を使います。                                                  |
-| `region`             | `string`                   | 地域。2 文字のコードで指定します。                                                                                           |
-| `version`            | `string`                   | API の[バージョン](https://developers.google.com/maps/documentation/javascript/versions)。`weekly` や `quarterly` などです。 |
-| `libraries`          | `string[]`                 | API と一緒に読み込むライブラリ。コンポーネントに必要なものは、指定しなくても読み込まれます。                                 |
-| `authReferrerPolicy` | `'origin'`                 | キーの確認のときに、ページのオリジンだけを Google に送ります。                                                               |
-| `channel`            | `number`                   | Google のレポートで使用量を分けるための、0 から 999 までの数値。                                                             |
-| `nonce`              | `string`                   | script 要素の nonce。                                                                                                        |
-| `onLoad`             | `() => void`               | API を読み込んだときに呼ばれます。                                                                                           |
-| `onError`            | `(error: unknown) => void` | コンテンツブロッカーなどで読み込みに失敗したときと、Google がキーを受け付けなかったときに呼ばれます。                        |
+| Prop                 | 型                         | 説明                                                                                                                          |
+| -------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`             | `string`                   | 必須。API キー。訪問者からも見えるので、利用できるサイトを制限してください。                                                  |
+| `language`           | `string`                   | 地名や操作ボタンの言語。指定しなければ、Google がブラウザの言語を使います。                                                   |
+| `region`             | `string`                   | 地域。2 文字のコードで指定します。                                                                                            |
+| `version`            | `string`                   | API の[バージョン](https://developers.google.com/maps/documentation/javascript/versions)。`weekly` や `quarterly` などです。  |
+| `libraries`          | `string[]`                 | API と一緒に読み込むライブラリ。コンポーネントに必要なものは、指定しなくても読み込まれます。                                  |
+| `authReferrerPolicy` | `'origin'`                 | キーの確認のときに、ページのオリジンだけを Google に送ります。                                                                |
+| `channel`            | `number`                   | Google のレポートで使用量を分けるための、0 から 999 までの数値。                                                              |
+| `nonce`              | `string`                   | script 要素の nonce。                                                                                                         |
+| `onLoad`             | `() => void`               | API を読み込んだときに呼ばれます。                                                                                            |
+| `onError`            | `(error: unknown) => void` | コンテンツブロッカーなどで読み込みに失敗したときと、Google がキーを受け付けなかったとき、場所の検索を断ったときに呼ばれます。 |
 
-API は 1 つのページで 1 回だけ読み込まれます。最初に地図を読み込んだ `APIProvider` の設定が、次にページ全体が読み込まれるまで、すべての地図に使われます。
+API は 1 つのページで 1 回だけ読み込まれます。最初に読み込んだ地図か入力欄の `APIProvider` の設定が、次にページ全体が読み込まれるまで、すべてに使われます。
 
 ### `Map`
 
@@ -893,6 +893,119 @@ API は 1 つのページで 1 回だけ読み込まれます。最初に地図�
 
 `google.maps` の型は、このパッケージに含まれています。
 
+### `PlaceAutocomplete`
+
+`PlaceAutocomplete` は、住所や場所の名前の入力を補完するテキスト欄です。[Google の入力欄](https://developers.google.com/maps/documentation/javascript/place-autocomplete-element)を使うので、候補の一覧、キーボード操作、Google が表示を求めているロゴがそろっています。地図は要りません。API キーでは、Maps JavaScript API に加えて Places API (New) を有効にしてください。
+
+```svelte
+<script>
+  import { APIProvider, PlaceAutocomplete } from 'svelte-third-parties/google-maps';
+
+  let address = $state('');
+  let place = $state.raw();
+</script>
+
+<APIProvider apiKey="XYZ">
+  <form method="POST">
+    <label for="address">住所</label>
+    <PlaceAutocomplete
+      id="address"
+      name="address"
+      includedRegionCodes={['jp']}
+      fields={['formattedAddress', 'location']}
+      onPlaceSelect={(selected) => (place = selected)}
+      bind:value={address}
+    />
+    <button>送信</button>
+  </form>
+</APIProvider>
+```
+
+はじめは、同じ大きさの普通の `<input>` が表示されます。欄が画面に近づくと API が読み込まれ、Google の入力欄に入れ替わります。訪問者が入力している間は入れ替わりません。コンテンツブロッカーが Google を止めたときは普通の欄が残り、フォームはそのまま使えます。
+
+| Prop            | 型                       | 説明                                                                                                                                                                                          |
+| --------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`         | `string`                 | 欄の文字。`bind:value` で使えます。フォームが送るのもこの文字です。                                                                                                                           |
+| `fields`        | `string[]`               | 選ばれた場所について読み込む[フィールド](https://developers.google.com/maps/documentation/javascript/place-class-data-fields)。`formattedAddress` や `location` などです。                    |
+| `onPlaceSelect` | `(place: Place) => void` | 訪問者が場所を選び、`fields` を読み込んだあとに呼ばれます。`fields` がなければ、[場所](https://developers.google.com/maps/documentation/javascript/reference/place)には `id` だけが入ります。 |
+| `loading`       | `'lazy' \| 'eager'`      | 既定値は `lazy`。最初から画面に見える欄では `eager` を使います。                                                                                                                              |
+
+`name`、`placeholder`、`maxlength`、`disabled`、`readonly` は `<input>` と同じように使えます。欄の名前は `<label>` か `aria-label` で付けてください。Google の[ほかのオプション](https://developers.google.com/maps/documentation/javascript/reference/places-widget#PlaceAutocompleteElementOptions)も prop です。`includedRegionCodes`、`includedPrimaryTypes`、`locationBias`、`locationRestriction`、`origin`、`requestedLanguage`、`requestedRegion`、`unitSystem`、`description`、`noInputIcon`、`noClearButton`、`futureOpeningBusinessesIncluded`、`pureServiceAreaBusinessesIncluded`、`internalUsageAttributionIds` を使えます。
+
+- 訪問者が場所を選ばずに入力した文字も、フォームから送られます。`required` は効きません。届いた内容はサーバーで確かめてください。
+- 読み込むフィールドには Google の料金がかかり、金額はフィールドによって違います。必要なものだけを指定してください。
+- Places API (New) が有効でないときなど、Google が場所の検索を断ったときは、`APIProvider` の `onError` が呼ばれます。
+
+`class` はグローバルな CSS で定義してください。Google の入力欄で変えられるのは、大きさ、`border`、`border-radius`、`background-color`、`color`、`color-scheme`、フォントです。ほかの部分は、`.address::part(prediction-list)` のように [`::part()`](https://developers.google.com/maps/documentation/javascript/reference/places-widget#PlaceAutocompleteElement-Parts) で指定します。欄の `color-scheme` はページに合わせます。
+
+### `useAutocompleteSuggestions`
+
+`useAutocompleteSuggestions` はデータだけを返すので、独自の入力欄と一覧に使えます。`APIProvider` の中のコンポーネントで呼んでください。
+
+```svelte
+<!-- AddressSearch.svelte（APIProvider の中で使う） -->
+<script>
+  import { useAutocompleteSuggestions } from 'svelte-third-parties/google-maps';
+
+  let text = $state('');
+  let place = $state.raw();
+
+  const search = useAutocompleteSuggestions(
+    () => text,
+    () => ({ includedRegionCodes: ['jp'] })
+  );
+
+  async function choose(suggestion) {
+    text = suggestion.placePrediction.text.text;
+    place = await search.fetchPlace(suggestion, ['formattedAddress', 'location']);
+  }
+</script>
+
+<input aria-label="住所" autocomplete="off" bind:value={text} />
+{#if search.suggestions.length}
+  <ul>
+    {#each search.suggestions as suggestion (suggestion.placePrediction.placeId)}
+      <li>
+        <button type="button" onclick={() => choose(suggestion)}>{suggestion.placePrediction.text.text}</button>
+      </li>
+    {/each}
+  </ul>
+  <img src="/google-maps-logo.svg" alt="Google Maps" height="18" />
+{/if}
+```
+
+1 つ目の関数は検索する文字を、2 つ目の関数は[リクエストのオプション](https://developers.google.com/maps/documentation/javascript/reference/autocomplete-data#AutocompleteRequest)を返します。中で使っている state が変わると、候補も更新されます。リクエストは、文字が 200 ミリ秒変わらなかったときに送られます。この時間は、3 つ目の引数の `{ debounce: 300 }` で変えられます。
+
+| 戻り値                           | 説明                                                                                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `suggestions`                    | [候補](https://developers.google.com/maps/documentation/javascript/reference/autocomplete-data#AutocompleteSuggestion)。次の候補が届くまで残ります。 |
+| `isLoading`                      | リクエストの途中かどうか。                                                                                                                           |
+| `error`                          | 最後のリクエストが失敗した理由。`APIProvider` の `onError` も呼ばれます。                                                                            |
+| `fetchPlace(suggestion, fields)` | 選ばれた場所のフィールドを読み込み、候補を消します。Google が断ると、Promise は reject されます。                                                    |
+| `resetSession()`                 | 候補を消して、新しいセッションを始めます。`fetchPlace` を使わずに検索を終えるときだけ必要です。                                                      |
+
+Google は、場所を選ぶまでのリクエストを 1 つの[セッション](https://developers.google.com/maps/documentation/javascript/place-autocomplete-data#session-tokens)にまとめて料金を計算します。セッションはこの関数が管理します。選ばれた候補の文字と、その場所の住所と名前は、欄に書き込んでも検索し直しません。
+
+Google は、Google マップの上にない候補のそばにロゴを表示することを求めています。ロゴは[ダウンロードできます](https://developers.google.com/maps/documentation/places/web-service/policies#logo-attribution)。
+
+### `useMapsLibrary`
+
+`useMapsLibrary(name)` は、[API のライブラリ](https://developers.google.com/maps/documentation/javascript/libraries)を読み込みます。地図のないページでも使えます。読み込みが終わるまで `current` は `undefined` です。
+
+```svelte
+<!-- Distance.svelte（APIProvider の中で使う） -->
+<script>
+  import { useMapsLibrary } from 'svelte-third-parties/google-maps';
+
+  let { from, to } = $props();
+
+  const geometry = useMapsLibrary('geometry');
+  const meters = $derived(geometry.current?.spherical.computeDistanceBetween(from, to));
+</script>
+
+{#if meters}<p>{Math.round(meters / 1000)} km</p>{/if}
+```
+
 ### `StaticMap`
 
 `StaticMap` は、[Maps Static API](https://developers.google.com/maps/documentation/maps-static/overview) の画像で地図を表示します。`APIProvider` も JavaScript も要らないので、`csr = false` のページでも使えます。API キーでは、この API を有効にしてください。
@@ -923,19 +1036,38 @@ API キーは URL に含まれ、誰でも見られます。使えるサイト�
 
 ### `@vis.gl/react-google-maps` からの移行
 
-| React                                        | Svelte                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `className`                                  | `class`                                                                              |
-| `useAdvancedMarkerRef()`                     | `let marker = $state.raw()` と `bind:marker`                                         |
-| `const map = useMap()`                       | `const map = useMap()` のあとに `map.current`                                        |
-| `useMapsLibrary('places')`                   | `map.current` ができたあとに、`$effect` の中で `google.maps.importLibrary('places')` |
-| `style={{ height: 400 }}`                    | `style="height: 400px"`                                                              |
-| `controlled`、`reuseMaps`                    | ありません。`center` と `zoom` は、地図をその位置に固定しません                      |
-| 自分で作った図形を渡す `polygon`、`polyline` | 同じ。最初から渡した場合だけ使われます                                               |
-| 図形の `ref`                                 | `bind:circle`、`bind:polygon`、`bind:polyline`、`bind:rectangle`                     |
-| `MVCArray` で渡すパス                        | 座標の配列                                                                           |
-| effect の中の `new MarkerClusterer(…)`       | マーカーを `MarkerClusterer` で囲む                                                  |
-| `Marker`、3D 地図                            | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください                |
+| React                                        | Svelte                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------- |
+| `className`                                  | `class`                                                               |
+| `useAdvancedMarkerRef()`                     | `let marker = $state.raw()` と `bind:marker`                          |
+| `const map = useMap()`                       | `const map = useMap()` のあとに `map.current`                         |
+| `useMapsLibrary('places')`                   | `const places = useMapsLibrary('places')` のあとに `places.current`   |
+| `style={{ height: 400 }}`                    | `style="height: 400px"`                                               |
+| `controlled`、`reuseMaps`                    | ありません。`center` と `zoom` は、地図をその位置に固定しません       |
+| 自分で作った図形を渡す `polygon`、`polyline` | 同じ。最初から渡した場合だけ使われます                                |
+| 図形の `ref`                                 | `bind:circle`、`bind:polygon`、`bind:polyline`、`bind:rectangle`      |
+| `MVCArray` で渡すパス                        | 座標の配列                                                            |
+| effect の中の `new MarkerClusterer(…)`       | マーカーを `MarkerClusterer` で囲む                                   |
+| `Marker`、3D 地図                            | ありません。`AdvancedMarker` か、`useMap()` から API を使ってください |
+
+### `react-google-autocomplete` と `use-places-autocomplete` からの移行
+
+どちらも、Google が 2025 年 3 月から新しい利用者に提供していない古い API を使っています。このパッケージは後継の API を使うので、API キーで Places API (New) を有効にしてください。
+
+| React                                                | Svelte                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<Autocomplete apiKey="…" />`                        | `APIProvider` の中の `PlaceAutocomplete`。`apiKey` は `APIProvider` に渡します                                                                                                                                                                                         |
+| `onPlaceSelected`                                    | `onPlaceSelect`                                                                                                                                                                                                                                                        |
+| `options={{ fields }}`                               | `fields`。名前は新しい API のものを使います（`formattedAddress`、`location`、`displayName`、`addressComponents`）。指定しなければ何も読み込まれません                                                                                                                  |
+| `componentRestrictions: { country: 'jp' }`           | `includedRegionCodes={['jp']}`                                                                                                                                                                                                                                         |
+| `types`                                              | `includedPrimaryTypes`。[新しい API の種類](https://developers.google.com/maps/documentation/javascript/place-types)を使います。`react-google-autocomplete` は `types` がないと市区町村だけを探します。同じにするには `includedPrimaryTypes={['(cities)']}` を渡します |
+| `place.formatted_address`、`place.geometry.location` | `place.formattedAddress`、`place.location`                                                                                                                                                                                                                             |
+| `usePlacesWidget`                                    | 自分の `<input>` の代わりに `PlaceAutocomplete`                                                                                                                                                                                                                        |
+| `usePlacesAutocompleteService`                       | `useAutocompleteSuggestions`                                                                                                                                                                                                                                           |
+| `usePlacesAutocomplete({ requestOptions })`          | `useAutocompleteSuggestions(() => text, () => requestOptions)`                                                                                                                                                                                                         |
+| `setValue(text, false)`、`clearSuggestions()`        | `fetchPlace` のあとは不要                                                                                                                                                                                                                                              |
+| `suggestions.data`、`description`                    | `search.suggestions`、`placePrediction.text.text`                                                                                                                                                                                                                      |
+| `getGeocode`、`getLatLng`、`getDetails`              | `search.fetchPlace(suggestion, ['location'])`                                                                                                                                                                                                                          |
 
 ## Leaflet の地図
 
@@ -3363,11 +3495,11 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `InstagramEmbed`                                                                                                                                                                                                                     | `frame-src`                                           | `https://www.instagram.com`                                                                                                          |
 | `events` か `getPlayer()` を使う `VimeoEmbed`                                                                                                                                                                                        | `script-src`                                          | `https://player.vimeo.com`                                                                                                           |
 | `GoogleMapsEmbed`                                                                                                                                                                                                                    | `frame-src`                                           | `https://www.google.com`                                                                                                             |
-| `Map`                                                                                                                                                                                                                                | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                                               |
-| `Map`                                                                                                                                                                                                                                | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:`                          |
-| `Map`                                                                                                                                                                                                                                | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                                                    |
-| `Map`                                                                                                                                                                                                                                | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                                                       |
-| `Map`                                                                                                                                                                                                                                | `font-src`                                            | `https://fonts.gstatic.com`                                                                                                          |
+| `Map`, `PlaceAutocomplete`, `useAutocompleteSuggestions`, `useMapsLibrary`                                                                                                                                                           | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                                               |
+| `Map`, `PlaceAutocomplete`                                                                                                                                                                                                           | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:`                          |
+| `Map`, `PlaceAutocomplete`, `useAutocompleteSuggestions`, `useMapsLibrary`                                                                                                                                                           | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                                                    |
+| `Map`, `PlaceAutocomplete`                                                                                                                                                                                                           | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                                                       |
+| `Map`, `PlaceAutocomplete`                                                                                                                                                                                                           | `font-src`                                            | `https://fonts.gstatic.com`                                                                                                          |
 | `Map`                                                                                                                                                                                                                                | `frame-src`                                           | `https://*.google.com`                                                                                                               |
 | `Map`                                                                                                                                                                                                                                | `worker-src`                                          | `blob:`                                                                                                                              |
 | `Map` のベクター地図                                                                                                                                                                                                                 | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                                                 |

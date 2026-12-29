@@ -22,12 +22,13 @@ interface PageGlobals {
 }
 
 /** A page can load the API only once, whatever the options are. */
-let current: { url: string; library: Promise<google.maps.MapsLibrary> } | undefined;
+let current: { url: string; ready: Promise<void> } | undefined;
 
 /** Set when Google does not accept the key, which leaves the API useless until the page is loaded again. */
 let rejection: Error | undefined;
 
-export function loadMapsApi(options: ApiOptions, nonce?: string): Promise<google.maps.MapsLibrary> {
+/** Resolves when `google.maps.importLibrary` exists. */
+export function loadMapsApi(options: ApiOptions, nonce?: string): Promise<void> {
   if (rejection) return Promise.reject(rejection);
 
   const url = new URL('https://maps.googleapis.com/maps/api/js');
@@ -52,15 +53,15 @@ export function loadMapsApi(options: ApiOptions, nonce?: string): Promise<google
     );
   }
   if (!current) {
-    const library = importMaps(url, nonce);
-    current = { url: url.href, library };
-    // So that the next map tries again
-    library.catch(() => (current = undefined));
+    const ready = prepareMaps(url, nonce);
+    current = { url: url.href, ready };
+    // So that the next component tries again
+    ready.catch(() => (current = undefined));
   }
-  return current.library;
+  return current.ready;
 }
 
-async function importMaps(url: URL, nonce?: string) {
+async function prepareMaps(url: URL, nonce?: string) {
   const page = window as unknown as PageGlobals;
   const maps = ((page.google ??= {}).maps ??= {});
   // The page may load the API in its own way too.
@@ -73,9 +74,10 @@ async function importMaps(url: URL, nonce?: string) {
       );
     });
   }
-  return google.maps.importLibrary('maps') as Promise<google.maps.MapsLibrary>;
 }
 
+export const importLibrary = <Name extends keyof google.maps.ImportLibraryMap>(name: Name) =>
+  google.maps.importLibrary(name);
 export const importMarker = () => google.maps.importLibrary('marker') as Promise<google.maps.MarkerLibrary>;
 
 let rejectionListeners: Set<(error: Error) => void> | undefined;
