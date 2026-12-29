@@ -121,6 +121,24 @@ test('counts no page twice without the automatic page views', async ({ page }) =
   await expect.poll(() => reports(page)).toEqual([view('next'), view('first')]);
 });
 
+test('counts the page once that the visitor has come back to before the script', async ({ page }) => {
+  const release = await holdScript(page);
+  await page.goto('/fathom?manual', { waitUntil: 'commit' });
+  for (const name of ['Next', 'First', 'Next']) await go(page, name);
+  release();
+  await expect.poll(() => reports(page)).toEqual([view('next')]);
+  await go(page, 'First');
+  await expect.poll(() => reports(page)).toEqual([view('next'), view('first')]);
+});
+
+test('counts the page that is open when the script arrives, also without another call', async ({ page }) => {
+  const release = await holdScript(page);
+  await page.goto('/fathom?once', { waitUntil: 'commit' });
+  await go(page, 'Next');
+  release();
+  await expect.poll(() => reports(page)).toEqual([view('next')]);
+});
+
 test('waits for the trigger, and the calls with it', async ({ page }) => {
   await page.goto('/fathom?later');
   await expect(scripts(page)).toHaveCount(0);
@@ -156,14 +174,34 @@ test('warns when there is no component, and goes on', async ({ page }) => {
   await expect.poll(() => reports(page)).toEqual([view('first')]);
 });
 
-test('works with the tag that a page has of its own', async ({ page }) => {
-  await page.route('**/fathom', async (route) => {
+/** Gives the page a tag of its own. */
+const addTag = (page: Page, attributes = '') =>
+  page.route(/\/fathom(\?|$)/, async (route) => {
     const response = await route.fetch();
-    const own = `<script src="${SCRIPT}" data-site="OWN" defer></script>`;
+    const own = `<script src="${SCRIPT}" data-site="OWN" ${attributes} defer></script>`;
     await route.fulfill({ response, body: (await response.text()).replace('<head>', `<head>${own}`) });
   });
+
+test('works with the tag that a page has of its own', async ({ page }) => {
+  await addTag(page);
   await page.goto('/fathom');
   await expect.poll(async () => (await reports(page)).length).toBe(2);
   expect(await reports(page)).toContainEqual(view('first', 'OWN'));
   await expect(scripts(page)).toHaveCount(1);
 });
+
+for (const [name, address, attributes, expected] of [
+  ['without automatic page views', '/fathom', 'data-auto="false"', [early, view('next', 'OWN')]],
+  ['with automatic page views', '/fathom?manual', '', [view('next', 'OWN')]]
+] as const) {
+  test(`counts a page once with a tag of its own ${name}, whatever the component says`, async ({ page }) => {
+    await addTag(page, attributes);
+    const release = await holdScript(page);
+    await page.goto(address, { waitUntil: 'commit' });
+    await go(page, 'Next');
+    release();
+    await expect.poll(() => reports(page)).toEqual(expected);
+    await go(page, 'First');
+    await expect.poll(() => reports(page)).toEqual([...expected, view('first', 'OWN')]);
+  });
+}

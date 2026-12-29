@@ -355,17 +355,17 @@ The functions have the names and arguments of [`fathom-client`](https://github.c
 
 Calls from before the script wait for it. When a content blocker stops the script, they do nothing.
 
-| Prop                                 | Type                            | Description                                                                                                                                |
-| ------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `siteId`                             | `string`                        | Required. ID of your site in Fathom.                                                                                                       |
-| `auto`                               | `boolean`                       | With `false` the first page is not counted by itself. Default: `true`.                                                                     |
-| `canonical`                          | `boolean`                       | With `false` Fathom reports the address of the page, not that of its `<link rel="canonical">`. Default: `true`.                            |
-| `honorDNT`                           | `boolean`                       | Sends nothing when the browser asks not to be tracked.                                                                                     |
-| `includedDomains`, `excludedDomains` | `string[]`                      | Hosts to count, or not to count. The [firewall](https://usefathom.com/docs/script/firewall) of your site in Fathom can do the same.        |
-| `spa`                                | `'auto' \| 'history' \| 'hash'` | Counts navigations, see above. Useful in apps without SvelteKit whose router reports no navigations.                                       |
-| `url`                                | `string`                        | URL of the script. Default: `https://cdn.usefathom.com/script.js`.                                                                         |
-| `trigger`                            | `'idle' \| 'interaction'`       | Loads the script later, see [Load the scripts later](#load-the-scripts-later). The script has only a few KB, so most sites do not need it. |
-| `nonce`                              | `string`                        | CSP nonce for the script element.                                                                                                          |
+| Prop                                 | Type                            | Description                                                                                                                                                    |
+| ------------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `siteId`                             | `string`                        | Required. ID of your site in Fathom.                                                                                                                           |
+| `auto`                               | `boolean`                       | With `false` Fathom does not count the first page by itself. Then leave out the condition on `type` above, so that `trackPageview` counts it. Default: `true`. |
+| `canonical`                          | `boolean`                       | With `false` Fathom reports the address of the page, not that of its `<link rel="canonical">`. Default: `true`.                                                |
+| `honorDNT`                           | `boolean`                       | Sends nothing when the browser asks not to be tracked.                                                                                                         |
+| `includedDomains`, `excludedDomains` | `string[]`                      | Hosts to count, or not to count. The [firewall](https://usefathom.com/docs/script/firewall) of your site in Fathom can do the same.                            |
+| `spa`                                | `'auto' \| 'history' \| 'hash'` | Counts navigations, see above. Useful in apps without SvelteKit whose router reports no navigations.                                                           |
+| `url`                                | `string`                        | URL of the script. Default: `https://cdn.usefathom.com/script.js`.                                                                                             |
+| `trigger`                            | `'idle' \| 'interaction'`       | Loads the script later, see [Load the scripts later](#load-the-scripts-later). The script has only a few KB, so most sites do not need it.                     |
+| `nonce`                              | `string`                        | CSP nonce for the script element.                                                                                                                              |
 
 - Fathom counts visits on `localhost` and on previews of your site too, unless its firewall or the props above leave them out.
 - When the page already has the script of Fathom, `FathomAnalytics` uses that one with its settings.

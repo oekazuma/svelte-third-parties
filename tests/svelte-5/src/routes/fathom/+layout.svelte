@@ -9,7 +9,8 @@
 
   const has = (name: string) => page.url.searchParams.has(name);
   const trigger = has('later') ? ('interaction' as const) : undefined;
-  const manual = has('manual');
+  const once = has('once');
+  const manual = once || has('manual');
   const options = has('options')
     ? {
         url: 'https://stats.example.com/script.js',
@@ -28,7 +29,7 @@
   if (page.url.searchParams.has('load')) Fathom.load('MADEUP', { spa: 'hash' });
 
   afterNavigate(({ type }) => {
-    if (type !== 'enter' || manual) Fathom.trackPageview();
+    if (type === 'enter' ? manual : !once) Fathom.trackPageview();
   });
 </script>
 

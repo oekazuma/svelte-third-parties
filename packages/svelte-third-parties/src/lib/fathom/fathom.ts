@@ -50,7 +50,9 @@ const getFathom = () => (globalThis as { fathom?: Record<keyof Fathom, (...args:
 
 const tracker = createTracker('Fathom', () => Boolean(getFathom()));
 
-let automatic = true;
+const SELECTOR = 'script[data-site][src$="/script.js"]';
+
+let pending = 0;
 
 export function initFathom({
   siteId,
@@ -65,7 +67,6 @@ export function initFathom({
   nonce
 }: FathomProps): () => void {
   tracker.announce();
-  automatic = auto;
 
   const attributes = {
     nonce,
@@ -77,7 +78,7 @@ export function initFathom({
     'data-excluded-domains': excludedDomains,
     'data-spa': spa
   };
-  return tracker.load('script[data-site][src$="/script.js"]', new URL(url, document.baseURI), attributes, trigger);
+  return tracker.load(SELECTOR, new URL(url, document.baseURI), attributes, trigger);
 }
 
 /** Loads Fathom. The component `FathomAnalytics` does the same. */
@@ -94,10 +95,12 @@ const call =
 
 export const trackPageview: Fathom['trackPageview'] = async (options) => {
   if (!options && !getFathom()) {
-    const address = globalThis.location?.href;
+    const latest = ++pending;
     await tracker.settled();
-    // Fathom takes the address from the page. It counts the one of now by itself, or another call does it.
-    if (automatic || location.href !== address) return;
+    // Fathom takes the address from the page, so all calls that have waited mean the page of now. It counts that one
+    // by itself, unless its script says otherwise. This can be a script of the page, with other settings.
+    if (latest !== pending || !getFathom()) return;
+    if (document.querySelector<HTMLScriptElement>(SELECTOR)?.dataset.auto !== 'false') return;
   }
   call('trackPageview')(options);
 };

@@ -130,7 +130,7 @@ Render `<PlausibleProvider src="https://plausible.io/js/pa-….js" />`, `<UmamiA
 
 - Leave `data-umami-event` attributes and `plausible-event-…` classes as they are.
 - Remove an `afterNavigate` that sends a page view to Plausible or Umami, because both count client-side navigations by themselves. Keep it when the snippet turns that off (`autoCapturePageviews: false`, `data-auto-track="false"`, `script.manual.js`).
-- Fathom needs one in SvelteKit: `afterNavigate(({ type }) => { if (type !== 'enter') trackPageview(); })` in the root layout, in place of `data-spa`, which counts the former page when the pages have a `<link rel="canonical">`. Without SvelteKit, call `trackPageview()` where the router reports a new page, or keep `data-spa` as the prop `spa`.
+- Fathom needs one in SvelteKit: `afterNavigate(({ type }) => { if (type !== 'enter') trackPageview(); })` in the root layout, in place of `data-spa`, which counts the former page when the pages have a `<link rel="canonical">`. With `auto={false}`, leave out the condition on `type`, or the first page is not counted. Without SvelteKit, call `trackPageview()` where the router reports a new page, or keep `data-spa` as the prop `spa`.
 - Clarity forgets `Clarity.setTag(…)` and `Clarity.identify(…)` at each navigation, so call them in `afterNavigate`, or after each change of the page in the router of the app. For consent follow the section "Consent for Clarity" of the README, and ask the user for the default as in step 2.
 - A site that is proxied through Cloudflare, or on Cloudflare Pages, needs no component: tell the user to turn Web Analytics on in the dashboard.
 - Keep `@plausible-analytics/tracker` when the project uses it.
