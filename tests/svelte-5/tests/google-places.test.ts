@@ -266,6 +266,15 @@ test.describe('PlaceAutocomplete', () => {
     await expect(field(page)).toHaveJSProperty('value', 'Osaka');
   });
 
+  test('gives no place to a page that removes the field at once', async ({ page }) => {
+    await page.goto('/googlePlaces?once');
+    await field(page).getByRole('textbox').fill('Osaka');
+    await click(page, 'Osaka Castle');
+    await expect(field(page)).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await expect(log(page)).toHaveText('load, input');
+  });
+
   test('follows the value of the page, the button that empties it, and the reset of the form', async ({ page }) => {
     await page.goto('/googlePlaces');
     await expect(field(page)).toBeVisible();
@@ -383,6 +392,17 @@ test.describe('useAutocompleteSuggestions', () => {
     await search(page).fill('Nara');
     await expect(items(page)).toHaveCount(2);
     expect(await tokens(page)).toEqual([1, 2, 3]);
+  });
+
+  test('asks nothing when the options change before the details of a choice arrive', async ({ page }) => {
+    await change(page, (page) => (page.delays = { 'Osaka-Castle': 500 }));
+    await search(page).fill('Osaka');
+    await click(page, 'Osaka Castle');
+    await click(page, 'United States');
+    await expect(page.getByTestId('chosen')).toHaveText('formattedAddress of Osaka-Castle');
+    await page.waitForTimeout(300);
+    expect(await inputs(page)).toEqual(['Osaka']);
+    await expect(items(page)).toHaveCount(0);
   });
 
   test('looks up a chosen text again in a new search', async ({ page }) => {

@@ -130,6 +130,7 @@
     async function select({ placePrediction }: google.maps.places.PlacePredictionSelectEvent) {
       // At once, because a page that changes this text still wants the place
       flushSync(() => (value = element.value));
+      if (!element.isConnected) return;
       const place = (latest = placePrediction.toPlace());
       try {
         if (fields?.length) await place.fetchFields({ fields });

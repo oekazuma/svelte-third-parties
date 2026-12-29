@@ -12,9 +12,11 @@
   const add = (entry: string) => entries.push(entry);
   const fail = (error: unknown) => add('error ' + (error as Error).message.replace('svelte-third-parties: ', ''));
 
-  // A page that changes the text of the field
+  // Pages that change the text of the field, or remove the field, at the moment of the choice
   $effect(() => {
-    if (page.url.searchParams.has('short') && address.includes(' ')) address = address.split(' ')[0];
+    if (!address.includes(' ')) return;
+    if (page.url.searchParams.has('short')) address = address.split(' ')[0];
+    if (page.url.searchParams.has('once')) shown = false;
   });
 
   function submit(event: SubmitEvent) {

@@ -38,7 +38,7 @@ export function useAutocompleteSuggestions(
 
   // Google charges for each request on its own when a session goes on after the choice of a place, and does not say so
   let sessionToken: google.maps.places.AutocompleteSessionToken | undefined;
-  /** What the page may write into the field after a choice. */
+  /** What the field may contain after a choice: the text from before it, and what the page may write. */
   let chosen: unknown[] = [];
 
   /** Ends the wait for the current request, or the one before it. */
@@ -60,14 +60,16 @@ export function useAutocompleteSuggestions(
       if (canceled) return;
       suggestions = answer.suggestions;
       error = undefined;
+      isLoading = false;
     } catch (reason) {
       if (canceled) return;
+      const known = error;
       suggestions = [];
-      // Not for each letter
-      if (!error) provider.fail(reason);
       error = reason;
+      isLoading = false;
+      // Not for each letter
+      if (!known) provider.fail(reason);
     }
-    isLoading = false;
   }
 
   $effect(() => {
@@ -107,7 +109,7 @@ export function useAutocompleteSuggestions(
     async fetchPlace({ placePrediction }, fields) {
       if (!placePrediction) throw new Error('svelte-third-parties: this suggestion has no place');
       resetSession();
-      chosen = [placePrediction.text.text];
+      chosen = [untrack(input), placePrediction.text.text];
       const place = placePrediction.toPlace();
       await place.fetchFields({ fields });
       chosen.push(place.formattedAddress, place.displayName);
