@@ -698,7 +698,7 @@ Every mode also takes `center`, `zoom`, `maptype`, `language` and `region`. `tra
 
 ## Interactive Google Maps
 
-`svelte-third-parties/google-maps` draws maps with your own markers and info windows, using the [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript). The components have the same names and props as those of [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/), and there is a `MarkerClusterer` in addition. To show one place without content of your own, [`GoogleMapsEmbed`](#google-maps-embed) and [`StaticMap`](#staticmap) are lighter.
+`svelte-third-parties/google-maps` draws maps with your own markers and info windows and completes addresses, using the [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript). The components have the same names and props as those of [`@vis.gl/react-google-maps`](https://visgl.github.io/react-google-maps/), and there are a `MarkerClusterer` and a field for addresses, [`PlaceAutocomplete`](#placeautocomplete), in addition. To show one place without content of your own, [`GoogleMapsEmbed`](#google-maps-embed) and [`StaticMap`](#staticmap) are lighter.
 
 ```svelte
 <script>
@@ -725,20 +725,20 @@ The API loads and the map is created when it comes near the viewport. Google cha
 
 ### `APIProvider`
 
-| Prop                 | Type                       | Description                                                                                                                  |
-| -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`             | `string`                   | Required. Your API key. It is visible to visitors, so restrict it to your site.                                              |
-| `language`           | `string`                   | Language of the labels and controls. By default Google uses the language of the browser.                                     |
-| `region`             | `string`                   | Region, as a two-letter code.                                                                                                |
-| `version`            | `string`                   | [Version](https://developers.google.com/maps/documentation/javascript/versions) of the API, such as `weekly` or `quarterly`. |
-| `libraries`          | `string[]`                 | Libraries to load together with the API. The components load what they need by themselves.                                   |
-| `authReferrerPolicy` | `'origin'`                 | Sends only the origin of the page to Google when it checks the key.                                                          |
-| `channel`            | `number`                   | Number from 0 to 999 that separates the usage in the reports of Google.                                                      |
-| `nonce`              | `string`                   | Nonce for the script element.                                                                                                |
-| `onLoad`             | `() => void`               | Runs when the API has loaded.                                                                                                |
-| `onError`            | `(error: unknown) => void` | Runs when the API fails to load, for example because of a content blocker, and when Google does not accept the key.          |
+| Prop                 | Type                       | Description                                                                                                                                       |
+| -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`             | `string`                   | Required. Your API key. It is visible to visitors, so restrict it to your site.                                                                   |
+| `language`           | `string`                   | Language of the labels and controls. By default Google uses the language of the browser.                                                          |
+| `region`             | `string`                   | Region, as a two-letter code.                                                                                                                     |
+| `version`            | `string`                   | [Version](https://developers.google.com/maps/documentation/javascript/versions) of the API, such as `weekly` or `quarterly`.                      |
+| `libraries`          | `string[]`                 | Libraries to load together with the API. The components load what they need by themselves.                                                        |
+| `authReferrerPolicy` | `'origin'`                 | Sends only the origin of the page to Google when it checks the key.                                                                               |
+| `channel`            | `number`                   | Number from 0 to 999 that separates the usage in the reports of Google.                                                                           |
+| `nonce`              | `string`                   | Nonce for the script element.                                                                                                                     |
+| `onLoad`             | `() => void`               | Runs when the API has loaded.                                                                                                                     |
+| `onError`            | `(error: unknown) => void` | Runs when the API fails to load, for example because of a content blocker, and when Google does not accept the key or refuses to look for places. |
 
-A page loads the API only once. The options of the `APIProvider` whose map loads first apply to all maps until the next full page load.
+A page loads the API only once. The options of the `APIProvider` whose map or field loads it first apply to all of them until the next full page load.
 
 ### `Map`
 
@@ -893,6 +893,119 @@ The other [options of the API](https://developers.google.com/maps/documentation/
 
 The package brings the types of `google.maps`.
 
+### `PlaceAutocomplete`
+
+`PlaceAutocomplete` is a text field that completes addresses and names of places. It uses the [field of Google](https://developers.google.com/maps/documentation/javascript/place-autocomplete-element), which brings the list of suggestions, the keyboard controls and the logo that Google asks for. It needs no map. Enable the Places API (New) for the key, besides the Maps JavaScript API.
+
+```svelte
+<script>
+  import { APIProvider, PlaceAutocomplete } from 'svelte-third-parties/google-maps';
+
+  let address = $state('');
+  let place = $state.raw();
+</script>
+
+<APIProvider apiKey="XYZ">
+  <form method="POST">
+    <label for="address">Address</label>
+    <PlaceAutocomplete
+      id="address"
+      name="address"
+      includedRegionCodes={['jp']}
+      fields={['formattedAddress', 'location']}
+      onPlaceSelect={(selected) => (place = selected)}
+      bind:value={address}
+    />
+    <button>Send</button>
+  </form>
+</APIProvider>
+```
+
+First the component shows a plain `<input>` of the same size. The API loads when the field comes near the viewport, and then the field of Google takes its place, but never while the visitor is typing. When a content blocker stops Google, the plain field stays, and the form still works.
+
+| Prop            | Type                     | Description                                                                                                                                                                                          |
+| --------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`         | `string`                 | The text of the field, for `bind:value`. It is also what a form sends.                                                                                                                               |
+| `fields`        | `string[]`               | [Fields](https://developers.google.com/maps/documentation/javascript/place-class-data-fields) to load for the chosen place, such as `formattedAddress` and `location`.                               |
+| `onPlaceSelect` | `(place: Place) => void` | Runs when the visitor has chosen a place and its `fields` have loaded. Without `fields`, the [place](https://developers.google.com/maps/documentation/javascript/reference/place) has only its `id`. |
+| `loading`       | `'lazy' \| 'eager'`      | Default: `lazy`. Use `eager` when the field is above the fold.                                                                                                                                       |
+
+`name`, `placeholder`, `maxlength`, `disabled` and `readonly` work as for an `<input>`. Give the field a name with a `<label>` or `aria-label`. The other [options of Google](https://developers.google.com/maps/documentation/javascript/reference/places-widget#PlaceAutocompleteElementOptions) are props too: `includedRegionCodes`, `includedPrimaryTypes`, `locationBias`, `locationRestriction`, `origin`, `requestedLanguage`, `requestedRegion`, `unitSystem`, `description`, `noInputIcon`, `noClearButton`, `futureOpeningBusinessesIncluded`, `pureServiceAreaBusinessesIncluded` and `internalUsageAttributionIds`.
+
+- A form also sends text that the visitor has typed without choosing a place, and `required` has no effect. Check on the server what arrives.
+- Google charges for the fields that you load, and some cost more than others, so name only what you need.
+- When Google refuses to look for places, for example because the Places API (New) is not enabled, `onError` of `APIProvider` runs.
+
+The class must be in global CSS. For the field of Google it can change the size, `border`, `border-radius`, `background-color`, `color`, `color-scheme` and the font. The rest is reachable with [`::part()`](https://developers.google.com/maps/documentation/javascript/reference/places-widget#PlaceAutocompleteElement-Parts), as in `.address::part(prediction-list)`. The field has the `color-scheme` of the page.
+
+### `useAutocompleteSuggestions`
+
+`useAutocompleteSuggestions` gives you only the data, for a field and a list of your own. Call it in a component inside of `APIProvider`.
+
+```svelte
+<!-- AddressSearch.svelte, for use inside of APIProvider -->
+<script>
+  import { useAutocompleteSuggestions } from 'svelte-third-parties/google-maps';
+
+  let text = $state('');
+  let place = $state.raw();
+
+  const search = useAutocompleteSuggestions(
+    () => text,
+    () => ({ includedRegionCodes: ['jp'] })
+  );
+
+  async function choose(suggestion) {
+    text = suggestion.placePrediction.text.text;
+    place = await search.fetchPlace(suggestion, ['formattedAddress', 'location']);
+  }
+</script>
+
+<input aria-label="Address" autocomplete="off" bind:value={text} />
+{#if search.suggestions.length}
+  <ul>
+    {#each search.suggestions as suggestion (suggestion.placePrediction.placeId)}
+      <li>
+        <button type="button" onclick={() => choose(suggestion)}>{suggestion.placePrediction.text.text}</button>
+      </li>
+    {/each}
+  </ul>
+  <img src="/google-maps-logo.svg" alt="Google Maps" height="18" />
+{/if}
+```
+
+The first function returns the text to look for, the second one the [options of the request](https://developers.google.com/maps/documentation/javascript/reference/autocomplete-data#AutocompleteRequest). When a state in them changes, the suggestions follow. The request waits until the text has not changed for 200 milliseconds. Pass `{ debounce: 300 }` as the third argument to change that.
+
+| Result                           | Description                                                                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `suggestions`                    | The [suggestions](https://developers.google.com/maps/documentation/javascript/reference/autocomplete-data#AutocompleteSuggestion). They stay until the next ones arrive. |
+| `isLoading`                      | Whether a request is running.                                                                                                                                            |
+| `error`                          | Why the last request failed. `onError` of `APIProvider` runs too.                                                                                                        |
+| `fetchPlace(suggestion, fields)` | Loads the fields of the chosen place, and removes the suggestions. The promise rejects when Google refuses.                                                              |
+| `resetSession()`                 | Removes the suggestions and starts a new session. Only needed when the visitor finishes without `fetchPlace`.                                                            |
+
+Google puts the requests up to the choice of a place together as one [session](https://developers.google.com/maps/documentation/javascript/place-autocomplete-data#session-tokens) when it charges for them. The function takes care of the sessions. The text of the chosen suggestion, the address and the name of its place are not looked up again when you write them into the field.
+
+Google requires its logo next to suggestions that are not on a Google map. You can [download it](https://developers.google.com/maps/documentation/places/web-service/policies#logo-attribution).
+
+### `useMapsLibrary`
+
+`useMapsLibrary(name)` loads one of the [libraries of the API](https://developers.google.com/maps/documentation/javascript/libraries), also on a page without a map. `current` is `undefined` until it is there.
+
+```svelte
+<!-- Distance.svelte, for use inside of APIProvider -->
+<script>
+  import { useMapsLibrary } from 'svelte-third-parties/google-maps';
+
+  let { from, to } = $props();
+
+  const geometry = useMapsLibrary('geometry');
+  const meters = $derived(geometry.current?.spherical.computeDistanceBetween(from, to));
+</script>
+
+{#if meters}<p>{Math.round(meters / 1000)} km</p>{/if}
+```
+
 ### `StaticMap`
 
 `StaticMap` shows a map as an image of the [Maps Static API](https://developers.google.com/maps/documentation/maps-static/overview). It needs no `APIProvider` and no JavaScript, so it also works with `csr = false`. Enable that API for the key.
@@ -923,19 +1036,38 @@ The key is a part of the URL and visible to everyone, so [restrict it](https://d
 
 ### Migrating from `@vis.gl/react-google-maps`
 
-| React                                         | Svelte                                                                           |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| `className`                                   | `class`                                                                          |
-| `useAdvancedMarkerRef()`                      | `let marker = $state.raw()` and `bind:marker`                                    |
-| `const map = useMap()`                        | `const map = useMap()`, then `map.current`                                       |
-| `useMapsLibrary('places')`                    | `google.maps.importLibrary('places')` in an `$effect`, once `map.current` exists |
-| `style={{ height: 400 }}`                     | `style="height: 400px"`                                                          |
-| `controlled`, `reuseMaps`                     | Not available. `center` and `zoom` do not hold the map in place                  |
-| `polygon` and `polyline` with your own object | The same, when the object is there from the start                                |
-| `ref` of a shape                              | `bind:circle`, `bind:polygon`, `bind:polyline` or `bind:rectangle`               |
-| A path as an `MVCArray`                       | An array of points                                                               |
-| `new MarkerClusterer(…)` in an effect         | `MarkerClusterer` around the markers                                             |
-| `Marker` and 3D maps                          | Not available. Use `AdvancedMarker`, or the API through `useMap()`               |
+| React                                         | Svelte                                                             |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| `className`                                   | `class`                                                            |
+| `useAdvancedMarkerRef()`                      | `let marker = $state.raw()` and `bind:marker`                      |
+| `const map = useMap()`                        | `const map = useMap()`, then `map.current`                         |
+| `useMapsLibrary('places')`                    | `const places = useMapsLibrary('places')`, then `places.current`   |
+| `style={{ height: 400 }}`                     | `style="height: 400px"`                                            |
+| `controlled`, `reuseMaps`                     | Not available. `center` and `zoom` do not hold the map in place    |
+| `polygon` and `polyline` with your own object | The same, when the object is there from the start                  |
+| `ref` of a shape                              | `bind:circle`, `bind:polygon`, `bind:polyline` or `bind:rectangle` |
+| A path as an `MVCArray`                       | An array of points                                                 |
+| `new MarkerClusterer(…)` in an effect         | `MarkerClusterer` around the markers                               |
+| `Marker` and 3D maps                          | Not available. Use `AdvancedMarker`, or the API through `useMap()` |
+
+### Migrating from `react-google-autocomplete` and `use-places-autocomplete`
+
+Both use an older API, which Google has not offered to new customers since March 2025. The components here use its successor, so enable the Places API (New) for the key.
+
+| React                                                | Svelte                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<Autocomplete apiKey="…" />`                        | `PlaceAutocomplete` inside of `APIProvider`, which has the `apiKey`                                                                                                                                                                                                 |
+| `onPlaceSelected`                                    | `onPlaceSelect`                                                                                                                                                                                                                                                     |
+| `options={{ fields }}`                               | `fields`, with the names of the new API: `formattedAddress`, `location`, `displayName`, `addressComponents`. Name them always: nothing is loaded by default                                                                                                         |
+| `componentRestrictions: { country: 'jp' }`           | `includedRegionCodes={['jp']}`                                                                                                                                                                                                                                      |
+| `types`                                              | `includedPrimaryTypes`, with the [types of the new API](https://developers.google.com/maps/documentation/javascript/place-types). `react-google-autocomplete` looks only for cities when it has no `types`: pass `includedPrimaryTypes={['(cities)']}` to keep that |
+| `place.formatted_address`, `place.geometry.location` | `place.formattedAddress`, `place.location`                                                                                                                                                                                                                          |
+| `usePlacesWidget`                                    | `PlaceAutocomplete` in place of your `<input>`                                                                                                                                                                                                                      |
+| `usePlacesAutocompleteService`                       | `useAutocompleteSuggestions`                                                                                                                                                                                                                                        |
+| `usePlacesAutocomplete({ requestOptions })`          | `useAutocompleteSuggestions(() => text, () => requestOptions)`                                                                                                                                                                                                      |
+| `setValue(text, false)`, `clearSuggestions()`        | Not needed after `fetchPlace`                                                                                                                                                                                                                                       |
+| `suggestions.data`, `description`                    | `search.suggestions`, `placePrediction.text.text`                                                                                                                                                                                                                   |
+| `getGeocode`, `getLatLng`, `getDetails`              | `search.fetchPlace(suggestion, ['location'])`                                                                                                                                                                                                                       |
 
 ## Leaflet maps
 
@@ -3363,11 +3495,11 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `InstagramEmbed`                                                                                                                                                                                                                | `frame-src`                                           | `https://www.instagram.com`                                                                                                    |
 | `VimeoEmbed` with `events` or `getPlayer()`                                                                                                                                                                                     | `script-src`                                          | `https://player.vimeo.com`                                                                                                     |
 | `GoogleMapsEmbed`                                                                                                                                                                                                               | `frame-src`                                           | `https://www.google.com`                                                                                                       |
-| `Map`                                                                                                                                                                                                                           | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                                         |
-| `Map`                                                                                                                                                                                                                           | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:`                    |
-| `Map`                                                                                                                                                                                                                           | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                                              |
-| `Map`                                                                                                                                                                                                                           | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                                                 |
-| `Map`                                                                                                                                                                                                                           | `font-src`                                            | `https://fonts.gstatic.com`                                                                                                    |
+| `Map`, `PlaceAutocomplete`, `useAutocompleteSuggestions`, `useMapsLibrary`                                                                                                                                                      | `script-src`                                          | `https://*.googleapis.com https://*.gstatic.com blob:`                                                                         |
+| `Map`, `PlaceAutocomplete`                                                                                                                                                                                                      | `img-src`                                             | `https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com data:`                    |
+| `Map`, `PlaceAutocomplete`, `useAutocompleteSuggestions`, `useMapsLibrary`                                                                                                                                                      | `connect-src`                                         | `https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:`                                              |
+| `Map`, `PlaceAutocomplete`                                                                                                                                                                                                      | `style-src`                                           | `'unsafe-inline' https://fonts.googleapis.com`                                                                                 |
+| `Map`, `PlaceAutocomplete`                                                                                                                                                                                                      | `font-src`                                            | `https://fonts.gstatic.com`                                                                                                    |
 | `Map`                                                                                                                                                                                                                           | `frame-src`                                           | `https://*.google.com`                                                                                                         |
 | `Map`                                                                                                                                                                                                                           | `worker-src`                                          | `blob:`                                                                                                                        |
 | `Map` as a vector map                                                                                                                                                                                                           | `script-src`                                          | `'wasm-unsafe-eval'`                                                                                                           |

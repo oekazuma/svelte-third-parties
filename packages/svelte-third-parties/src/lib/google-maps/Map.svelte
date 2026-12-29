@@ -77,7 +77,7 @@
   onMount(() => {
     let removed = false;
     const load = () =>
-      provider.load().then(
+      provider.load('maps').then(
         (result) => {
           if (!removed) library = result;
         },
