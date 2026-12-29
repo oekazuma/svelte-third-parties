@@ -309,9 +309,209 @@ The other [options of Umami](https://umami.is/docs/tracker-configuration) are pr
 - Client-side navigations are counted. In development, SvelteKit warns once with `history_api_conflict`, see [Plausible](#plausible).
 - A page can have one website ID. When the page already has the script of Umami, `UmamiAnalytics` uses that one with its settings.
 
+## Fathom
+
+`FathomAnalytics` loads [Fathom](https://usefathom.com) during hydration. Fathom counts only the first page by itself, so call `trackPageview` after each navigation:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { FathomAnalytics, trackPageview } from 'svelte-third-parties/fathom';
+
+  let { children } = $props();
+
+  // `enter` is the first page, which Fathom counts itself
+  afterNavigate(({ type }) => {
+    if (type !== 'enter') trackPageview();
+  });
+</script>
+
+<FathomAnalytics siteId="ABCDEFGH" />
+
+{@render children()}
+```
+
+With the option `spa` Fathom counts navigations itself, but it does not suit SvelteKit. It counts as soon as the address changes. A page with a `<link rel="canonical">` still has that of the former page then, so Fathom counts the former page again. It also counts links to a part of the same page, and [shallow routing](https://svelte.dev/docs/kit/shallow-routing).
+
+The functions have the names and arguments of [`fathom-client`](https://github.com/derrickreimer/fathom-client):
+
+```svelte
+<script>
+  import { trackEvent } from 'svelte-third-parties/fathom';
+</script>
+
+<button onclick={() => trackEvent('Sign up', { _value: 100 })}>Sign up</button>
+```
+
+| Function                                        | Description                                                                                                                  |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `trackEvent(name, { _value })`                  | Sends an [event](https://usefathom.com/docs/events/overview). `_value` is an amount in cents.                                |
+| `trackPageview({ url, referrer })`              | Counts a page view, without arguments that of the current page.                                                              |
+| `setSite(siteId)`                               | Sends everything from now on to another site.                                                                                |
+| `blockTrackingForMe()`, `enableTrackingForMe()` | Turns the tracking off in this browser, and on again, for example for your own visits. Fathom confirms both with an `alert`. |
+| `isTrackingEnabled()`                           | Returns `false` after `blockTrackingForMe()`.                                                                                |
+| `load(siteId, options)`                         | Loads Fathom without the component. The options are the props below, apart from `siteId`, `trigger` and `nonce`.             |
+
+Calls from before the script wait for it. When a content blocker stops the script, they do nothing.
+
+| Prop                                 | Type                            | Description                                                                                                                                |
+| ------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `siteId`                             | `string`                        | Required. ID of your site in Fathom.                                                                                                       |
+| `auto`                               | `boolean`                       | With `false` the first page is not counted by itself. Default: `true`.                                                                     |
+| `canonical`                          | `boolean`                       | With `false` Fathom reports the address of the page, not that of its `<link rel="canonical">`. Default: `true`.                            |
+| `honorDNT`                           | `boolean`                       | Sends nothing when the browser asks not to be tracked.                                                                                     |
+| `includedDomains`, `excludedDomains` | `string[]`                      | Hosts to count, or not to count. The [firewall](https://usefathom.com/docs/script/firewall) of your site in Fathom can do the same.        |
+| `spa`                                | `'auto' \| 'history' \| 'hash'` | Counts navigations, see above. Useful in apps without SvelteKit whose router reports no navigations.                                       |
+| `url`                                | `string`                        | URL of the script. Default: `https://cdn.usefathom.com/script.js`.                                                                         |
+| `trigger`                            | `'idle' \| 'interaction'`       | Loads the script later, see [Load the scripts later](#load-the-scripts-later). The script has only a few KB, so most sites do not need it. |
+| `nonce`                              | `string`                        | CSP nonce for the script element.                                                                                                          |
+
+- Fathom counts visits on `localhost` and on previews of your site too, unless its firewall or the props above leave them out.
+- When the page already has the script of Fathom, `FathomAnalytics` uses that one with its settings.
+
+### Migrating from `fathom-client`
+
+Import from `svelte-third-parties/fathom`, also with `import * as Fathom`. All functions and options have the same names. `Fathom.load()` may stay where it is, or becomes the component.
+
+- Replace the code that calls `trackPageview` after a change of the route with `afterNavigate`, as above.
+- A `trackPageview()` without arguments from before the script does not count the page a second time. With `auto` off it counts the page that is open when the script arrives.
+
+## Microsoft Clarity
+
+`MicrosoftClarity` loads [Microsoft Clarity](https://clarity.microsoft.com), which records visits and draws heatmaps, during hydration. Take the project ID from the settings of your project in Clarity:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { MicrosoftClarity } from 'svelte-third-parties/clarity';
+
+  let { children } = $props();
+</script>
+
+<MicrosoftClarity projectId="XXXXXXXXXX" />
+
+{@render children()}
+```
+
+`Clarity` has the functions of [`@microsoft/clarity`](https://www.npmjs.com/package/@microsoft/clarity). Calls from before the script wait for it:
+
+```svelte
+<script>
+  import { Clarity } from 'svelte-third-parties/clarity';
+</script>
+
+<button onclick={() => Clarity.event('signup')}>Sign up</button>
+```
+
+| Function                                                             | Description                                                                                                 |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `event(name)`                                                        | Sends an event of your own.                                                                                 |
+| `setTag(key, value)`                                                 | Adds a tag to filter by. `value` is a string or an array of strings.                                        |
+| `identify(customId, customSessionId?, customPageId?, friendlyName?)` | Gives the visitor an ID of yours. Clarity hashes `customId`, and shows `friendlyName` as it is.             |
+| `upgrade(reason)`                                                    | Asks Clarity to record this session before others.                                                          |
+| `consentV2({ ad_Storage, analytics_Storage })`                       | Tells Clarity what the visitor chose, `granted` or `denied` for each. Without an argument both are granted. |
+| `consent(allowed)`                                                   | The former version of `consentV2`, which Microsoft plans to deprecate.                                      |
+| `init(projectId)`                                                    | Loads Clarity without the component.                                                                        |
+
+Clarity starts a new page at each client-side navigation, without the tags and identifiers of the former one. Set those that belong to every page in `afterNavigate`, which also runs for the first page:
+
+```svelte
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { Clarity } from 'svelte-third-parties/clarity';
+
+  let { data } = $props();
+
+  afterNavigate(() => {
+    if (data.user) Clarity.identify(data.user.id);
+    Clarity.setTag('plan', data.user?.plan ?? 'none');
+  });
+</script>
+```
+
+| Prop             | Type                      | Description                                                                     |
+| ---------------- | ------------------------- | ------------------------------------------------------------------------------- |
+| `projectId`      | `string`                  | Required. ID of your project in Clarity.                                        |
+| `defaultConsent` | `'granted' \| 'denied'`   | Consent to assume until the visitor chooses, see [below](#consent-for-clarity). |
+| `trigger`        | `'idle' \| 'interaction'` | Loads the script later, see [Load the scripts later](#load-the-scripts-later).  |
+| `nonce`          | `string`                  | CSP nonce for the script element.                                               |
+
+- A wrong project ID causes no error. Look in the network panel of the browser for requests to `clarity.ms/collect`.
+- A page can have one project. Clarity ignores a second one.
+- Clarity hides sensitive content of the page in its recordings. For more, set [`data-clarity-mask="true"`](https://learn.microsoft.com/clarity/setup-and-installation/clarity-masking) on an element.
+- Microsoft does not allow Clarity on sites for people under the age of 18.
+- In development, SvelteKit warns once with `history_api_conflict`, see [Plausible](#plausible).
+
+### Consent for Clarity
+
+For visitors from the European Economic Area, the United Kingdom and Switzerland, Clarity needs [their consent](https://learn.microsoft.com/clarity/setup-and-installation/clarity-consent-api-v2) to work in full. Set `defaultConsent="denied"` and call `Clarity.consentV2` with the choice:
+
+```svelte
+<script>
+  import { Clarity, MicrosoftClarity } from 'svelte-third-parties/clarity';
+
+  const tell = (state) => Clarity.consentV2({ ad_Storage: 'denied', analytics_Storage: state });
+
+  // Runs before Clarity starts, so the first page already follows a saved choice
+  $effect.pre(() => {
+    const saved = localStorage.getItem('clarity');
+    if (saved) tell(saved);
+  });
+
+  function choose(state) {
+    localStorage.setItem('clarity', state);
+    tell(state);
+  }
+</script>
+
+<MicrosoftClarity projectId="XXXXXXXXXX" defaultConsent="denied" />
+
+<button onclick={() => choose('granted')}>Accept analytics</button>
+<button onclick={() => choose('denied')}>Reject analytics</button>
+```
+
+- With denied consent Clarity still records, without cookies and without connecting the pages of a visit. To load nothing before the visitor agrees, render the component inside `{#if}`.
+- When cookies are on in the settings of your project, Clarity writes one at the start and removes it at once, also with `defaultConsent="denied"`. Turn them off there to prevent it. Clarity then sets them only after consent.
+- Clarity also follows the [consent mode](#consent-mode) of Google when the page uses it, and a `granted` there wins over a `denied` of `consentV2`. Tell both the same.
+
+### Migrating from `@microsoft/clarity`
+
+Change the import to `import { Clarity } from 'svelte-third-parties/clarity'`. All functions have the same names and arguments. `Clarity.init()` may stay where it is, or becomes the component.
+
+## Cloudflare Web Analytics
+
+`CloudflareWebAnalytics` loads [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/), which counts visits and measures how fast your pages are.
+
+You do not need it when your site is proxied through Cloudflare or runs on Cloudflare Pages. Turn Web Analytics on in the dashboard there, and Cloudflare adds the script by itself. For other sites, take the token from the snippet that Cloudflare shows in "Manage site":
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { CloudflareWebAnalytics } from 'svelte-third-parties/cloudflare-web-analytics';
+
+  let { children } = $props();
+</script>
+
+<CloudflareWebAnalytics token="XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" />
+
+{@render children()}
+```
+
+| Prop      | Type                      | Description                                                                    |
+| --------- | ------------------------- | ------------------------------------------------------------------------------ |
+| `token`   | `string`                  | Required. Token of your site in Cloudflare Web Analytics.                      |
+| `spa`     | `boolean`                 | With `false` only the first page is counted. Default: `true`.                  |
+| `trigger` | `'idle' \| 'interaction'` | Loads the script later, see [Load the scripts later](#load-the-scripts-later). |
+| `nonce`   | `string`                  | CSP nonce for the script element.                                              |
+
+- Client-side navigations are counted, also those that change only the hash.
+- Cloudflare Web Analytics has no events of your own, so there is no function for them.
+- When the page already has the script of Cloudflare, `CloudflareWebAnalytics` adds nothing.
+
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -364,6 +564,7 @@ All Meta pixels on a page share one script. When their triggers differ, the firs
 - To limit a default to some regions, pass an array, such as `[{ analytics_storage: 'denied', region: ['NO', 'DE'] }, { analytics_storage: 'granted' }]`.
 - Set `wait_for_update` to the milliseconds the tags should wait for a consent banner that loads later.
 - With denied consent the tags still load and send pings without cookies. To load nothing before the visitor agrees, render the component inside `{#if}`.
+- Microsoft Clarity follows `updateConsent` too, but not `defaultConsent`, see [Consent for Clarity](#consent-for-clarity).
 
 ## Consent for the pixels
 
@@ -3446,7 +3647,7 @@ They also take these handlers:
   import Script from 'svelte-third-parties/script';
 </script>
 
-<Script src="https://cdn.usefathom.com/script.js" data-site="ABCDEFGH" data-spa="auto" trigger="idle" />
+<Script src="https://example.com/widget.js" data-site="ABCDEFGH" trigger="idle" />
 ```
 
 | Prop       | Type                                 | Description                                                                                                                |
@@ -3468,7 +3669,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -3484,6 +3685,12 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `PlausibleProvider`                                                                                                                                                                                                             | `script-src`, `connect-src`                           | `https://plausible.io`                                                                                                         |
 | `UmamiAnalytics`                                                                                                                                                                                                                | `script-src`                                          | `https://cloud.umami.is`                                                                                                       |
 | `UmamiAnalytics`                                                                                                                                                                                                                | `connect-src`                                         | `https://gateway.umami.is`                                                                                                     |
+| `FathomAnalytics`                                                                                                                                                                                                               | `script-src`, `img-src`, `connect-src`                | `https://cdn.usefathom.com`                                                                                                    |
+| `MicrosoftClarity`                                                                                                                                                                                                              | `script-src`                                          | `https://www.clarity.ms https://scripts.clarity.ms`                                                                            |
+| `MicrosoftClarity`                                                                                                                                                                                                              | `connect-src`                                         | `https://*.clarity.ms`                                                                                                         |
+| `MicrosoftClarity`                                                                                                                                                                                                              | `img-src`                                             | `https://*.clarity.ms https://c.bing.com`                                                                                      |
+| `CloudflareWebAnalytics`                                                                                                                                                                                                        | `script-src`                                          | `https://static.cloudflareinsights.com`                                                                                        |
+| `CloudflareWebAnalytics`                                                                                                                                                                                                        | `connect-src`                                         | `https://cloudflareinsights.com`                                                                                               |
 | `Script`                                                                                                                                                                                                                        | `script-src`                                          | The host of `src`                                                                                                              |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `script-src`                                          | `https://www.youtube.com`                                                                                                      |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                             |
@@ -3540,7 +3747,7 @@ The button of `GoogleLogin` takes its nonce from the first `<script>` that has o
 
 For `Adsense`, Google supports only a [strict policy](https://support.google.com/adsense/answer/16283098), with a nonce and `'strict-dynamic'` in `script-src`. It names no hosts, because they change over time.
 
-If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With another `src` for Plausible or Umami, allow its host in `script-src` and `connect-src`, or in `connect-src` that of `endpoint` or `hostUrl`. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With a Google Maps key of your own in the `AddressElement` of Stripe, allow `https://maps.googleapis.com` in `script-src` and `connect-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
+If you set `gtmScriptUrl`, `gaScriptUrl` or `scriptUrl`, allow the host of that URL. With another `src` for Plausible or Umami, allow its host in `script-src` and `connect-src`, or in `connect-src` that of `endpoint` or `hostUrl`. With another `url` for Fathom, allow its host in place of `cdn.usefathom.com`. With a Cal.com of your own, allow the host of `embedJsUrl` in `script-src` and that of `calOrigin` in `frame-src`. With a Google Maps key of your own in the `AddressElement` of Stripe, allow `https://maps.googleapis.com` in `script-src` and `connect-src`. With `useRecaptchaNet`, allow `www.recaptcha.net` in place of `www.google.com`. TikTok can use more hosts, depending on the region and the settings of the pixel, so check the console of the browser for blocked requests. A script that you load with `Script` can need more sources, which its service documents. The tags you configure in Google Tag Manager or Google Analytics need [sources of their own](https://developers.google.com/tag-platform/security/guides/csp).
 
 ## Migrating from `@next/third-parties`
 
