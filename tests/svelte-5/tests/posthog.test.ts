@@ -274,6 +274,7 @@ test('takes over new options, and starts only once', async ({ page }) => {
   await expect(output(page, 'flags')).toHaveText(LOADED);
   await click(page, 'Toggle');
   await expect(output(page, 'flags')).toBeHidden();
+  await click(page, 'Capture');
   await click(page, 'Toggle');
   await expect(output(page, 'flags')).toHaveText(LOADED);
   await click(page, 'Capture');
@@ -281,7 +282,7 @@ test('takes over new options, and starts only once', async ({ page }) => {
   await click(page, 'Capture');
   await expect
     .poll(() => events('Click').map(({ host }) => host))
-    .toEqual(['posthog.example.com', 'other.example.com']);
+    .toEqual(['posthog.example.com', 'posthog.example.com', 'other.example.com']);
   expect(warnings.filter((text) => /posthog/i.test(text))).toEqual([]);
 
   // JSON has no regular expressions, so a comparison as text can miss them
@@ -289,7 +290,7 @@ test('takes over new options, and starts only once', async ({ page }) => {
   await click(page, 'Capture');
   await expect
     .poll(() => events('Click').map(({ properties }) => properties.autocapture))
-    .toEqual(['/nothing/', '/nothing/', '/everything/']);
+    .toEqual(['/nothing/', '/nothing/', '/nothing/', '/everything/']);
 });
 
 test('works with a client of the page', async ({ page }) => {

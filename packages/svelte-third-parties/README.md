@@ -558,7 +558,7 @@ PostHog can count navigations by itself, but in SvelteKit it does so before the 
 
 ### Events for PostHog
 
-`posthog` has all functions of [`posthog-js`](https://posthog.com/docs/libraries/js/usage). You can also call them outside of components. When a `PostHogProvider` is on the page, calls wait until PostHog has loaded. Without one they are dropped:
+`posthog` has all functions of [`posthog-js`](https://posthog.com/docs/libraries/js/usage). You can also call them outside of components. Until PostHog has loaded, calls wait when a `PostHogProvider` is on the page, and are dropped when there is none:
 
 ```svelte
 <script>
@@ -570,7 +570,7 @@ PostHog can count navigations by itself, but in SvelteKit it does so before the 
 
 - A call that waits returns nothing. Before you read a value such as `posthog.get_distinct_id()`, check `posthog.__loaded`, also in an event handler.
 - An event that waits keeps its time and the address of its page. A page view still gets the title of the page that is open when PostHog starts.
-- For PostHog the visit begins on the page that is open when it starts. With `trigger="interaction"` that is the second page when the first click opens a link, and the campaign in the address of the first one is lost. Leave `trigger` out when you measure campaigns.
+- For PostHog the visit begins on the page that is open when it starts. When the visitor has gone on to another page before, the campaign in the address of the first one is lost. With `trigger="interaction"` a first tap on a link can be enough for that, so leave `trigger` out when you measure campaigns.
 - `usePostHog()` returns the same functions, or the `client` of the provider when it has one. Call it during the initialization of a component.
 - Do not import `posthog-js` itself for this. It would become part of the first scripts, and in SvelteKit its functions can be missing on the server.
 
@@ -715,6 +715,7 @@ Then pass on what the visitor chooses:
 
 - PostHog remembers the choice for later visits.
 - Events from before the consent are dropped.
+- To stop PostHog after a consent, call `posthog.opt_out_capturing()`. It goes on when you only remove the `PostHogProvider`.
 - PostHog still asks its server for settings and flags. To contact it only after the consent, put the provider into `{#if}`, and the pages beside it, not inside. The pages cannot use the components and functions for feature flags then, because those need the provider around them.
 
 ### PostHog through your own domain
