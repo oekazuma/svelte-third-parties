@@ -16,6 +16,7 @@
     "cloudflare-web-analytics",
     "fathom-analytics",
     "posthog",
+    "mixpanel",
     "feature-flags",
     "analytics-proxy",
     "google-maps",
@@ -71,6 +72,7 @@
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@types/leaflet": "catalog:",
     "leaflet": "catalog:",
+    "mixpanel-browser": "catalog:",
     "posthog-js": "catalog:",
     "publint": "catalog:",
     "svelte": "catalog:",
@@ -84,6 +86,7 @@
     "@stripe/stripe-js": ">=10.3.0 <11.0.0",
     "@types/leaflet": "^1.9.0",
     "leaflet": "^1.9.0",
+    "mixpanel-browser": "^2.85.0",
     "posthog-js": "^1.336.0",
     "svelte": "^5.0.0"
   },
@@ -95,6 +98,9 @@
       "optional": true
     },
     "leaflet": {
+      "optional": true
+    },
+    "mixpanel-browser": {
       "optional": true
     },
     "posthog-js": {
@@ -157,6 +163,10 @@
     "./meta": {
       "types": "./dist/meta/index.d.ts",
       "svelte": "./dist/meta/index.js"
+    },
+    "./mixpanel": {
+      "types": "./dist/mixpanel/index.d.ts",
+      "svelte": "./dist/mixpanel/index.js"
     },
     "./paypal": {
       "types": "./dist/paypal/index.d.ts",

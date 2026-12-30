@@ -740,6 +740,140 @@ PostHog は遷移を自動で数えられますが、SvelteKit では新しい�
 | `useThumbSurvey`                                         | ありません。回答は `posthog.capture('survey sent', …)` で送ります。                                                 |
 | Next.js の `instrumentation-client` の `posthog.init(…)` | `PostHogProvider`                                                                                                   |
 
+## Mixpanel
+
+`MixpanelProvider` は [Mixpanel](https://mixpanel.com) を起動します。ページビュー、イベント、機能フラグ、セッションの録画に使えます。公式の `mixpanel-browser` の 2.85.0 以上を使うので、このパッケージと一緒にインストールしてください。
+
+```sh
+npm install mixpanel-browser
+```
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { mixpanel, MixpanelProvider } from 'svelte-third-parties/mixpanel';
+
+  let { children } = $props();
+
+  afterNavigate(() => {
+    mixpanel.track_pageview();
+  });
+</script>
+
+<MixpanelProvider token="YOUR_PROJECT_TOKEN">
+  {@render children()}
+</MixpanelProvider>
+```
+
+Mixpanel は遷移を自動で数えられますが、SvelteKit では新しいページが表示される前に数えるため、前のページのタイトルが送られます。そこで上の例では、`afterNavigate` でページビューを送っています。SvelteKit を使わない場合は、ルーターが新しいページを知らせるところで `mixpanel.track_pageview()` を呼びます。ルーターのないページでは、代わりに `config` で `track_pageview: true` を指定してください。
+
+| Prop       | 型                        | 説明                                                                                                                                                                                                           |
+| ---------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`    | `string`                  | `mixpanel` を使わない場合は必須。Mixpanel のプロジェクトのトークン。1 つのページでは、最初のトークンが使われ続けます。                                                                                         |
+| `config`   | `Partial<Config>`         | Mixpanel の[設定](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#library-configuration)。変えると新しい値が反映されます。中の関数だけを変えた場合は反映されません。                           |
+| `mixpanel` | `Mixpanel`                | `token` と `config` の代わりに渡す、自分で起動した `mixpanel-browser` のインスタンス。このパッケージからインポートする `mixpanel` からは使えないので、[`useMixpanel`](#mixpanel-のイベント) を使ってください。 |
+| `trigger`  | `'idle' \| 'interaction'` | Mixpanel の読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                                                             |
+
+- ブラウザは、ページの表示後に約 45 kB を読み込みます。録画用の部分は別に約 100 kB あり、セッションを録画するときだけ読み込みます。どちらも Mixpanel の CDN ではなく、自分のサイトから届きます。サーバーでは実行されません。
+- EU のプロジェクトでは、`config` に `api_host: 'https://api-eu.mixpanel.com'` を指定します。インドのプロジェクトでは `'https://api-in.mixpanel.com'` です。指定しないと、データは Mixpanel に捨てられます。
+- クリックなどのイベントを自動で送るには、`autocapture: { pageview: false }` を指定します。`autocapture: true` では、どのページも 2 回数えられます。
+
+### Mixpanel のイベント
+
+`mixpanel` には [`mixpanel-browser`](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript) のすべての関数があり、コンポーネントの外でも呼べます。Mixpanel の読み込みが終わるまでの呼び出しは、ページに `MixpanelProvider` があれば読み込みを待ち、なければ捨てられます。
+
+```svelte
+<script>
+  import { mixpanel } from 'svelte-third-parties/mixpanel';
+</script>
+
+<button onclick={() => mixpanel.track('Sign up', { plan: 'pro' })}>登録する</button>
+```
+
+- 読み込みを待つイベントには、呼んだときの時刻とページのアドレスが入ります。ページビューには、そのときのタイトルも入ります。
+- 読み込みを待つ呼び出しは値を返しません。`mixpanel.get_distinct_id()` は、読み込みが終わるまで `undefined` です。早く読みたい値は、`config` の `loaded` で受け取ってください。書き方は `loaded: (mixpanel) => (id = mixpanel.get_distinct_id())` です。
+- Mixpanel は、起動したときに開いているページのアドレスからキャンペーンの情報を読みます。`trigger="interaction"` では、最初にリンクをタップしただけで失われることがあるので、キャンペーンを計測するときは `trigger` を付けないでください。
+- `useMixpanel()` は同じ関数を返します。プロバイダーに `mixpanel` を渡した場合は、そのインスタンスを返します。コンポーネントの初期化中に呼んでください。
+- この用途で `mixpanel-browser` を直接インポートしないでください。ブラウザがライブラリ全体を余分に読み込みます。そのインスタンスは起動していないので、関数を呼ぶとエラーになります。
+- ブラウザで「Do Not Track」を有効にしている訪問者については、イベントを送りません。送るには `ignore_dnt: true` を指定します。`flags: true` のときは、フラグの問い合わせだけは送られます。それも止めるには、[同意を待つ設定](#mixpanel-の同意)にしてください。
+
+### Mixpanel の機能フラグ
+
+`config` に `flags: true` を指定すると使えます。フラグを読むときは、値がない場合に使う値も渡します。
+
+```svelte
+<script>
+  import { mixpanel } from 'svelte-third-parties/mixpanel';
+
+  const checkout = mixpanel.flags.get_variant_value('checkout', 'control');
+</script>
+
+{#await checkout then variant}
+  {#if variant === 'new'}
+    <NewCheckout />
+  {:else}
+    <Checkout />
+  {/if}
+{/await}
+```
+
+- `get_variant_value`、`is_enabled`、`get_variant`、`get_all_variants` は、Mixpanel の読み込みと応答を待ちます。読み込めないときや、コンテンツブロッカーに止められたときは、渡した値になります。`trigger` を付けた場合は、その条件が満たされるのも待ちます。
+- 名前が `_sync` で終わる関数は、すぐに値を返します。フラグが届くまでは、渡した値です。
+- 一度受け取った値は、あとから変わりません。`mixpanel.identify(…)` のあとは、もう一度読んでください。
+
+### Mixpanel の同意
+
+`consent_mode: 'require_consent'` を指定すると、訪問者が同意するまで何も保存せず、何も送りません。
+
+```svelte
+<MixpanelProvider token="YOUR_PROJECT_TOKEN" config={{ consent_mode: 'require_consent' }}>
+  {@render children()}
+</MixpanelProvider>
+```
+
+そのうえで、訪問者の選択を伝えます。
+
+```svelte
+<script>
+  import { mixpanel } from 'svelte-third-parties/mixpanel';
+
+  function accept() {
+    mixpanel.opt_in_tracking();
+    // 今開いているページ
+    mixpanel.track_pageview();
+  }
+</script>
+
+<button onclick={accept}>アクセス解析を許可する</button>
+<button onclick={() => mixpanel.opt_out_tracking()}>アクセス解析を拒否する</button>
+```
+
+- Mixpanel は選択を次の訪問でも覚えています。
+- 同意の前のイベントは送られません。
+- このモードは Mixpanel の起動時に決まります。あとから `consent_mode` を変えても反映されません。
+- 同意の前は、どのフラグも渡した値になり、読むたびに Mixpanel がコンソールにエラーを出します。`opt_in_tracking()` のあとで、もう一度読んでください。
+- 同意のあとで計測を止めるには、`mixpanel.opt_out_tracking()` を呼びます。`MixpanelProvider` を外しただけでは止まりません。
+- `opt_out_tracking_by_default: true` でもイベントは送りませんが、Cookie は設定されます。`flags: true` のときは、フラグの問い合わせも送られます。
+
+### Mixpanel のセッションの録画
+
+録画する訪問の割合を、`config` の `record_sessions_percent` で指定します。`mixpanel.start_session_recording()` と `mixpanel.stop_session_recording()` で、録画を始めたり止めたりすることもできます。録画に含めない文字の指定など、ほかの設定は [Mixpanel の説明](https://docs.mixpanel.com/docs/session-replay/session-replay-web)を見てください。
+
+### 自分のドメインを通して Mixpanel を使う
+
+コンテンツブロッカーは Mixpanel への通信を止めます。`createProxy` は Mixpanel に対応していません。[自分で用意したプロキシ](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#tracking-via-proxy)を使う場合は、`api_host` にそのアドレスを指定してください。ファイルは自分のサイトから届くので、`lib_base_path` は要りません。Mixpanel のパス `/track/` は、どのドメインでもブロックリストの対象です。`api_routes` で別の名前に変えてください。指定した内容で全体が置き換わるので、`track`、`engage`、`groups`、`record`、`flags`、`settings` のすべてを渡します。
+
+### `mixpanel-browser` と React 用ライブラリからの移行
+
+| 移行前                                                     | `svelte-third-parties/mixpanel`                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `mixpanel.init('TOKEN', { … })`                            | `<MixpanelProvider token="TOKEN" config={{ … }}>`                                                   |
+| `import mixpanel from 'mixpanel-browser'`                  | `import { mixpanel } from 'svelte-third-parties/mixpanel'`。使っているすべてのファイルで変えます。  |
+| `track_pageview: true` か `'full-url'`                     | 上の例のように、`afterNavigate` の中で `mixpanel.track_pageview()`                                  |
+| `react-mixpanel-browser` の `useMixpanel()`                | `useMixpanel()`。`undefined` にはなりません。                                                       |
+| プロバイダーの `name`、または `mixpanel.init(…, 'second')` | 2 つ目のプロジェクトは `mixpanel-browser` で自分で起動し、`init` が返す値を `mixpanel` に渡します。 |
+
 ## 自分のドメインを通すアクセス解析
 
 コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog への通信が自分のサイトを通ります。サイトの Cookie や認証情報は渡しません。サーバーで動くため、`adapter-static` では使えません。
@@ -800,7 +934,7 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`MixpanelProvider`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -3958,7 +4092,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`MixpanelProvider`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -3982,6 +4116,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `CloudflareWebAnalytics`                                                                                                                                                                                                             | `connect-src`                                         | `https://cloudflareinsights.com`                                                                                                     |
 | `PostHogProvider`                                                                                                                                                                                                                    | `script-src`、`connect-src`                           | `https://*.posthog.com`                                                                                                              |
 | セッションの録画を使う `PostHogProvider`                                                                                                                                                                                             | `worker-src`                                          | `blob: data:`                                                                                                                        |
+| `MixpanelProvider`                                                                                                                                                                                                                   | `connect-src`                                         | `https://*.mixpanel.com`                                                                                                             |
 | `Script`                                                                                                                                                                                                                             | `script-src`                                          | `src` のホスト                                                                                                                       |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `script-src`                                          | `https://www.youtube.com`                                                                                                            |
 | `YouTubeEmbed`                                                                                                                                                                                                                       | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                                   |
@@ -4030,7 +4165,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `Cal`、`getCalApi`                                                                                                                                                                                                                   | `style-src`                                           | `'unsafe-inline'`                                                                                                                    |
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`width` か `height` を使う `Widget` と `InstagramEmbed`、`containerStyles` を使う PayPal のカードの入力欄、`style` を文字列で渡すすべてのコンポーネント | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                                    |
 
-PostHog のアンケートは、スタイルをインラインで追加します。`style-src` に nonce を使っている場合は、`PostHogProvider` の `options` で渡してください。書き方は `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }` です。PostHog に自分のプロキシを使う場合は、`*.posthog.com` の代わりにそのホストを許可します。
+PostHog のアンケートは、スタイルをインラインで追加します。`style-src` に nonce を使っている場合は、`PostHogProvider` の `options` で渡してください。書き方は `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }` です。PostHog に自分のプロキシを使う場合は、`*.posthog.com` の代わりにそのホストを許可します。Mixpanel の `*.mixpanel.com` も同じです。
 
 [`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog に必要なのは、それぞれのホストではなく `'self'` です。
 
