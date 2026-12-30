@@ -17,6 +17,7 @@
     "fathom-analytics",
     "posthog",
     "feature-flags",
+    "analytics-proxy",
     "google-maps",
     "address-autocomplete",
     "google-adsense",
@@ -172,6 +173,10 @@
     "./posthog": {
       "types": "./dist/posthog/index.d.ts",
       "svelte": "./dist/posthog/index.js"
+    },
+    "./proxy": {
+      "types": "./dist/proxy/index.d.ts",
+      "default": "./dist/proxy/index.js"
     },
     "./script": {
       "types": "./dist/script/index.d.ts",

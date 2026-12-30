@@ -261,7 +261,7 @@ The second argument of `plausible()` can have these options:
 Import `PlausibleProvider` and `usePlausible` from `svelte-third-parties/plausible`. `PlausibleProvider` is no default export here. Coming from version 3, follow its [migration guide](https://github.com/4lejandrito/next-plausible/blob/master/MIGRATION.md) for the options.
 
 - `enabled` is `true` by default. `next-plausible` turns itself off outside of production, which this package cannot detect. Pass a condition of your own when you need that.
-- There is no `withPlausibleProxy`. Set up a [proxy](https://plausible.io/docs/proxy/introduction) on your server or host, and pass its addresses as `src` and as `endpoint` in `init`.
+- `withPlausibleProxy` becomes [`createProxy`](#analytics-through-your-own-domain), which takes the same options as `plausible`. Pass its paths to `PlausibleProvider` as `src` and as `endpoint` in `init`, because the component does not know them.
 - The attributes in `scriptProps` have their HTML names, for example `crossorigin`.
 
 ## Umami
@@ -308,6 +308,7 @@ The other [options of Umami](https://umami.is/docs/tracker-configuration) are pr
 - Umami counts visits on `localhost` and on previews of your site too. Set `domains` to the hosts that count, for example `domains={['example.com', 'www.example.com']}`.
 - Client-side navigations are counted. In development, SvelteKit warns once with `history_api_conflict`, see [Plausible](#plausible).
 - A page can have one website ID. When the page already has the script of Umami, `UmamiAnalytics` uses that one with its settings.
+- To send the requests through your site, see [Analytics through your own domain](#analytics-through-your-own-domain).
 
 ## Fathom
 
@@ -720,7 +721,7 @@ Then pass on what the visitor chooses:
 
 ### PostHog through your own domain
 
-Content blockers stop requests to PostHog. To send them through your domain, follow the [guide of PostHog for SvelteKit](https://posthog.com/docs/advanced/proxy/sveltekit), and set `api_host` to the path or host of your proxy and `ui_host` to `https://us.posthog.com` or `https://eu.posthog.com`.
+Content blockers stop requests to PostHog. In SvelteKit, [`createProxy`](#analytics-through-your-own-domain) sends them through your site, but block lists that know the paths of PostHog still stop its events. With a [proxy of another kind](https://posthog.com/docs/advanced/proxy), set `api_host` to its address and `ui_host` to `https://us.posthog.com` or `https://eu.posthog.com`.
 
 ### Session replay with SvelteKit
 
@@ -738,6 +739,64 @@ Import from `svelte-third-parties/posthog`, and turn `import posthog from 'posth
 | `PostHogErrorBoundary`, `setupReactErrorHandler`         | `<svelte:boundary>`, see [Events for PostHog](#events-for-posthog)                                  |
 | `useThumbSurvey`                                         | Not available. `posthog.capture('survey sent', …)` sends the answer.                                |
 | `posthog.init(…)` in `instrumentation-client` of Next.js | `PostHogProvider`                                                                                   |
+
+## Analytics through your own domain
+
+Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami and PostHog through your site. It passes on no cookies and no credentials of your site. It runs on your server, so it does not work with `adapter-static`.
+
+```js
+// src/hooks.server.js
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({
+  plausible: {
+    src: 'https://plausible.io/js/pa-XXXXX.js',
+    scriptPath: '/tide/script.js',
+    apiPath: '/tide/event'
+  },
+  umami: { path: '/fern' },
+  posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' }
+});
+```
+
+Leave out what you do not use. Then give the components these paths:
+
+```svelte
+<PlausibleProvider src="/tide/script.js" init={{ endpoint: '/tide/event' }} />
+<UmamiAnalytics websiteId="…" src="/fern/script.js" hostUrl="/fern" />
+<PostHogProvider apiKey="phc_…" options={{ api_host: '/harbor', ui_host: 'https://eu.posthog.com' }}>
+  {@render children()}
+</PostHogProvider>
+```
+
+Choose names of your own for the paths. Block lists know names such as `/plausible`, `/umami` and `/ingest`.
+
+| Option                 | Type     | Description                                                                                    |
+| ---------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `plausible.src`        | `string` | Required. URL of the script from the settings of your site. The events go to the same host.    |
+| `plausible.scriptPath` | `string` | Path of the script on your site. Default: `/js/script.js`.                                     |
+| `plausible.apiPath`    | `string` | Path on your site that takes the events. Default: `/api/event`.                                |
+| `umami.path`           | `string` | Required. The script is at `<path>/script.js`, and the events go to `<path>/api/send`.         |
+| `umami.src`            | `string` | URL of the script of your own instance. Default: that of Umami Cloud.                          |
+| `posthog.path`         | `string` | Required. Everything below this path goes to PostHog.                                          |
+| `posthog.api_host`     | `string` | Required. The `api_host` that you would use without the proxy, also that of your own instance. |
+
+If you have another `handle` hook, put the proxy before it:
+
+```js
+import { sequence } from '@sveltejs/kit/hooks';
+
+export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHandle);
+```
+
+- On paths like these, the lists EasyList, EasyPrivacy and uBlock Origin's own for privacy let Plausible and Umami through. They still stop the events of PostHog, because they know its path `/i/v0/e/` on every domain. For PostHog the proxy helps only against blockers that go by the domain.
+- The older script of Plausible, which self-hosted versions before 3.1 have, ignores `init` and sends its events to `/api/event` on your site. For another `apiPath`, give it the path as an attribute: `scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}`.
+- When the events of Plausible and PostHog get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
+- The services tell visitors apart by their address, and Plausible drops events that come from a server. The proxy passes on the address that SvelteKit has for the visitor. When that is one of your own network, it takes the one in `X-Forwarded-For`. An instance of Plausible of your own that is behind Cloudflare gets the address of your server all the same. With the Node adapter behind a CDN, set [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables).
+- The Node adapter refuses requests over 512 KB, which recordings of PostHog can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.
+- With `paths.base` in the configuration of SvelteKit, write it at the start of every path, here and in the components.
+- The requests count towards the traffic of your host. When a service does not answer, the browser gets the status 502, and the log of your server has the reason.
+- Visitors who have to agree to the analytics still have to do so.
 
 ## Load the scripts later
 
@@ -3972,6 +4031,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `Widget` and `InstagramEmbed` with `width` or `height`, PayPal card fields with `containerStyles`, all components to which you pass `style` as text | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                              |
 
 The surveys of PostHog add their styles inline. With a nonce in `style-src`, pass it on in the `options` of `PostHogProvider`: `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }`. With a proxy of your own for PostHog, allow its host in place of `*.posthog.com`.
+
+With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami and PostHog need `'self'` in place of their hosts.
 
 Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonce as `dataCspNonce` in the `options`, so that the browser does not block it.
 
