@@ -796,7 +796,7 @@ Mixpanel can count navigations by itself, but in SvelteKit it does so before the
 - Mixpanel takes the campaign from the address of the page that is open when it starts. With `trigger="interaction"` a first tap on a link can be enough to lose it, so leave `trigger` out when you measure campaigns.
 - `useMixpanel()` returns the same functions, or the instance of the provider when it has one. Call it during the initialization of a component.
 - Do not import `mixpanel-browser` itself for this. The browser would load the whole library in addition, and its functions throw, because nobody has started that one.
-- For visitors with "Do Not Track" in their browser Mixpanel sends nothing, unless you set `ignore_dnt: true`.
+- For visitors with "Do Not Track" in their browser Mixpanel sends no events, unless you set `ignore_dnt: true`. With `flags: true` it still asks for the flags of the visitor. To prevent that too, [wait for the consent](#consent-for-mixpanel).
 
 ### Feature flags of Mixpanel
 
@@ -854,7 +854,7 @@ Then pass on what the visitor chooses:
 - The mode is fixed when Mixpanel starts. A later change of `consent_mode` does nothing.
 - Before the consent every flag has the value that you pass, and Mixpanel writes an error into the console when you ask for one. Ask again after `opt_in_tracking()`.
 - To stop Mixpanel after a consent, call `mixpanel.opt_out_tracking()`. It goes on when you only remove the `MixpanelProvider`.
-- `opt_out_tracking_by_default: true` sends nothing either, but it still sets a cookie.
+- `opt_out_tracking_by_default: true` sends no events either, but it still sets a cookie, and with `flags: true` it asks for the flags.
 
 ### Session replay of Mixpanel
 

@@ -39,6 +39,7 @@ function keepOrigin(path: string, args: unknown[], run: Run): (client: Mixpanel)
   const { title } = document;
   const { href, hostname, pathname, protocol, search } = location;
   const isView = path === 'track_pageview';
+  const event = isView ? (args[1] as { event_name?: string } | undefined)?.event_name || '$mp_web_page_view' : args[0];
   return (client) => {
     const moved = location.href !== href;
     const origin = {
@@ -55,8 +56,8 @@ function keepOrigin(path: string, args: unknown[], run: Run): (client: Mixpanel)
     };
     // Mixpanel measures the time since `time_event` until now
     const { persistence } = client as unknown as WithTimers;
-    const start = isView ? undefined : persistence?.remove_event_timer?.(args[0]);
-    if (start !== undefined) persistence?.set_event_timer?.(args[0], start + Date.now() - now);
+    const start = persistence?.remove_event_timer?.(event);
+    if (start !== undefined) persistence?.set_event_timer?.(event, start + Date.now() - now);
     const index = isView ? 0 : 1;
     run(client, Object.assign([...args], { [index]: { ...origin, ...(args[index] as object | undefined) } }));
   };

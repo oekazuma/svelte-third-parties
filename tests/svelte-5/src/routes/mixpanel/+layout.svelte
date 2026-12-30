@@ -14,13 +14,14 @@
   let host = $state('mixpanel');
   let loaded = $state('');
   let asked = $state('');
+  const autocapture = $state({ pageview: 'full-url' as const, click: false });
 
   const config = $derived({
     api_host: `https://${host}.example.com`,
     // So that the tests can read what is sent
     api_payload_format: 'json' as const,
     batch_requests: false,
-    autocapture: has('autocapture') && { pageview: 'full-url' as const },
+    autocapture: has('autocapture') && autocapture,
     flags: has('flags'),
     record_min_ms: 0,
     consent_mode: has('consent') ? ('require_consent' as const) : null,
@@ -41,10 +42,12 @@
   <button onclick={async () => (asked = await mixpanel.flags.get_variant_value('late', 'control'))}>Ask</button>
   <button onclick={() => mixpanel.time_event('Timed')}>Start</button>
   <button onclick={() => mixpanel.track('Timed')}>Stop</button>
+  <button onclick={() => mixpanel.time_event('$mp_web_page_view')}>Start view</button>
   <button onclick={() => mixpanel.start_session_recording()}>Record</button>
   <button onclick={() => mixpanel.stop_session_recording()}>End record</button>
   <button onclick={() => mixpanel.opt_in_tracking()}>Accept</button>
   <button onclick={() => (host = 'other')}>Other host</button>
+  <button onclick={() => (autocapture.click = true)}>Capture clicks</button>
   <button onclick={() => (shown = !shown)}>Toggle</button>
 </nav>
 <output data-testid="loaded">{loaded}</output>

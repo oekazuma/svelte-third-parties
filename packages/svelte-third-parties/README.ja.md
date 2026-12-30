@@ -796,7 +796,7 @@ Mixpanel は遷移を自動で数えられますが、SvelteKit では新しい�
 - Mixpanel は、起動したときに開いているページのアドレスからキャンペーンの情報を読みます。`trigger="interaction"` では、最初にリンクをタップしただけで失われることがあるので、キャンペーンを計測するときは `trigger` を付けないでください。
 - `useMixpanel()` は同じ関数を返します。プロバイダーに `mixpanel` を渡した場合は、そのインスタンスを返します。コンポーネントの初期化中に呼んでください。
 - この用途で `mixpanel-browser` を直接インポートしないでください。ブラウザがライブラリ全体を余分に読み込みます。そのインスタンスは起動していないので、関数を呼ぶとエラーになります。
-- ブラウザで「Do Not Track」を有効にしている訪問者については、何も送りません。送るには `ignore_dnt: true` を指定します。
+- ブラウザで「Do Not Track」を有効にしている訪問者については、イベントを送りません。送るには `ignore_dnt: true` を指定します。`flags: true` のときは、フラグの問い合わせだけは送られます。それも止めるには、[同意を待つ設定](#mixpanel-の同意)にしてください。
 
 ### Mixpanel の機能フラグ
 
@@ -854,7 +854,7 @@ Mixpanel は遷移を自動で数えられますが、SvelteKit では新しい�
 - このモードは Mixpanel の起動時に決まります。あとから `consent_mode` を変えても反映されません。
 - 同意の前は、どのフラグも渡した値になり、読むたびに Mixpanel がコンソールにエラーを出します。`opt_in_tracking()` のあとで、もう一度読んでください。
 - 同意のあとで計測を止めるには、`mixpanel.opt_out_tracking()` を呼びます。`MixpanelProvider` を外しただけでは止まりません。
-- `opt_out_tracking_by_default: true` でも何も送りませんが、Cookie は設定されます。
+- `opt_out_tracking_by_default: true` でもイベントは送りませんが、Cookie は設定されます。`flags: true` のときは、フラグの問い合わせも送られます。
 
 ### Mixpanel のセッションの録画
 

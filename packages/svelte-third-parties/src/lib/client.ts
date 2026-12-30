@@ -14,6 +14,7 @@ interface Service<Client, Config> {
   needs: string;
   /** Loads the library, and returns what starts it. */
   load(): Promise<(key: string, config: Partial<Config> | undefined) => Client>;
+  /** `former` has only what JSON can hold. */
   update(client: Client, config: Partial<Config>, former: Partial<Config> | undefined): void;
   /** Answers a call from before the client is there. `path` is for example `people.set`, and `run` makes the call. */
   call(path: string, args: Any[], run: (client: Client, args?: Any[]) => unknown): unknown;
@@ -93,7 +94,8 @@ export function createClient<Client extends object, Config extends object>(servi
         console.warn(`svelte-third-parties: ${service.name}Provider keeps the first ${service.keyProp}`);
       }
       if (text !== settings.text) {
-        const former = settings.config;
+        // From the text, because a page can also change values in the object that it has passed
+        const former = settings.text ? (JSON.parse(settings.text) as Partial<Config>) : undefined;
         settings = { ...settings, config, text };
         if (config) untrack(() => client && service.update(client, config, former));
       }

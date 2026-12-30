@@ -133,9 +133,12 @@ test('keeps the page and the time of the calls that wait', async ({ page }) => {
   const longest = (Date.now() - begun) / 1000;
   await click(page, 'Start');
   const started = Date.now();
+  await click(page, 'Start view');
   await page.getByRole('link', { name: 'Next' }).click();
   await expect(page.getByRole('heading')).toHaveText('Next');
   const released = Date.now();
+  // Long enough to be seen in a duration that contains the waiting
+  await page.waitForTimeout(500);
   release();
 
   await expect.poll(() => views().length).toBe(2);
@@ -148,6 +151,7 @@ test('keeps the page and the time of the calls that wait', async ({ page }) => {
   expect(first.$current_url).toMatch(/\/mixpanel\?q=1$/);
   expect(first.time as number).toBeLessThan(released / 1000);
   expect(next).toMatchObject({ current_url_path: '/mixpanel/next', current_page_title: 'Next page' });
+  expect(next.$duration as number).toBeLessThanOrEqual((released - started) / 1000);
   expect(events('Click')[0].properties.$current_url).toMatch(/\/mixpanel\?q=1$/);
 
   const elapsed = (Date.now() - started) / 1000;
@@ -192,6 +196,8 @@ test('loads the recorder only for a recording, from the site itself', async ({ p
     await click(page, 'Track');
     expect(events('Click').at(-1)?.properties.$mp_replay_id).toEqual(expect.any(String));
   }).toPass();
+  // Mixpanel sends nothing of a recording that ends while it still prepares the first request
+  await page.waitForTimeout(500);
   await click(page, 'End record');
   await expect.poll(() => requests.some(({ pathname }) => pathname === '/record/')).toBe(true);
   expect(hosts()).toEqual(['mixpanel.example.com']);
@@ -237,6 +243,12 @@ test('takes over a new config, and starts only once', async ({ page }) => {
     .toEqual(['mixpanel.example.com', 'mixpanel.example.com', 'other.example.com']);
   // With every setting in place of the new one, Mixpanel would count the page again
   expect(automatic()).toHaveLength(1);
+
+  // The page changes a value in the object that it has passed
+  expect(events('$mp_click')).toEqual([]);
+  await click(page, 'Capture clicks');
+  await click(page, 'Track');
+  await expect.poll(() => events('$mp_click').length).toBeGreaterThan(0);
   expect(warnings.filter((text) => /mixpanel/i.test(text))).toEqual([]);
 });
 
