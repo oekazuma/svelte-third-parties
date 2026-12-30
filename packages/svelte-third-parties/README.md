@@ -740,6 +740,140 @@ Import from `svelte-third-parties/posthog`, and turn `import posthog from 'posth
 | `useThumbSurvey`                                         | Not available. `posthog.capture('survey sent', …)` sends the answer.                                |
 | `posthog.init(…)` in `instrumentation-client` of Next.js | `PostHogProvider`                                                                                   |
 
+## Mixpanel
+
+`MixpanelProvider` starts [Mixpanel](https://mixpanel.com) for page views, events, feature flags and session replay. It uses the official `mixpanel-browser`, version 2.85.0 or newer, which you install beside this package:
+
+```sh
+npm install mixpanel-browser
+```
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { mixpanel, MixpanelProvider } from 'svelte-third-parties/mixpanel';
+
+  let { children } = $props();
+
+  afterNavigate(() => {
+    mixpanel.track_pageview();
+  });
+</script>
+
+<MixpanelProvider token="YOUR_PROJECT_TOKEN">
+  {@render children()}
+</MixpanelProvider>
+```
+
+Mixpanel can count navigations by itself, but in SvelteKit it does so before the new page is there, and reports the title of the former one. That is why the example sends the page views in `afterNavigate`. Without SvelteKit, call `mixpanel.track_pageview()` where your router reports a new page. For pages without a router, set `track_pageview: true` in `config` instead.
+
+| Prop       | Type                      | Description                                                                                                                                                                                                   |
+| ---------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`    | `string`                  | Required without `mixpanel`. Token of your project in Mixpanel. A page keeps the first one.                                                                                                                   |
+| `config`   | `Partial<Config>`         | The [settings](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#library-configuration) of Mixpanel. When they change, the new ones apply, unless only a function in them has changed.          |
+| `mixpanel` | `Mixpanel`                | In place of `token` and `config`, an instance of `mixpanel-browser` that you start yourself. The `mixpanel` that you import from this package does not know it, so use [`useMixpanel`](#events-for-mixpanel). |
+| `trigger`  | `'idle' \| 'interaction'` | Loads Mixpanel later, see [Load the scripts later](#load-the-scripts-later).                                                                                                                                  |
+
+- The browser loads about 45 kB after your page is there. The recorder has another 100 kB, and loads only when Mixpanel records a session. Both come from your site, not from the CDN of Mixpanel. The server runs none of it.
+- For a project in the EU, set `api_host: 'https://api-eu.mixpanel.com'` in `config`, for one in India `'https://api-in.mixpanel.com'`. Otherwise Mixpanel drops the data.
+- For clicks and other events without code, set `autocapture: { pageview: false }`. With `autocapture: true` every page counts twice.
+
+### Events for Mixpanel
+
+`mixpanel` has all functions of [`mixpanel-browser`](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript). You can also call them outside of components. Until Mixpanel has loaded, calls wait when a `MixpanelProvider` is on the page, and are dropped when there is none:
+
+```svelte
+<script>
+  import { mixpanel } from 'svelte-third-parties/mixpanel';
+</script>
+
+<button onclick={() => mixpanel.track('Sign up', { plan: 'pro' })}>Sign up</button>
+```
+
+- An event that waits keeps its time and the address of its page, and a page view also the title.
+- A call that waits returns nothing, so `mixpanel.get_distinct_id()` is `undefined` before Mixpanel has loaded. To read such a value as soon as possible, use `loaded` in `config`: `loaded: (mixpanel) => (id = mixpanel.get_distinct_id())`.
+- Mixpanel takes the campaign from the address of the page that is open when it starts. With `trigger="interaction"` a first tap on a link can be enough to lose it, so leave `trigger` out when you measure campaigns.
+- `useMixpanel()` returns the same functions, or the instance of the provider when it has one. Call it during the initialization of a component.
+- Do not import `mixpanel-browser` itself for this. The browser would load the whole library in addition, and its functions throw, because nobody has started that one.
+- For visitors with "Do Not Track" in their browser Mixpanel sends nothing, unless you set `ignore_dnt: true`.
+
+### Feature flags of Mixpanel
+
+Turn them on with `flags: true` in `config`. Then ask for a flag, with the value for the case that there is none:
+
+```svelte
+<script>
+  import { mixpanel } from 'svelte-third-parties/mixpanel';
+
+  const checkout = mixpanel.flags.get_variant_value('checkout', 'control');
+</script>
+
+{#await checkout then variant}
+  {#if variant === 'new'}
+    <NewCheckout />
+  {:else}
+    <Checkout />
+  {/if}
+{/await}
+```
+
+- `get_variant_value`, `is_enabled`, `get_variant` and `get_all_variants` wait for Mixpanel and its answer. They give your value when Mixpanel cannot load, or when a content blocker stops it. With `trigger` they wait for that too.
+- Those with `_sync` at the end answer at once, with your value until the flags are there.
+- The answer does not change afterwards. After `mixpanel.identify(…)`, ask again.
+
+### Consent for Mixpanel
+
+With `consent_mode: 'require_consent'` Mixpanel stores and sends nothing before the visitor agrees:
+
+```svelte
+<MixpanelProvider token="YOUR_PROJECT_TOKEN" config={{ consent_mode: 'require_consent' }}>
+  {@render children()}
+</MixpanelProvider>
+```
+
+Then pass on what the visitor chooses:
+
+```svelte
+<script>
+  import { mixpanel } from 'svelte-third-parties/mixpanel';
+
+  function accept() {
+    mixpanel.opt_in_tracking();
+    // The page that is open now
+    mixpanel.track_pageview();
+  }
+</script>
+
+<button onclick={accept}>Allow analytics</button>
+<button onclick={() => mixpanel.opt_out_tracking()}>Reject analytics</button>
+```
+
+- Mixpanel remembers the choice for later visits.
+- Events from before the consent are dropped.
+- The mode is fixed when Mixpanel starts. A later change of `consent_mode` does nothing.
+- Before the consent every flag has the value that you pass, and Mixpanel writes an error into the console when you ask for one. Ask again after `opt_in_tracking()`.
+- To stop Mixpanel after a consent, call `mixpanel.opt_out_tracking()`. It goes on when you only remove the `MixpanelProvider`.
+- `opt_out_tracking_by_default: true` sends nothing either, but it still sets a cookie.
+
+### Session replay of Mixpanel
+
+Set the share of the visits to record with `record_sessions_percent` in `config`, or start and stop a recording with `mixpanel.start_session_recording()` and `mixpanel.stop_session_recording()`. Mixpanel [describes the other settings](https://docs.mixpanel.com/docs/session-replay/session-replay-web), such as those for the texts that a recording leaves out.
+
+### Mixpanel through your own domain
+
+Content blockers stop requests to Mixpanel. `createProxy` does not pass them on. With a [proxy of your own](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#tracking-via-proxy), set `api_host` to its address. You need no `lib_base_path`, because the files come from your site. Block lists know the path `/track/` of Mixpanel on every domain, so give it another name with `api_routes`. Pass all of its names there (`track`, `engage`, `groups`, `record`, `flags` and `settings`), because yours replace the whole list.
+
+### Migrating from `mixpanel-browser` and its React libraries
+
+| Before                                                  | `svelte-third-parties/mixpanel`                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `mixpanel.init('TOKEN', { … })`                         | `<MixpanelProvider token="TOKEN" config={{ … }}>`                                                      |
+| `import mixpanel from 'mixpanel-browser'`               | `import { mixpanel } from 'svelte-third-parties/mixpanel'`, in every file                              |
+| `track_pageview: true` or `'full-url'`                  | `mixpanel.track_pageview()` in `afterNavigate`, as in the example above                                |
+| `useMixpanel()` of `react-mixpanel-browser`             | `useMixpanel()`. It is never `undefined`.                                                              |
+| `name` of the provider, or `mixpanel.init(…, 'second')` | Start the second project with `mixpanel-browser` yourself, and pass what `init` returns as `mixpanel`. |
+
 ## Analytics through your own domain
 
 Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami and PostHog through your site. It passes on no cookies and no credentials of your site. It runs on your server, so it does not work with `adapter-static`.
@@ -800,7 +934,7 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `MixpanelProvider`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -3958,7 +4092,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `MixpanelProvider`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -3982,6 +4116,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `CloudflareWebAnalytics`                                                                                                                                                                                                        | `connect-src`                                         | `https://cloudflareinsights.com`                                                                                               |
 | `PostHogProvider`                                                                                                                                                                                                               | `script-src`, `connect-src`                           | `https://*.posthog.com`                                                                                                        |
 | `PostHogProvider` with session replay                                                                                                                                                                                           | `worker-src`                                          | `blob: data:`                                                                                                                  |
+| `MixpanelProvider`                                                                                                                                                                                                              | `connect-src`                                         | `https://*.mixpanel.com`                                                                                                       |
 | `Script`                                                                                                                                                                                                                        | `script-src`                                          | The host of `src`                                                                                                              |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `script-src`                                          | `https://www.youtube.com`                                                                                                      |
 | `YouTubeEmbed`                                                                                                                                                                                                                  | `frame-src`                                           | `https://www.youtube-nocookie.com`                                                                                             |
@@ -4030,7 +4165,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `Cal`, `getCalApi`                                                                                                                                                                                                              | `style-src`                                           | `'unsafe-inline'`                                                                                                              |
 | `YouTubeEmbed`, `VimeoEmbed`, `GoogleMapsEmbed`, `PopupWidget` with colors, `Widget` and `InstagramEmbed` with `width` or `height`, PayPal card fields with `containerStyles`, all components to which you pass `style` as text | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                              |
 
-The surveys of PostHog add their styles inline. With a nonce in `style-src`, pass it on in the `options` of `PostHogProvider`: `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }`. With a proxy of your own for PostHog, allow its host in place of `*.posthog.com`.
+The surveys of PostHog add their styles inline. With a nonce in `style-src`, pass it on in the `options` of `PostHogProvider`: `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }`. With a proxy of your own for PostHog, allow its host in place of `*.posthog.com`. The same holds for Mixpanel and `*.mixpanel.com`.
 
 With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami and PostHog need `'self'` in place of their hosts.
 
