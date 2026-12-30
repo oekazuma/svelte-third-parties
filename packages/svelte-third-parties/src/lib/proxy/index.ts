@@ -1,0 +1,188 @@
+/** The part of the event of SvelteKit that the proxy reads. Its type is in another module in SvelteKit 2 than in 3. */
+interface ProxyEvent {
+  request: Request;
+  url: URL;
+  getClientAddress: () => string;
+}
+
+export interface ProxyOptions {
+  /** The names and defaults of `withPlausibleProxy` of `next-plausible`. */
+  plausible?: {
+    /** The address of the script of your site, from the settings of Plausible. */
+    src: string;
+    /** The path of the script on your site. Default: `/js/script.js` */
+    scriptPath?: string;
+    /** The path on your site that takes the events. Default: `/api/event` */
+    apiPath?: string;
+  };
+  umami?: {
+    /** The script is at `<path>/script.js`, and `path` is the `hostUrl` of `UmamiAnalytics`. */
+    path: string;
+    /** The address of the script. Default: that of Umami Cloud */
+    src?: string;
+  };
+  posthog?: {
+    /** The `api_host` of `PostHogProvider`. */
+    path: string;
+    /** The `api_host` without a proxy, such as `https://eu.i.posthog.com`. */
+    api_host: string;
+  };
+}
+
+type Service = keyof ProxyOptions;
+
+const REQUEST_HEADERS =
+  /^(accept|accept-language|cache-control|content-encoding|content-type|dnt|if-modified-since|if-none-match|origin|pragma|referer|sec-ch-ua.*|sec-fetch-.*|sec-gpc|user-agent|x-umami-.*)$/;
+const RESPONSE_HEADERS = ['cache-control', 'content-type', 'etag', 'last-modified', 'x-plausible-dropped'];
+const INTERNAL_ADDRESS =
+  /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.|^(::1$|f[cd]|fe[89ab])/i;
+
+function checkPath(path: string): string {
+  if (path === '/' || path.endsWith('/') || new URL(path, 'http://localhost').pathname !== path) {
+    throw new Error(`svelte-third-parties: createProxy needs a path such as "/harbor", not "${path}"`);
+  }
+  return path;
+}
+
+function checkUrl(url?: string): string {
+  if (!url || !/^https?:\/\/[^/]/.test(url)) {
+    throw new Error(`svelte-third-parties: createProxy needs the whole address of a service, not "${url}"`);
+  }
+  return url;
+}
+
+/** Load balancers write the port behind an address, and Node writes `::ffff:` before one of IPv4. */
+const cleanAddress = (address: string) =>
+  address
+    .trim()
+    .replace(/^\[(.*)\](:\d+)?$/, '$1')
+    .replace(/^([\d.]+):\d+$/, '$1')
+    .replace(/^::ffff:(?=[\d.]+$)/i, '');
+
+/** Behind a server of the site, `getClientAddress` gives the address of that server. */
+function getVisitor(event: ProxyEvent): string {
+  let address = '';
+  try {
+    address = cleanAddress(event.getClientAddress());
+  } catch {
+    // The Node adapter throws when a request has no header with the name in `ADDRESS_HEADER`
+  }
+  const forwarded = event.request.headers.get('x-forwarded-for')?.split(',')[0];
+  return forwarded && (!address || INTERNAL_ADDRESS.test(address)) ? cleanAddress(forwarded) : address;
+}
+
+/** Umami prefers the address that Cloudflare sees to `X-Forwarded-For`, and one in the report to both. */
+function addVisitor(body: ArrayBuffer, visitor: string): ArrayBuffer | string {
+  if (!/^([\d.]+|[\da-f:]+)$/i.test(visitor)) return body;
+  try {
+    const report = JSON.parse(new TextDecoder().decode(body));
+    report.payload.ip = visitor;
+    return JSON.stringify(report);
+  } catch {
+    return body;
+  }
+}
+
+/** The hosts are those that `posthog-js` itself uses for these values of `api_host`. */
+function getPostHogUrl(apiHost: string, path: string): string {
+  const host = checkUrl(apiHost).replace(/\/$/, '');
+  const isFile = /^\/(static|array)\//.test(path);
+  const [, region] = host.match(/^https:\/\/(us|eu|app)(?:\.i)?\.posthog\.com$/) ?? [];
+  const cloud = region && `https://${region === 'app' ? 'us' : region}${isFile ? '-assets' : ''}.i.posthog.com`;
+  return (cloud ?? host) + (isFile ? path.replace(/\/$/, '') : path);
+}
+
+async function forward(event: ProxyEvent, service: Service, target: string): Promise<Response> {
+  const { request } = event;
+  const { method } = request;
+  if (!['GET', 'HEAD', 'POST'].includes(method)) {
+    return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD, POST' } });
+  }
+
+  const url = new URL(target);
+  url.search ||= event.url.search;
+
+  // A list of what may pass, because hosts add headers with credentials, such as `x-vercel-oidc-token`
+  const headers = new Headers([...request.headers].filter(([name]) => REQUEST_HEADERS.test(name)));
+  const visitor = getVisitor(event);
+  if (visitor) {
+    headers.set('x-forwarded-for', visitor);
+    if (service === 'plausible' && globalThis.navigator?.userAgent === 'Cloudflare-Workers') {
+      headers.set('cf-connecting-ip', visitor);
+    }
+  }
+
+  // Outside of `try`, so that SvelteKit answers a body over its limit with 413
+  let body: ArrayBuffer | string | undefined;
+  if (method === 'POST') {
+    body = await request.arrayBuffer();
+    if (service === 'umami') body = addVisitor(body, visitor);
+  }
+
+  try {
+    // Cloudflare does not know `redirect: 'error'`
+    const init = { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(15_000) } as const;
+    const response = await fetch(url, init);
+    const location = response.headers.get('location');
+    if (location) throw new Error(`It has moved to ${location}`);
+
+    // Read to the end here, so that the time limit cannot cut off what a visitor with a slow connection receives
+    const content = response.body && (await response.arrayBuffer());
+    // Without `sandbox` a page of the service would run as a part of the site and could read its cookies
+    const answer = new Headers({ 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff' });
+    for (const name of RESPONSE_HEADERS) {
+      const value = response.headers.get(name);
+      if (value) answer.set(name, value);
+    }
+    return new Response(content, { status: response.status, headers: answer });
+  } catch (error) {
+    console.error(`svelte-third-parties: the proxy got no answer from ${url.host}`, error);
+    return new Response('Bad Gateway', { status: 502 });
+  }
+}
+
+/**
+ * Creates a `handle` hook for SvelteKit that sends the requests for Plausible, Umami and PostHog through your domain.
+ */
+export function createProxy({ plausible, umami, posthog }: ProxyOptions) {
+  // SvelteKit 3 runs the hooks during the build too, where the environment can lack the addresses of the services.
+  // They are therefore read with the first request for them.
+  const targets = new Map<string, [Service, () => string]>();
+
+  if (plausible) {
+    const { src, scriptPath = '/js/script.js', apiPath = '/api/event' } = plausible;
+    targets.set(checkPath(scriptPath), ['plausible', () => checkUrl(src)]);
+    targets.set(checkPath(apiPath), ['plausible', () => new URL('/api/event', checkUrl(src)).href]);
+  }
+
+  if (umami) {
+    const path = checkPath(umami.path);
+    // Not a default for `undefined`, because the reports for a server of your own would go to Umami Cloud then
+    const src = 'src' in umami ? umami.src : 'https://cloud.umami.is/script.js';
+    targets.set(`${path}/script.js`, ['umami', () => checkUrl(src)]);
+    targets.set(`${path}/api/send`, [
+      'umami',
+      () => new URL('api/send', checkUrl(src)).href.replace('//cloud.umami.is/', '//gateway.umami.is/')
+    ]);
+  }
+
+  const prefix = posthog && `${checkPath(posthog.path)}/`;
+
+  function getTarget(path: string): [Service, () => string] | undefined {
+    // With `trailingSlash: 'always'` or a page for every address SvelteKit adds or removes a slash at the end
+    const target = targets.get(path.replace(/\/$/, ''));
+    if (target || !prefix || !path.startsWith(prefix)) return target;
+    return ['posthog', () => getPostHogUrl(posthog.api_host, path.slice(prefix.length - 1))];
+  }
+
+  return async <Event extends ProxyEvent>({
+    event,
+    resolve
+  }: {
+    event: Event;
+    resolve: (event: Event) => Response | Promise<Response>;
+  }): Promise<Response> => {
+    const target = getTarget(event.url.pathname);
+    return target ? forward(event, target[0], target[1]()) : resolve(event);
+  };
+}

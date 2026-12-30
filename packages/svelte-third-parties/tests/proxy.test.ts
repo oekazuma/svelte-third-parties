@@ -1,0 +1,272 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
+import { createProxy, type ProxyOptions } from '#lib/proxy/index.ts';
+
+const HARBOR: ProxyOptions = { posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' } };
+const FERN: ProxyOptions = { umami: { path: '/fern' } };
+const TIDE: ProxyOptions = {
+  plausible: { src: 'https://plausible.io/js/pa-madeup.js', scriptPath: '/tide/script.js', apiPath: '/tide/event' }
+};
+
+let answer: () => Response | Promise<Response>;
+const fetched = vi.fn((_url: URL, _init: RequestInit) => Promise.resolve(answer()));
+beforeEach(() => {
+  answer = () => new Response('ok');
+  fetched.mockClear();
+  vi.stubGlobal('fetch', fetched);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** Calls the hook as SvelteKit does. An answer of `page` means that the proxy has left the request to the site. */
+async function ask(
+  options: ProxyOptions,
+  path: string,
+  init: RequestInit = {},
+  getClientAddress = () => '203.0.113.7'
+) {
+  const request = new Request(`https://shop.example.com${path}`, init);
+  const event = { request, url: new URL(request.url), getClientAddress };
+  const response = await createProxy(options)({ event, resolve: () => new Response('page') });
+  const [url, sent] = fetched.mock.lastCall ?? [];
+  return { response, url: url && String(url), sent, headers: Object.fromEntries(new Headers(sent?.headers)) };
+}
+
+const post = (body: string, headers = {}): RequestInit => ({ method: 'POST', body, headers });
+
+test.each([
+  [TIDE, '/tide/script.js', 'https://plausible.io/js/pa-madeup.js'],
+  [TIDE, '/tide/event', 'https://plausible.io/api/event'],
+  [{ plausible: { src: 'https://stats.example.com/js/x.js' } }, '/js/script.js', 'https://stats.example.com/js/x.js'],
+  [{ plausible: { src: 'https://stats.example.com/js/x.js' } }, '/api/event', 'https://stats.example.com/api/event'],
+  [FERN, '/fern/script.js', 'https://cloud.umami.is/script.js'],
+  [FERN, '/fern/api/send', 'https://gateway.umami.is/api/send'],
+  [{ umami: { path: '/fern', src: 'http://10.0.0.5/umami/x.js' } }, '/fern/script.js', 'http://10.0.0.5/umami/x.js'],
+  [{ umami: { path: '/fern', src: 'http://10.0.0.5/umami/x.js' } }, '/fern/api/send', 'http://10.0.0.5/umami/api/send'],
+  [HARBOR, '/harbor/flags/?v=4', 'https://eu.i.posthog.com/flags/?v=4'],
+  [HARBOR, '/harbor/static/1.2.3/surveys.js', 'https://eu-assets.i.posthog.com/static/1.2.3/surveys.js'],
+  [HARBOR, '/harbor/array/phc_x/config', 'https://eu-assets.i.posthog.com/array/phc_x/config'],
+  [{ posthog: { path: '/a/b', api_host: 'https://app.posthog.com/' } }, '/a/b/e/', 'https://us.i.posthog.com/e/'],
+  [
+    { posthog: { path: '/a', api_host: 'https://us.posthog.com' } },
+    '/a/static/x.js',
+    'https://us-assets.i.posthog.com/static/x.js'
+  ],
+  [
+    { posthog: { path: '/a', api_host: 'https://own.example.com/ph/' } },
+    '/a/static/x.js',
+    'https://own.example.com/ph/static/x.js'
+  ]
+] satisfies [ProxyOptions, string, string][])('%o sends %s to %s', async (options, path, target) => {
+  const { response, url } = await ask(options, path);
+  expect(url).toBe(target);
+  expect(await response.text()).toBe('ok');
+});
+
+test.each(['/', '/tide', '/tide/other.js', '/fern/login', '/fern', '/harbor', '/harbor-tour/e/', '/js/script.js'])(
+  'leaves %s to the site',
+  async (path) => {
+    const { response } = await ask({ ...TIDE, ...FERN, ...HARBOR }, path);
+    expect(await response.text()).toBe('page');
+    expect(fetched).not.toHaveBeenCalled();
+  }
+);
+
+test.each([
+  ['/tide/script.js/', 'https://plausible.io/js/pa-madeup.js'],
+  ['/fern/api/send/', 'https://gateway.umami.is/api/send'],
+  ['/harbor/static/x.js/', 'https://eu-assets.i.posthog.com/static/x.js'],
+  ['/harbor/e', 'https://eu.i.posthog.com/e']
+])('knows %s, as SvelteKit rewrites addresses with or without a slash at the end', async (path, target) => {
+  expect((await ask({ ...TIDE, ...FERN, ...HARBOR }, path)).url).toBe(target);
+});
+
+test.each([
+  '//evil.example/x',
+  '/\\evil.example/x',
+  '/@evil.example/',
+  '/%2F%2Fevil.example',
+  '/https://evil.example/',
+  '/..%2f..%2fx'
+])('does not leave the host of PostHog for %s', async (rest) => {
+  const { url } = await ask(HARBOR, `/harbor${rest}`);
+  expect(new URL(url!).host).toBe('eu.i.posthog.com');
+});
+
+test('passes on what the service needs, and no cookie or credential of the site', async () => {
+  const { headers, sent } = await ask(
+    HARBOR,
+    '/harbor/e/',
+    post('{}', {
+      accept: '*/*',
+      'accept-language': 'ja',
+      authorization: 'Bearer site',
+      'cf-access-jwt-assertion': 'secret',
+      'content-type': 'text/plain',
+      cookie: 'session=secret',
+      dnt: '1',
+      'sec-ch-ua-platform': '"macOS"',
+      'user-agent': 'Browser',
+      'x-csrf-token': 'secret',
+      'x-real-ip': '192.0.2.1',
+      'x-umami-cache': 'token',
+      'x-vercel-oidc-token': 'secret'
+    })
+  );
+  expect(headers).toEqual({
+    accept: '*/*',
+    'accept-language': 'ja',
+    'content-type': 'text/plain',
+    dnt: '1',
+    'sec-ch-ua-platform': '"macOS"',
+    'user-agent': 'Browser',
+    'x-forwarded-for': '203.0.113.7',
+    'x-umami-cache': 'token'
+  });
+  expect(sent).toMatchObject({ method: 'POST', redirect: 'manual' });
+  expect(new TextDecoder().decode(sent!.body as ArrayBuffer)).toBe('{}');
+});
+
+test('gives the browser no cookie of the service, and keeps its pages away from the site', async () => {
+  answer = () =>
+    new Response('<script></script>', {
+      status: 404,
+      headers: {
+        'cache-control': 'public, max-age=60',
+        'content-encoding': 'gzip',
+        'content-security-policy': "default-src 'none'",
+        'content-type': 'text/html',
+        etag: '"1"',
+        'set-cookie': 'a=b',
+        'strict-transport-security': 'max-age=1',
+        'x-plausible-dropped': '1'
+      }
+    });
+  const { response } = await ask(HARBOR, '/harbor/');
+  expect(response.status).toBe(404);
+  expect(Object.fromEntries(response.headers)).toEqual({
+    'cache-control': 'public, max-age=60',
+    'content-security-policy': 'sandbox',
+    'content-type': 'text/html',
+    etag: '"1"',
+    'x-content-type-options': 'nosniff',
+    'x-plausible-dropped': '1'
+  });
+});
+
+test('an answer without a body stays one', async () => {
+  answer = () => new Response(null, { status: 304 });
+  const { response, headers } = await ask(FERN, '/fern/script.js', { headers: { 'if-none-match': '"1"' } });
+  expect(headers['if-none-match']).toBe('"1"');
+  expect(response.status).toBe(304);
+});
+
+const throws = () => {
+  throw new Error('Address header is absent');
+};
+test.each([
+  ['192.0.2.1', undefined, '192.0.2.1'],
+  // The visitor can write this header, so it counts only behind a server of the site
+  ['192.0.2.1', '198.51.100.9', '192.0.2.1'],
+  ['127.0.0.1', '198.51.100.9, 10.0.0.1', '198.51.100.9'],
+  ['::1', '198.51.100.9', '198.51.100.9'],
+  ['::ffff:10.1.2.3', '198.51.100.9', '198.51.100.9'],
+  ['172.20.0.1', '[2001:db8::1]:4711', '2001:db8::1'],
+  ['100.64.0.1', '198.51.100.9:4711', '198.51.100.9'],
+  ['fd00::1', '2001:db8::1', '2001:db8::1'],
+  ['172.32.0.1', '198.51.100.9', '172.32.0.1'],
+  ['::ffff:192.0.2.1', undefined, '192.0.2.1'],
+  ['127.0.0.1', undefined, '127.0.0.1'],
+  [undefined, '198.51.100.9', '198.51.100.9'],
+  [undefined, undefined, undefined]
+])('from %s and the header %s, the visitor is %s', async (address, forwarded, visitor) => {
+  const init = forwarded ? { headers: { 'x-forwarded-for': forwarded } } : {};
+  const { headers } = await ask(TIDE, '/tide/event', init, address ? () => address : throws);
+  expect(headers['x-forwarded-for']).toBe(visitor);
+});
+
+test('tells Umami the visitor in the report, because it prefers the address that Cloudflare sees', async () => {
+  const report = { type: 'event', payload: { website: 'x', title: '日本', ip: '1.1.1.1' } };
+  const { sent } = await ask(FERN, '/fern/api/send', post(JSON.stringify(report)));
+  expect(JSON.parse(sent!.body as string)).toEqual({
+    type: 'event',
+    payload: { ...report.payload, ip: '203.0.113.7' }
+  });
+
+  // Umami refuses a report with something else in this place
+  const unknown = await ask(
+    FERN,
+    '/fern/api/send',
+    post(JSON.stringify({ payload: { website: 'x' } })),
+    () => 'unknown'
+  );
+  expect(new TextDecoder().decode(unknown.sent!.body as ArrayBuffer)).toBe('{"payload":{"website":"x"}}');
+
+  const broken = await ask(FERN, '/fern/api/send', post('{'));
+  expect(new TextDecoder().decode(broken.sent!.body as ArrayBuffer)).toBe('{');
+});
+
+test('tells Plausible the visitor as its documentation asks for on Cloudflare', async () => {
+  expect((await ask(TIDE, '/tide/event')).headers).not.toHaveProperty('cf-connecting-ip');
+  vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+  expect((await ask(TIDE, '/tide/event')).headers).toHaveProperty('cf-connecting-ip', '203.0.113.7');
+  expect((await ask(HARBOR, '/harbor/e/')).headers).not.toHaveProperty('cf-connecting-ip');
+});
+
+test('answers with 502 and tells why, when the service does not answer or has moved', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  answer = () => Promise.reject(new TypeError('fetch failed'));
+  const { response } = await ask(FERN, '/fern/script.js');
+  expect([response.status, await response.text()]).toEqual([502, 'Bad Gateway']);
+  expect(error).toHaveBeenLastCalledWith(expect.stringContaining('cloud.umami.is'), expect.any(TypeError));
+
+  answer = () => new Response(new ReadableStream({ pull: (controller) => controller.error(new Error('cut off')) }));
+  expect((await ask(FERN, '/fern/script.js')).response.status).toBe(502);
+
+  answer = () => new Response(null, { status: 301, headers: { location: 'https://new.example.com/' } });
+  const moved = await ask(FERN, '/fern/script.js');
+  expect([moved.response.status, moved.response.headers.get('location')]).toEqual([502, null]);
+  expect(String(error.mock.lastCall)).toContain('https://new.example.com/');
+});
+
+test('leaves a body that the host refuses to the host', async () => {
+  const request = new Request('https://shop.example.com/harbor/s/', post('x'));
+  const refused = Object.assign(new Error('too large'), { status: 413 });
+  vi.spyOn(request, 'arrayBuffer').mockRejectedValue(refused);
+  const event = { request, url: new URL(request.url), getClientAddress: () => '203.0.113.7' };
+  await expect(createProxy(HARBOR)({ event, resolve: () => new Response('page') })).rejects.toBe(refused);
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+test('allows no other methods', async () => {
+  const { response } = await ask(HARBOR, '/harbor/e/', { method: 'DELETE' });
+  expect(response.status).toBe(405);
+  expect(response.headers.get('allow')).toBe('GET, HEAD, POST');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+test.each(['harbor', '/', '/harbor/', '//harbor', '/harbor?x', '/a/../b', 'https://x.example/harbor', '/日本', ''])(
+  'refuses the path %s when the server starts',
+  (path) => {
+    expect(() => createProxy({ umami: { path } })).toThrow(/createProxy/);
+    expect(() => createProxy({ posthog: { path, api_host: 'https://eu.i.posthog.com' } })).toThrow(/createProxy/);
+    expect(() => createProxy({ plausible: { src: 'https://plausible.io/js/x.js', apiPath: path } })).toThrow(
+      /createProxy/
+    );
+  }
+);
+
+// Not when the server starts: SvelteKit 3 runs the hooks during the build too, where the environment can lack them
+test.each([undefined, '', '/js/script.js', 'plausible.io/js/x.js', 'javascript:alert(1)'])(
+  'refuses the address %s of a service at the first request for it',
+  async (src) => {
+    const plausible = { src: src!, scriptPath: '/tide/script.js', apiPath: '/tide/event' };
+    const options = { plausible, umami: { path: '/fern', src }, posthog: { path: '/harbor', api_host: src! } };
+    for (const path of ['/tide/script.js', '/tide/event', '/fern/script.js', '/fern/api/send', '/harbor/e/']) {
+      await expect(ask(options, path), path).rejects.toThrow(/createProxy/);
+    }
+    expect(fetched).not.toHaveBeenCalled();
+    expect(await (await ask(options, '/')).response.text()).toBe('page');
+  }
+);

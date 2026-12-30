@@ -261,7 +261,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 `PlausibleProvider` と `usePlausible` を `svelte-third-parties/plausible` からインポートします。`PlausibleProvider` はデフォルトエクスポートではありません。バージョン 3 から移行する場合、オプションは `next-plausible` の[移行ガイド](https://github.com/4lejandrito/next-plausible/blob/master/MIGRATION.md)に従って書き換えてください。
 
 - `enabled` の既定値は `true` です。`next-plausible` は本番環境以外で自動的に止まりますが、このパッケージは環境を判定できません。必要な場合は、条件を自分で渡してください。
-- `withPlausibleProxy` はありません。サーバーやホスティングで[プロキシ](https://plausible.io/docs/proxy/introduction)を用意し、そのアドレスを `src` と `init` の `endpoint` に渡してください。
+- `withPlausibleProxy` は [`createProxy`](#自分のドメインを通すアクセス解析) に変えます。オプションは同じで、`plausible` に渡します。`PlausibleProvider` はプロキシのパスを知らないため、`src` と `init` の `endpoint` に渡してください。
 - `scriptProps` の属性は、`crossorigin` のように HTML の名前で書きます。
 
 ## Umami
@@ -308,6 +308,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 - Umami は `localhost` やプレビューでの訪問も数えます。`domains={['example.com', 'www.example.com']}` のように、数えるホストを `domains` に渡してください。
 - クライアント側のページ遷移も数えられます。開発中は、SvelteKit が `history_api_conflict` という警告を 1 回出します。詳しくは [Plausible](#plausible) を参照してください。
 - 1 つのページで使えるウェブサイト ID は 1 つです。ページにすでに Umami のスクリプトがある場合、`UmamiAnalytics` はそのスクリプトを、その設定のまま使います。
+- 通信を自分のサイトに通す方法は、[自分のドメインを通すアクセス解析](#自分のドメインを通すアクセス解析)を参照してください。
 
 ## Fathom
 
@@ -720,7 +721,7 @@ PostHog は遷移を自動で数えられますが、SvelteKit では新しい�
 
 ### 自分のドメインを通して PostHog を使う
 
-コンテンツブロッカーは PostHog への通信を止めます。自分のドメインを通して送るには、[PostHog の SvelteKit 用ガイド](https://posthog.com/docs/advanced/proxy/sveltekit)に沿ってプロキシを用意します。`api_host` にはプロキシのパスかホストを、`ui_host` には `https://us.posthog.com` か `https://eu.posthog.com` を指定してください。
+コンテンツブロッカーは PostHog への通信を止めます。SvelteKit では、[`createProxy`](#自分のドメインを通すアクセス解析) を使うと自分のサイトを通ります。ただし、PostHog のパスを載せているブロックリストは、それでもイベントを止めます。[ほかの方法のプロキシ](https://posthog.com/docs/advanced/proxy)を使う場合は、`api_host` にそのアドレスを、`ui_host` に `https://us.posthog.com` か `https://eu.posthog.com` を指定してください。
 
 ### SvelteKit でのセッションの録画
 
@@ -738,6 +739,63 @@ PostHog は遷移を自動で数えられますが、SvelteKit では新しい�
 | `PostHogErrorBoundary`、`setupReactErrorHandler`         | `<svelte:boundary>`。[PostHog のイベント](#posthog-のイベント)を見てください。                                      |
 | `useThumbSurvey`                                         | ありません。回答は `posthog.capture('survey sent', …)` で送ります。                                                 |
 | Next.js の `instrumentation-client` の `posthog.init(…)` | `PostHogProvider`                                                                                                   |
+
+## 自分のドメインを通すアクセス解析
+
+コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog への通信が自分のサイトを通ります。サイトの Cookie や認証情報は渡しません。サーバーで動くため、`adapter-static` では使えません。
+
+```js
+// src/hooks.server.js
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({
+  plausible: {
+    src: 'https://plausible.io/js/pa-XXXXX.js',
+    scriptPath: '/tide/script.js',
+    apiPath: '/tide/event'
+  },
+  umami: { path: '/fern' },
+  posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' }
+});
+```
+
+使わないサービスは省いてください。コンポーネントには、このパスを渡します。
+
+```svelte
+<PlausibleProvider src="/tide/script.js" init={{ endpoint: '/tide/event' }} />
+<UmamiAnalytics websiteId="…" src="/fern/script.js" hostUrl="/fern" />
+<PostHogProvider apiKey="phc_…" options={{ api_host: '/harbor', ui_host: 'https://eu.posthog.com' }}>
+  {@render children()}
+</PostHogProvider>
+```
+
+パスの名前は自分で決めてください。`/plausible`、`/umami`、`/ingest` のような名前は、ブロックリストに載っています。
+
+| オプション             | 型       | 説明                                                                                                  |
+| ---------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `plausible.src`        | `string` | 必須。サイトの設定に表示されるスクリプトの URL です。イベントも同じホストに送ります。                 |
+| `plausible.scriptPath` | `string` | 自分のサイトでのスクリプトのパス。既定値は `/js/script.js`。                                          |
+| `plausible.apiPath`    | `string` | 自分のサイトでイベントを受け取るパス。既定値は `/api/event`。                                         |
+| `umami.path`           | `string` | 必須。スクリプトは `<path>/script.js` に置かれ、イベントは `<path>/api/send` に送られます。           |
+| `umami.src`            | `string` | 自分で運用している Umami のスクリプトの URL。既定値は Umami Cloud のものです。                        |
+| `posthog.path`         | `string` | 必須。このパスより下への通信は、すべて PostHog に送ります。                                           |
+| `posthog.api_host`     | `string` | 必須。プロキシを使わないときの `api_host` です。自分で運用している PostHog のアドレスも指定できます。 |
+
+ほかに `handle` フックがある場合は、プロキシを先に置きます。
+
+```js
+import { sequence } from '@sveltejs/kit/hooks';
+
+export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHandle);
+```
+
+- このようなパスなら、EasyList、EasyPrivacy、uBlock Origin のプライバシー用リストは Plausible と Umami を止めません。PostHog のイベントは止められます。送信先のパス `/i/v0/e/` が、どのドメインでも対象になっているためです。PostHog でプロキシが役立つのは、ドメインで判断するブロッカーに対してだけです。
+- Plausible と PostHog のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
+- 各サービスは、訪問者を IP アドレスで見分けます。Plausible は、サーバーから届いたイベントを捨てます。プロキシは、SvelteKit が訪問者のものとして示すアドレスを渡します。それが内部ネットワークのアドレスなら、`X-Forwarded-For` のアドレスを使います。ただし、自分で運用している Plausible が Cloudflare の後ろにある場合、Plausible に届くのはサイトのサーバーのアドレスです。CDN の後ろで Node 用のアダプターを使う場合は、[`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を設定してください。
+- Node 用のアダプターは、512 KB を超える通信を断ります。PostHog の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
+- SvelteKit の設定で `paths.base` を使っている場合は、ここでもコンポーネントでも、すべてのパスの先頭に付けてください。
+- 通信量は、自分のホスティングの分として数えられます。サービスが応答しないとき、ブラウザには 502 が返り、理由はサーバーのログに残ります。
+- 訪問者の同意が必要な場合は、プロキシを使っても同じように必要です。
 
 ## スクリプトの読み込みを遅らせる
 
@@ -3972,6 +4030,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `YouTubeEmbed`、`VimeoEmbed`、`GoogleMapsEmbed`、色を指定した `PopupWidget`、`width` か `height` を使う `Widget` と `InstagramEmbed`、`containerStyles` を使う PayPal のカードの入力欄、`style` を文字列で渡すすべてのコンポーネント | `style-src-attr`                                      | `'unsafe-inline'`                                                                                                                    |
 
 PostHog のアンケートは、スタイルをインラインで追加します。`style-src` に nonce を使っている場合は、`PostHogProvider` の `options` で渡してください。書き方は `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }` です。PostHog に自分のプロキシを使う場合は、`*.posthog.com` の代わりにそのホストを許可します。
+
+[`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog に必要なのは、それぞれのホストではなく `'self'` です。
 
 バージョン 5 の PayPal の SDK は、ページにインラインスクリプトを追加します。ブラウザに止められないように、`options` の `dataCspNonce` に nonce を渡してください。
 
