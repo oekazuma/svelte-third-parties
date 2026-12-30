@@ -790,6 +790,7 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 ```
 
 - On paths like these, the lists EasyList, EasyPrivacy and uBlock Origin's own for privacy let Plausible and Umami through. They still stop the events of PostHog, because they know its path `/i/v0/e/` on every domain. For PostHog the proxy helps only against blockers that go by the domain.
+- The older script of Plausible, which self-hosted versions before 3.1 have, ignores `init` and sends its events to `/api/event` on your site. For another `apiPath`, give it the path as an attribute: `scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}`.
 - When the events of Plausible and PostHog get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
 - The services tell visitors apart by their address, and Plausible drops events that come from a server. The proxy passes on the address that SvelteKit has for the visitor. When that is one of your own network, it takes the one in `X-Forwarded-For`. An instance of Plausible of your own that is behind Cloudflare gets the address of your server all the same. With the Node adapter behind a CDN, set [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables).
 - The Node adapter refuses requests over 512 KB, which recordings of PostHog can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.

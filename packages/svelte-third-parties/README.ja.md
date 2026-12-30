@@ -790,6 +790,7 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 ```
 
 - このようなパスなら、EasyList、EasyPrivacy、uBlock Origin のプライバシー用リストは Plausible と Umami を止めません。PostHog のイベントは止められます。送信先のパス `/i/v0/e/` が、どのドメインでも対象になっているためです。PostHog でプロキシが役立つのは、ドメインで判断するブロッカーに対してだけです。
+- 3.1 より前のセルフホスト版などの古い Plausible のスクリプトは、`init` を読まず、イベントを自分のサイトの `/api/event` に送ります。`apiPath` を変える場合は、`scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}` のように、パスを属性でも渡してください。
 - Plausible と PostHog のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
 - 各サービスは、訪問者を IP アドレスで見分けます。Plausible は、サーバーから届いたイベントを捨てます。プロキシは、SvelteKit が訪問者のものとして示すアドレスを渡します。それが内部ネットワークのアドレスなら、`X-Forwarded-For` のアドレスを使います。ただし、自分で運用している Plausible が Cloudflare の後ろにある場合、Plausible に届くのはサイトのサーバーのアドレスです。CDN の後ろで Node 用のアダプターを使う場合は、[`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を設定してください。
 - Node 用のアダプターは、512 KB を超える通信を断ります。PostHog の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
