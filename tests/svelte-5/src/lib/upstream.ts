@@ -14,6 +14,22 @@ const scripts: Record<string, string> = {
     window.plausible('pageview');`
 };
 
+// Not the answer of PostHog, which has `flags` too, in another form
+const mixpanel = {
+  flags: { color: { variant_key: 'blue', variant_value: 'Blue' } },
+  pending_first_time_events: [
+    {
+      flag_key: 'late',
+      flag_id: 'late',
+      project_id: 1,
+      first_time_event_hash: 'late',
+      event_name: 'Bought',
+      property_filters: { '>': [{ var: 'price' }, 5] },
+      pending_variant: { variant_key: 'on', variant_value: 'Late' }
+    }
+  ]
+};
+
 /** Stands in for the services behind the proxy. It gives back what has reached it, and tries to leave a cookie. */
 export const answer: RequestHandler = async ({ request, url: { pathname } }) => {
   const headers = { 'set-cookie': 'service=1; Path=/', 'cache-control': 'max-age=60' };
@@ -32,5 +48,6 @@ export const answer: RequestHandler = async ({ request, url: { pathname } }) => 
   }
 
   const received = { path: pathname, body: await request.text(), headers: Object.fromEntries(request.headers) };
-  return Response.json({ status: 1, featureFlags: { beta: true }, received }, { headers });
+  const answer = pathname.startsWith('/upstream/mixpanel/') ? mixpanel : { featureFlags: { beta: true } };
+  return Response.json({ status: 1, ...answer, received }, { headers });
 };

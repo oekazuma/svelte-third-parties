@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { createProxy, type ProxyOptions } from '#lib/proxy/index.ts';
 
 const HARBOR: ProxyOptions = { posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' } };
+const HERON: ProxyOptions = { mixpanel: { path: '/heron', api_host: 'https://api-eu.mixpanel.com' } };
 const FERN: ProxyOptions = { umami: { path: '/fern' } };
 const TIDE: ProxyOptions = {
   plausible: { src: 'https://plausible.io/js/pa-madeup.js', scriptPath: '/tide/script.js', apiPath: '/tide/event' }
@@ -57,29 +58,60 @@ test.each([
     { posthog: { path: '/a', api_host: 'https://own.example.com/ph/' } },
     '/a/static/x.js',
     'https://own.example.com/ph/static/x.js'
-  ]
+  ],
+  [HERON, '/heron/events?verbose=1', 'https://api-eu.mixpanel.com/track/?verbose=1'],
+  [HERON, '/heron/track/?verbose=1', 'https://api-eu.mixpanel.com/track/?verbose=1'],
+  [HERON, '/heron/engage', 'https://api-eu.mixpanel.com/engage/'],
+  [HERON, '/heron/groups', 'https://api-eu.mixpanel.com/groups/'],
+  [HERON, '/heron/record?seq=0', 'https://api-eu.mixpanel.com/record/?seq=0'],
+  [HERON, '/heron/settings', 'https://api-eu.mixpanel.com/settings/'],
+  [HERON, '/heron/flags?token=x', 'https://api-eu.mixpanel.com/flags/?token=x'],
+  [HERON, '/heron/flags/a-1/first-time-events', 'https://api-eu.mixpanel.com/flags/a-1/first-time-events'],
+  [{ mixpanel: { path: '/a/b', api_host: 'http://10.0.0.5/mp/' } }, '/a/b/events', 'http://10.0.0.5/mp/track/']
 ] satisfies [ProxyOptions, string, string][])('%o sends %s to %s', async (options, path, target) => {
   const { response, url } = await ask(options, path);
   expect(url).toBe(target);
   expect(await response.text()).toBe('ok');
 });
 
-test.each(['/', '/tide', '/tide/other.js', '/fern/login', '/fern', '/harbor', '/harbor-tour/e/', '/js/script.js'])(
-  'leaves %s to the site',
-  async (path) => {
-    const { response } = await ask({ ...TIDE, ...FERN, ...HARBOR }, path);
-    expect(await response.text()).toBe('page');
-    expect(fetched).not.toHaveBeenCalled();
-  }
-);
+test.each([
+  '/',
+  '/tide',
+  '/tide/other.js',
+  '/fern/login',
+  '/fern',
+  '/harbor',
+  '/harbor-tour/e/',
+  '/js/script.js',
+  '/heron',
+  '/heron/',
+  '/heron/import',
+  '/heron/events/x',
+  '/heron/record/a/first-time-events',
+  '/heron/flags/a/b',
+  '/heron/flags/..%2f..%2fimport/first-time-events',
+  '/x/heron/flags/a/first-time-events'
+])('leaves %s to the site', async (path) => {
+  const { response } = await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON }, path);
+  expect(await response.text()).toBe('page');
+  expect(fetched).not.toHaveBeenCalled();
+});
 
 test.each([
   ['/tide/script.js/', 'https://plausible.io/js/pa-madeup.js'],
   ['/fern/api/send/', 'https://gateway.umami.is/api/send'],
   ['/harbor/static/x.js/', 'https://eu-assets.i.posthog.com/static/x.js'],
-  ['/harbor/e', 'https://eu.i.posthog.com/e']
+  ['/harbor/e', 'https://eu.i.posthog.com/e'],
+  ['/heron/events/', 'https://api-eu.mixpanel.com/track/'],
+  ['/heron/flags/a/first-time-events/', 'https://api-eu.mixpanel.com/flags/a/first-time-events']
 ])('knows %s, as SvelteKit rewrites addresses with or without a slash at the end', async (path, target) => {
-  expect((await ask({ ...TIDE, ...FERN, ...HARBOR }, path)).url).toBe(target);
+  expect((await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON }, path)).url).toBe(target);
+});
+
+test('lets the path of a service be below that of Mixpanel', async () => {
+  const { mixpanel, posthog } = { ...HERON, ...HARBOR };
+  const { url } = await ask({ mixpanel, posthog: { ...posthog!, path: '/heron/harbor' } }, '/heron/harbor/e/');
+  expect(url).toBe('https://eu.i.posthog.com/e/');
 });
 
 test.each([
@@ -128,6 +160,35 @@ test('passes on what the service needs, and no cookie or credential of the site'
   expect(new TextDecoder().decode(sent!.body as ArrayBuffer)).toBe('{}');
 });
 
+const TOKEN = `Basic ${btoa('project-token:')}`;
+test.each([
+  ['/heron/flags', TOKEN, TOKEN],
+  ['/heron/flags/a/first-time-events', TOKEN, TOKEN],
+  ['/heron/record', TOKEN, TOKEN],
+  ['/heron/settings', TOKEN, TOKEN],
+  ['/heron/events', TOKEN, undefined],
+  ['/heron/engage', TOKEN, undefined],
+  ['/harbor/flags/', TOKEN, undefined],
+  ['/heron/flags', `Basic ${btoa('staff:secret')}`, undefined],
+  ['/heron/flags', `Basic ${btoa('staff:secret:')}`, undefined],
+  ['/heron/flags', 'Basic %%%', undefined],
+  ['/heron/flags', 'Basic a', undefined],
+  ['/heron/flags', 'Bearer c2l0ZTo=', undefined],
+  ['/heron/flags', undefined, undefined]
+])('to %s with the credential %s it passes on %s', async (path, authorization, expected) => {
+  const init = authorization ? { headers: { authorization } } : {};
+  const { headers, response } = await ask({ ...HARBOR, ...HERON }, path, init);
+  expect(headers.authorization).toBe(expected);
+  expect(response.status).toBe(200);
+});
+
+test('does not take a part of the host for the path of Mixpanel', async () => {
+  const mixpanel = { path: '/heron', api_host: 'https://own.example.com/flags/' };
+  const { headers, url } = await ask({ mixpanel }, '/heron/events', { headers: { authorization: TOKEN } });
+  expect(url).toBe('https://own.example.com/flags/track/');
+  expect(headers).not.toHaveProperty('authorization');
+});
+
 test('gives the browser no cookie of the service, and keeps its pages away from the site', async () => {
   answer = () =>
     new Response('<script></script>', {
@@ -138,6 +199,7 @@ test('gives the browser no cookie of the service, and keeps its pages away from 
         'content-security-policy': "default-src 'none'",
         'content-type': 'text/html',
         etag: '"1"',
+        'retry-after': '30',
         'set-cookie': 'a=b',
         'strict-transport-security': 'max-age=1',
         'x-plausible-dropped': '1'
@@ -150,6 +212,7 @@ test('gives the browser no cookie of the service, and keeps its pages away from 
     'content-security-policy': 'sandbox',
     'content-type': 'text/html',
     etag: '"1"',
+    'retry-after': '30',
     'x-content-type-options': 'nosniff',
     'x-plausible-dropped': '1'
   });
@@ -207,6 +270,12 @@ test('tells Umami the visitor in the report, because it prefers the address that
   expect(new TextDecoder().decode(broken.sent!.body as ArrayBuffer)).toBe('{');
 });
 
+test('tells Mixpanel the visitor as its own proxy does', async () => {
+  const headers = { 'x-forwarded-for': '203.0.113.7', 'x-real-ip': '203.0.113.7' };
+  expect((await ask(HERON, '/heron/events', post('data=e30='))).headers).toMatchObject(headers);
+  expect((await ask(HERON, '/heron/events', post('data=e30='), throws)).headers).not.toHaveProperty('x-real-ip');
+});
+
 test('tells Plausible the visitor as its documentation asks for on Cloudflare', async () => {
   expect((await ask(TIDE, '/tide/event')).headers).not.toHaveProperty('cf-connecting-ip');
   vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
@@ -251,6 +320,7 @@ test.each(['harbor', '/', '/harbor/', '//harbor', '/harbor?x', '/a/../b', 'https
   (path) => {
     expect(() => createProxy({ umami: { path } })).toThrow(/createProxy/);
     expect(() => createProxy({ posthog: { path, api_host: 'https://eu.i.posthog.com' } })).toThrow(/createProxy/);
+    expect(() => createProxy({ mixpanel: { path, api_host: 'https://api.mixpanel.com' } })).toThrow(/createProxy/);
     expect(() => createProxy({ plausible: { src: 'https://plausible.io/js/x.js', apiPath: path } })).toThrow(
       /createProxy/
     );
@@ -262,10 +332,21 @@ test.each([undefined, '', '/js/script.js', 'plausible.io/js/x.js', 'javascript:a
   'refuses the address %s of a service at the first request for it',
   async (src) => {
     const plausible = { src: src!, scriptPath: '/tide/script.js', apiPath: '/tide/event' };
-    const options = { plausible, umami: { path: '/fern', src }, posthog: { path: '/harbor', api_host: src! } };
-    for (const path of ['/tide/script.js', '/tide/event', '/fern/script.js', '/fern/api/send', '/harbor/e/']) {
-      await expect(ask(options, path), path).rejects.toThrow(/createProxy/);
-    }
+    const options = {
+      plausible,
+      umami: { path: '/fern', src },
+      posthog: { path: '/harbor', api_host: src! },
+      mixpanel: { path: '/heron', api_host: src! }
+    };
+    const paths = [
+      '/tide/script.js',
+      '/tide/event',
+      '/fern/script.js',
+      '/fern/api/send',
+      '/harbor/e/',
+      '/heron/events'
+    ];
+    for (const path of paths) await expect(ask(options, path), path).rejects.toThrow(/createProxy/);
     expect(fetched).not.toHaveBeenCalled();
     expect(await (await ask(options, '/')).response.text()).toBe('page');
   }
