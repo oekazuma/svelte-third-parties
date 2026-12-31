@@ -61,18 +61,18 @@ Use `sendGTMEvent` to push an object to the data layer:
 
 The object goes to the data layer of the `GoogleTagManager` that was rendered last. When you use more than one data layer, pass the name as the second argument, such as `sendGTMEvent(data, 'dataLayer')`.
 
-| Prop             | Type                                 | Description                                                                                                                 |
-| ---------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `gtmId`          | `string`                             | Your GTM container ID. Usually starts with `GTM-`. Required unless `gtmScriptUrl` is set.                                   |
-| `gtmScriptUrl`   | `string`                             | URL of the GTM script, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtm.js`. |
-| `dataLayer`      | `Record<string, unknown>`            | Object to push to the data layer before the container loads.                                                                |
-| `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`. Replaces an `l` parameter in `gtmScriptUrl`.                                  |
-| `auth`           | `string`                             | Value of the `gtm_auth` parameter for environment snippets.                                                                 |
-| `preview`        | `string`                             | Value of the `gtm_preview` parameter for environment snippets.                                                              |
-| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                             |
-| `onBeforeStart`  | `(gtag) => void`                     | Runs after the consent commands and before all others, for commands such as `gtag('set', 'url_passthrough', true)`.         |
-| `trigger`        | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                              |
-| `nonce`          | `string`                             | CSP nonce for the script element.                                                                                           |
+| Prop             | Type                                 | Description                                                                                                                                                         |
+| ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gtmId`          | `string`                             | Your GTM container ID. Usually starts with `GTM-`. Required unless `gtmScriptUrl` is set.                                                                           |
+| `gtmScriptUrl`   | `string`                             | URL of the GTM script, for server-side tagging or a [Google tag gateway](#google-tags-through-your-own-domain). Default: `https://www.googletagmanager.com/gtm.js`. |
+| `dataLayer`      | `Record<string, unknown>`            | Object to push to the data layer before the container loads.                                                                                                        |
+| `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`. Replaces an `l` parameter in `gtmScriptUrl`.                                                                          |
+| `auth`           | `string`                             | Value of the `gtm_auth` parameter for environment snippets.                                                                                                         |
+| `preview`        | `string`                             | Value of the `gtm_preview` parameter for environment snippets.                                                                                                      |
+| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | Consent to assume until the visitor chooses, see [Consent mode](#consent-mode).                                                                                     |
+| `onBeforeStart`  | `(gtag) => void`                     | Runs after the consent commands and before all others, for commands such as `gtag('set', 'url_passthrough', true)`.                                                 |
+| `trigger`        | `'idle' \| 'interaction'`            | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                                                      |
+| `nonce`          | `string`                             | CSP nonce for the script element.                                                                                                                                   |
 
 ## Google Analytics
 
@@ -108,7 +108,7 @@ If you send `page_view` events [yourself](https://developers.google.com/analytic
 | Prop             | Type                                 | Description                                                                                                                                                                                                  |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `gaId`           | `string`                             | Required. Your [measurement ID](https://support.google.com/analytics/answer/12270356). Usually starts with `G-`.                                                                                             |
-| `gaScriptUrl`    | `string`                             | URL of `gtag.js`, for server-side tagging or a Google tag gateway. Default: `https://www.googletagmanager.com/gtag/js`.                                                                                      |
+| `gaScriptUrl`    | `string`                             | URL of `gtag.js`, for server-side tagging or a [Google tag gateway](#google-tags-through-your-own-domain). Default: `https://www.googletagmanager.com/gtag/js`.                                              |
 | `dataLayerName`  | `string`                             | Name of the data layer. Default: `dataLayer`.                                                                                                                                                                |
 | `debugMode`      | `boolean`                            | Enables the [debug mode](https://support.google.com/analytics/answer/7201382).                                                                                                                               |
 | `config`         | `Record<string, unknown>`            | [Fields of the `config` command](https://developers.google.com/analytics/devguides/collection/ga4/reference/config), such as `send_page_view` or `user_id`. Read once, when the component is first rendered. |
@@ -912,7 +912,7 @@ With a [proxy of another kind](https://docs.mixpanel.com/docs/tracking-methods/s
 
 ## Analytics through your own domain
 
-Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami, PostHog and Mixpanel through your site. It passes on no cookies of your site, and no credentials except the project token of Mixpanel. It runs on your server, so it does not work with `adapter-static`.
+Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami, PostHog, Mixpanel and the [tags of Google](#google-tags-through-your-own-domain) through your site. The only cookies it passes on are those of Google's tags, to Google, and the only credential is the project token of Mixpanel. It runs on your server, so it does not work with `adapter-static`.
 
 ```js
 // src/hooks.server.js
@@ -955,6 +955,8 @@ Choose names of your own for the paths. Block lists know names such as `/plausib
 | `posthog.api_host`     | `string` | Required. The `api_host` that you would use without the proxy, also that of your own instance. |
 | `mixpanel.path`        | `string` | Required. The requests of Mixpanel below this path go to Mixpanel.                             |
 | `mixpanel.api_host`    | `string` | Required. The host for the region of your project, such as `https://api-eu.mixpanel.com`.      |
+| `google.path`          | `string` | Required. Everything below this path goes to Google.                                           |
+| `google.id`            | `string` | Required. The ID of your tag or container, such as `G-XYZ` or `GTM-XYZ`.                       |
 
 If you have another `handle` hook, put the proxy before it:
 
@@ -966,13 +968,44 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 
 - On paths like these, the lists EasyList, EasyPrivacy and uBlock Origin's own for privacy let Plausible and Umami through, and Mixpanel with the names in `api_routes`. They still stop the events of PostHog, because they know its path `/i/v0/e/` on every domain. For PostHog the proxy helps only against blockers that go by the domain.
 - The older script of Plausible, which self-hosted versions before 3.1 have, ignores `init` and sends its events to `/api/event` on your site. For another `apiPath`, give it the path as an attribute: `scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}`.
-- When the events of Plausible, PostHog and Mixpanel get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
+- When the events of Plausible, PostHog, Mixpanel and Google get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
 - The services tell visitors apart by their address or take their location from it, and Plausible drops events that come from a server. The proxy passes on the address that SvelteKit has for the visitor. When that is one of your own network, it takes the one in `X-Forwarded-For`. An instance of Plausible of your own that is behind Cloudflare gets the address of your server all the same. With the Node adapter behind a CDN, set [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables).
 - The Node adapter refuses requests over 512 KB, which recordings of PostHog and Mixpanel can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.
 - Mixpanel sends its project token in `Authorization`, as a user without a password. For feature flags, recordings and settings the proxy passes on a header of this form. It cannot tell the token from a login of your own site that has a user and an empty password, such as an API key as the user.
 - With `paths.base` in the configuration of SvelteKit, write it at the start of every path, here and in the components.
 - The requests count towards the traffic of your host. When a service does not answer, the browser gets the status 502, and the log of your server has the reason.
 - Visitors who have to agree to the analytics still have to do so.
+
+### Google tags through your own domain
+
+For Google Analytics, Google Tag Manager and Google Ads, `createProxy` uses the [Google tag gateway](https://developers.google.com/tag-platform/tag-manager/gateway/setup-guide?setup=manual). The script and the reports then go through your site:
+
+```js
+// src/hooks.server.js
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({ google: { path: '/lighthouse', id: 'G-XYZ' } });
+```
+
+```svelte
+<GoogleAnalytics gaId="G-XYZ" gaScriptUrl="/lighthouse/" />
+```
+
+For Google Tag Manager, set `id` to that of the container, and leave out `gtmId`:
+
+```svelte
+<GoogleTagManager gtmScriptUrl="/lighthouse/" />
+```
+
+The address of the script needs the slash at the end. To check the proxy, open `/lighthouse/healthy` on your site. It shows `ok`. When Google knows the country of the visitor, `/lighthouse/?validate_geo=healthy` shows `ok` too, and an error otherwise.
+
+- The proxy helps against blockers that go by the domain, such as those for DNS. The list EasyPrivacy, which uBlock Origin uses, still stops most reports of Google Analytics, because it knows the form of their address on every domain.
+- The scripts pass that list and those named above when the path has at least seven letters. With `gtmId`, the ID is in the address of the script, and the lists stop it under every path.
+- Choose a path that your site does not use. The other tags that Google loads for yours, such as those of Google Ads, take the same path. For a second tag or container on the page, add another `createProxy` with a path of its own in `sequence`.
+- The scripts still send some requests to Google directly, and Google Ads most of its reports. So keep [its sources](#rendering-and-content-security-policy) in your Content Security Policy, and add `'self'` to `script-src`, `connect-src` and `img-src`. With `'self'` in `script-src`, the path can load every tag and container of Google, not only yours.
+- With a `defaultConsent` for a `region`, Google has to know where the visitor is. On Vercel and Cloudflare the proxy tells it the country and the region, on Cloudflare the region only with the managed transform "Add visitor location headers". On other hosts the script asks Google itself. When a blocker stops that, what you deny in one region is denied to all visitors.
+- The Node adapter does not compress the script, which has about 480 KB in place of 170 KB then. Let the server in front of it do that.
+- When Cloudflare is in front of your site, Google can [set up the gateway there](https://support.google.com/google-ads/answer/16061406), without your server.
 
 ## Load the scripts later
 
@@ -4209,7 +4242,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 
 The surveys of PostHog add their styles inline. With a nonce in `style-src`, pass it on in the `options` of `PostHogProvider`: `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }`. With a proxy of your own for PostHog, allow its host in place of `*.posthog.com`. The same holds for Mixpanel and `*.mixpanel.com`.
 
-With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami, PostHog and Mixpanel need `'self'` in place of their hosts.
+With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami, PostHog and Mixpanel need `'self'` in place of their hosts. The tags of Google need it beside their hosts, also in `img-src`.
 
 Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonce as `dataCspNonce` in the `options`, so that the browser does not block it.
 
