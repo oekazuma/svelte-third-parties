@@ -33,6 +33,13 @@ export interface ProxyOptions {
     /** The host for the region of the project, such as `https://api-eu.mixpanel.com`. */
     api_host: string;
   };
+  /** The Google tag gateway, for Google Analytics, Google Tag Manager and Google Ads. */
+  google?: {
+    /** With a slash at the end, it is the `gaScriptUrl` of `GoogleAnalytics` or the `gtmScriptUrl` of `GoogleTagManager`. */
+    path: string;
+    /** The ID of the tag or container on the page, such as `G-XYZ` or `GTM-XYZ`. */
+    id: string;
+  };
 }
 
 type Service = keyof ProxyOptions;
@@ -47,6 +54,8 @@ const RESPONSE_HEADERS = [
   'retry-after',
   'x-plausible-dropped'
 ];
+/** From https://business.safety.google/adscookies, for Google Analytics, Google Ads and Google Tag Manager */
+const GOOGLE_COOKIE = /^(_ga|_gid|_gat|FP(ID|LC|AU|GSID|GCL\w+)|(_ga|_gac|_gat|_gcl|_dc_gtm)_[^=]+)=/;
 const INTERNAL_ADDRESS =
   /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.|^(::1$|f[cd]|fe[89ab])/i;
 
@@ -62,6 +71,14 @@ function checkUrl(url?: string): string {
     throw new Error(`svelte-third-parties: createProxy needs the whole address of a service, not "${url}"`);
   }
   return url;
+}
+
+/** Every tag has a host of its own. Google writes the path of the request into the script, so it stays in the address. */
+function getGoogleUrl(id: string, path: string): string {
+  if (!/^[a-z]+-[a-z\d]+$/i.test(id)) {
+    throw new Error(`svelte-third-parties: createProxy needs the ID of a Google tag such as "G-XYZ", not "${id}"`);
+  }
+  return `https://${id.toLowerCase()}.fps.goog${path}`;
 }
 
 /** Load balancers write the port behind an address, and Node writes `::ffff:` before one of IPv4. */
@@ -143,6 +160,17 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
     headers.set('authorization', authorization);
   }
 
+  if (service === 'google') {
+    const cookies = request.headers.get('cookie')?.split(/; */) ?? [];
+    const cookie = cookies.filter((pair) => GOOGLE_COOKIE.test(pair)).join('; ');
+    if (cookie) headers.set('cookie', cookie);
+    // For the consent of a region. Google does not take the place from `x-forwarded-for`, but Vercel and Cloudflare tell it.
+    const country = request.headers.get('x-vercel-ip-country') ?? request.headers.get('cf-ipcountry');
+    const region = request.headers.get('x-vercel-ip-country-region') ?? request.headers.get('cf-region-code');
+    if (country) headers.set('x-forwarded-country', country);
+    if (region) headers.set('x-forwarded-region', region);
+  }
+
   // Outside of `try`, so that SvelteKit answers a body over its limit with 413
   let body: ArrayBuffer | string | undefined;
   if (method === 'POST') {
@@ -165,6 +193,11 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
       const value = response.headers.get(name);
       if (value) answer.set(name, value);
     }
+    if (service === 'google') {
+      for (const cookie of response.headers.getSetCookie()) {
+        if (GOOGLE_COOKIE.test(cookie)) answer.append('set-cookie', cookie);
+      }
+    }
     return new Response(content, { status: response.status, headers: answer });
   } catch (error) {
     console.error(`svelte-third-parties: the proxy got no answer from ${url.host}`, error);
@@ -173,10 +206,10 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
 }
 
 /**
- * Creates a `handle` hook for SvelteKit that sends the requests for Plausible, Umami, PostHog and Mixpanel through your
- * domain.
+ * Creates a `handle` hook for SvelteKit that sends the requests for Plausible, Umami, PostHog, Mixpanel and the tags of
+ * Google through your domain.
  */
-export function createProxy({ plausible, umami, posthog, mixpanel }: ProxyOptions) {
+export function createProxy({ plausible, umami, posthog, mixpanel, google }: ProxyOptions) {
   // SvelteKit 3 runs the hooks during the build too, where the environment can lack the addresses of the services.
   // They are therefore read with the first request for them.
   const targets = new Map<string, [Service, () => string]>();
@@ -209,6 +242,7 @@ export function createProxy({ plausible, umami, posthog, mixpanel }: ProxyOption
   }
 
   const prefix = posthog && `${checkPath(posthog.path)}/`;
+  const googlePath = google && checkPath(google.path);
 
   function getTarget(path: string): [Service, () => string] | undefined {
     // With `trailingSlash: 'always'` or a page for every address SvelteKit adds or removes a slash at the end
@@ -218,8 +252,18 @@ export function createProxy({ plausible, umami, posthog, mixpanel }: ProxyOption
       const flag = path.slice(mixpanel.path.length + 1).match(/^flags\/[\w-]+\/first-time-events(?=\/?$)/);
       if (flag) return ['mixpanel', () => getMixpanelUrl(flag[0])];
     }
-    if (!prefix || !path.startsWith(prefix)) return undefined;
-    return ['posthog', () => getPostHogUrl(posthog.api_host, path.slice(prefix.length - 1))];
+    if (prefix && path.startsWith(prefix)) {
+      return ['posthog', () => getPostHogUrl(posthog.api_host, path.slice(prefix.length - 1))];
+    }
+    if (googlePath && `${path}/`.startsWith(`${googlePath}/`)) {
+      // SvelteKit may have added or removed the slash. Google has one after the path itself, and after the ID of Google Ads.
+      const rest = path
+        .slice(googlePath.length)
+        .replace(/\/$/, '')
+        .replace(/^$|\/\d+$/, '$&/');
+      return ['google', () => getGoogleUrl(google.id, googlePath + rest)];
+    }
+    return undefined;
   }
 
   return async <Event extends ProxyEvent>({

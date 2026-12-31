@@ -61,18 +61,18 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 
 オブジェクトは、最後に表示された `GoogleTagManager` のデータレイヤーに送られます。データレイヤーが複数あるときは、`sendGTMEvent(data, 'dataLayer')` のように 2 つ目の引数で名前を指定します。
 
-| Prop             | 型                                   | 説明                                                                                                                                  |
-| ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `gtmId`          | `string`                             | GTM のコンテナ ID。通常は `GTM-` で始まります。`gtmScriptUrl` を指定しない場合は必須です。                                            |
-| `gtmScriptUrl`   | `string`                             | GTM のスクリプトの URL。サーバーサイドタグや Google tag gateway で使います。既定値は `https://www.googletagmanager.com/gtm.js` です。 |
-| `dataLayer`      | `Record<string, unknown>`            | コンテナの読み込み前にデータレイヤーへ送るオブジェクト。                                                                              |
-| `dataLayerName`  | `string`                             | データレイヤーの名前。既定値は `dataLayer` です。`gtmScriptUrl` の `l` パラメーターより優先されます。                                 |
-| `auth`           | `string`                             | 環境用スニペットの `gtm_auth` パラメーターの値。                                                                                      |
-| `preview`        | `string`                             | 環境用スニペットの `gtm_preview` パラメーターの値。                                                                                   |
-| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | 訪問者が選ぶまでの同意の状態。[同意モード](#同意モード)を見てください。                                                               |
-| `onBeforeStart`  | `(gtag) => void`                     | 同意のコマンドのあと、ほかのすべてのコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` などのコマンドに使います。   |
-| `trigger`        | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                   |
-| `nonce`          | `string`                             | script 要素の CSP nonce。                                                                                                             |
+| Prop             | 型                                   | 説明                                                                                                                                                                                 |
+| ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gtmId`          | `string`                             | GTM のコンテナ ID。通常は `GTM-` で始まります。`gtmScriptUrl` を指定しない場合は必須です。                                                                                           |
+| `gtmScriptUrl`   | `string`                             | GTM のスクリプトの URL。サーバーサイドタグや [Google tag gateway](#自分のドメインを通して-google-のタグを使う) で使います。既定値は `https://www.googletagmanager.com/gtm.js` です。 |
+| `dataLayer`      | `Record<string, unknown>`            | コンテナの読み込み前にデータレイヤーへ送るオブジェクト。                                                                                                                             |
+| `dataLayerName`  | `string`                             | データレイヤーの名前。既定値は `dataLayer` です。`gtmScriptUrl` の `l` パラメーターより優先されます。                                                                                |
+| `auth`           | `string`                             | 環境用スニペットの `gtm_auth` パラメーターの値。                                                                                                                                     |
+| `preview`        | `string`                             | 環境用スニペットの `gtm_preview` パラメーターの値。                                                                                                                                  |
+| `defaultConsent` | `DefaultConsent \| DefaultConsent[]` | 訪問者が選ぶまでの同意の状態。[同意モード](#同意モード)を見てください。                                                                                                              |
+| `onBeforeStart`  | `(gtag) => void`                     | 同意のコマンドのあと、ほかのすべてのコマンドより前に実行されます。`gtag('set', 'url_passthrough', true)` などのコマンドに使います。                                                  |
+| `trigger`        | `'idle' \| 'interaction'`            | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を見てください。                                                                  |
+| `nonce`          | `string`                             | script 要素の CSP nonce。                                                                                                                                                            |
 
 ## Google アナリティクス
 
@@ -108,7 +108,7 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 | Prop             | 型                                   | 説明                                                                                                                                                                                                               |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `gaId`           | `string`                             | 必須。[測定 ID](https://support.google.com/analytics/answer/12270356)。通常は `G-` で始まります。                                                                                                                  |
-| `gaScriptUrl`    | `string`                             | `gtag.js` の URL。サーバーサイドタグや Google tag gateway で使います。既定値は `https://www.googletagmanager.com/gtag/js` です。                                                                                   |
+| `gaScriptUrl`    | `string`                             | `gtag.js` の URL。サーバーサイドタグや [Google tag gateway](#自分のドメインを通して-google-のタグを使う) で使います。既定値は `https://www.googletagmanager.com/gtag/js` です。                                    |
 | `dataLayerName`  | `string`                             | データレイヤーの名前。既定値は `dataLayer` です。                                                                                                                                                                  |
 | `debugMode`      | `boolean`                            | [デバッグモード](https://support.google.com/analytics/answer/7201382)を有効にします。                                                                                                                              |
 | `config`         | `Record<string, unknown>`            | `send_page_view` や `user_id` など、[`config` コマンドのフィールド](https://developers.google.com/analytics/devguides/collection/ga4/reference/config)。コンポーネントが最初に表示されるときに一度だけ使われます。 |
@@ -912,7 +912,7 @@ export const handle = createProxy({
 
 ## 自分のドメインを通すアクセス解析
 
-コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog、Mixpanel への通信が自分のサイトを通ります。サイトの Cookie は渡しません。認証情報のうち渡すのは、Mixpanel のプロジェクトトークンだけです。サーバーで動くため、`adapter-static` では使えません。
+コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog、Mixpanel、[Google のタグ](#自分のドメインを通して-google-のタグを使う)の通信が自分のサイトを通ります。Cookie のうち渡すのは、Google のタグのものだけで、相手も Google だけです。認証情報のうち渡すのは、Mixpanel のプロジェクトトークンだけです。サーバーで動くため、`adapter-static` では使えません。
 
 ```js
 // src/hooks.server.js
@@ -955,6 +955,8 @@ export const handle = createProxy({
 | `posthog.api_host`     | `string` | 必須。プロキシを使わないときの `api_host` です。自分で運用している PostHog のアドレスも指定できます。 |
 | `mixpanel.path`        | `string` | 必須。このパスより下に届く Mixpanel の通信を、Mixpanel に送ります。                                   |
 | `mixpanel.api_host`    | `string` | 必須。プロジェクトの地域のホストです。EU なら `https://api-eu.mixpanel.com` です。                    |
+| `google.path`          | `string` | 必須。このパスより下への通信は、すべて Google に送ります。                                            |
+| `google.id`            | `string` | 必須。`G-XYZ` や `GTM-XYZ` のような、タグかコンテナの ID です。                                       |
 
 ほかに `handle` フックがある場合は、プロキシを先に置きます。
 
@@ -966,13 +968,44 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 
 - このようなパスなら、EasyList、EasyPrivacy、uBlock Origin のプライバシー用リストは Plausible と Umami を止めません。Mixpanel も、`api_routes` で名前を変えていれば止まりません。PostHog のイベントは止められます。送信先のパス `/i/v0/e/` が、どのドメインでも対象になっているためです。PostHog でプロキシが役立つのは、ドメインで判断するブロッカーに対してだけです。
 - 3.1 より前のセルフホスト版などの古い Plausible のスクリプトは、`init` を読まず、イベントを自分のサイトの `/api/event` に送ります。`apiPath` を変える場合は、`scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}` のように、パスを属性でも渡してください。
-- Plausible、PostHog、Mixpanel のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
+- Plausible、PostHog、Mixpanel、Google のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
 - 各サービスは、IP アドレスで訪問者を見分けたり、地域を調べたりします。Plausible は、サーバーから届いたイベントを捨てます。プロキシは、SvelteKit が訪問者のものとして示すアドレスを渡します。それが内部ネットワークのアドレスなら、`X-Forwarded-For` のアドレスを使います。ただし、自分で運用している Plausible が Cloudflare の後ろにある場合、Plausible に届くのはサイトのサーバーのアドレスです。CDN の後ろで Node 用のアダプターを使う場合は、[`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を設定してください。
 - Node 用のアダプターは、512 KB を超える通信を断ります。PostHog や Mixpanel の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
 - Mixpanel はプロジェクトトークンを、パスワードのないユーザーとして `Authorization` で送ります。機能フラグ、録画、設定の通信では、プロキシはこの形のヘッダーを渡します。API キーをユーザー名にするなど、サイト自身のログインも空のパスワードを使う場合、プロキシはトークンと区別できません。
 - SvelteKit の設定で `paths.base` を使っている場合は、ここでもコンポーネントでも、すべてのパスの先頭に付けてください。
 - 通信量は、自分のホスティングの分として数えられます。サービスが応答しないとき、ブラウザには 502 が返り、理由はサーバーのログに残ります。
 - 訪問者の同意が必要な場合は、プロキシを使っても同じように必要です。
+
+### 自分のドメインを通して Google のタグを使う
+
+Google アナリティクス、Google タグマネージャー、Google 広告では、`createProxy` は [Google tag gateway](https://developers.google.com/tag-platform/tag-manager/gateway/setup-guide?setup=manual) を使います。スクリプトも計測も自分のサイトを通ります。
+
+```js
+// src/hooks.server.js
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({ google: { path: '/lighthouse', id: 'G-XYZ' } });
+```
+
+```svelte
+<GoogleAnalytics gaId="G-XYZ" gaScriptUrl="/lighthouse/" />
+```
+
+Google タグマネージャーでは、`id` にコンテナの ID を指定し、`gtmId` は省きます。
+
+```svelte
+<GoogleTagManager gtmScriptUrl="/lighthouse/" />
+```
+
+スクリプトのアドレスには、末尾の `/` が必要です。プロキシの動作を確かめるには、自分のサイトの `/lighthouse/healthy` を開きます。`ok` と表示されれば動いています。訪問者の国が Google に伝わっているかは、`/lighthouse/?validate_geo=healthy` で分かります。伝わっていれば `ok`、そうでなければエラーになります。
+
+- 役に立つのは、DNS のブロッカーのようにドメインで判断するものに対してです。uBlock Origin が使う EasyPrivacy は、Google アナリティクスの計測のほとんどを引き続き止めます。計測のアドレスの形が、どのドメインでも対象になっているためです。
+- スクリプトは、パスの名前が 7 文字以上なら、EasyPrivacy にも、上に挙げたほかのリストにも止められません。`gtmId` を渡すとアドレスに ID が付き、どのパスでも止められます。
+- サイトで使っていないパスを選んでください。Google 広告など、Google が一緒に読み込むほかのタグも同じパスを通ります。ページにタグやコンテナがもう 1 つある場合は、別のパスの `createProxy` を `sequence` に加えます。
+- 一部の通信は Google に直接届きます。Google 広告では、計測のほとんどが直接届きます。Content Security Policy では [Google の許可](#描画と-content-security-policy)を残し、`script-src`、`connect-src`、`img-src` に `'self'` を加えてください。`script-src` に `'self'` があると、このパスからは自分のものに限らず、Google のどのタグやコンテナも読み込めます。
+- `defaultConsent` に `region` を指定する場合、Google は訪問者のいる場所を知る必要があります。Vercel と Cloudflare では、プロキシが国と地域を伝えます。Cloudflare で地域も伝えるには、Managed Transforms の「Add visitor location headers」を有効にしてください。ほかのホスティングでは、スクリプトが Google に直接尋ねます。ブロッカーがそれを止めると、特定の地域だけを拒否にした設定が、すべての訪問者に適用されます。
+- Node 用のアダプターはスクリプトを圧縮しないため、約 170 KB が約 480 KB になります。前に置くサーバーで圧縮してください。
+- サイトの前に Cloudflare がある場合は、[Google の画面から gateway を設定](https://support.google.com/google-ads/answer/16061406)でき、自分のサーバーを使わずに済みます。
 
 ## スクリプトの読み込みを遅らせる
 
@@ -4209,7 +4242,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 PostHog のアンケートは、スタイルをインラインで追加します。`style-src` に nonce を使っている場合は、`PostHogProvider` の `options` で渡してください。書き方は `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }` です。PostHog に自分のプロキシを使う場合は、`*.posthog.com` の代わりにそのホストを許可します。Mixpanel の `*.mixpanel.com` も同じです。
 
-[`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog、Mixpanel に必要なのは、それぞれのホストではなく `'self'` です。
+[`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog、Mixpanel に必要なのは、それぞれのホストではなく `'self'` です。Google のタグには、もとのホストに加えて `'self'` が必要です。`img-src` にも加えてください。
 
 バージョン 5 の PayPal の SDK は、ページにインラインスクリプトを追加します。ブラウザに止められないように、`options` の `dataCspNonce` に nonce を渡してください。
 

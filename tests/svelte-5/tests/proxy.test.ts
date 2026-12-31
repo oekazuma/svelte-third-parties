@@ -44,7 +44,9 @@ test('the services get their reports through the site, but not its cookies', asy
     { type: 'event', payload: { website: 'made-up', ip: VISITOR } }
   ]);
   expect((await get('/harbor/e/'))?.path).toBe('/upstream/e/');
-  expect((await context.cookies()).map(({ name }) => name)).not.toContain('service');
+  const cookies = (await context.cookies()).map(({ name }) => name);
+  expect(cookies).not.toContain('service');
+  expect(cookies).not.toContain('FPLC');
   expect(errors).toEqual([]);
 });
 
@@ -116,4 +118,29 @@ test('Mixpanel gets everything through the site, also what it sends on leaving',
   expect([...hosts]).toEqual(['localhost']);
   expect((await context.cookies()).map(({ name }) => name)).not.toContain('service');
   expect(errors).toEqual([]);
+});
+
+test('the tag of Google loads and reports through the site, with the cookies of Google alone', async ({
+  page,
+  context
+}) => {
+  const hosts = new Set<string>();
+  const received: Received[] = [];
+  page.on('request', (request) => hosts.add(new URL(request.url()).hostname));
+  page.on('response', async (response) => {
+    if (response.request().method() === 'POST') received.push((await response.json()).received);
+  });
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': VISITOR, 'x-vercel-ip-country': 'JP' });
+  await page.goto('/proxyGoogle');
+
+  await page.getByRole('button', { name: 'Buy' }).click();
+  await expect.poll(() => received.length).toBe(1);
+  expect(received[0]).toMatchObject({
+    path: '/upstream/google/g-xyz.fps.goog/lighthouse/ga/g/c',
+    body: 'en=Buy',
+    headers: { 'x-forwarded-for': VISITOR, 'x-forwarded-country': 'JP' }
+  });
+  expect(received[0].headers.cookie.split('; ').sort()).toEqual(['FPLC=1', '_ga=GA1.1.1']);
+  expect((await context.cookies()).map(({ name }) => name).sort()).toEqual(['FPLC', '_ga', 'session']);
+  expect([...hosts]).toEqual(['localhost']);
 });

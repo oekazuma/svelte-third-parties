@@ -4,6 +4,7 @@ import { createProxy, type ProxyOptions } from '#lib/proxy/index.ts';
 const HARBOR: ProxyOptions = { posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' } };
 const HERON: ProxyOptions = { mixpanel: { path: '/heron', api_host: 'https://api-eu.mixpanel.com' } };
 const FERN: ProxyOptions = { umami: { path: '/fern' } };
+const LIGHTHOUSE: ProxyOptions = { google: { path: '/lighthouse', id: 'G-XYZ' } };
 const TIDE: ProxyOptions = {
   plausible: { src: 'https://plausible.io/js/pa-madeup.js', scriptPath: '/tide/script.js', apiPath: '/tide/event' }
 };
@@ -67,7 +68,11 @@ test.each([
   [HERON, '/heron/settings', 'https://api-eu.mixpanel.com/settings/'],
   [HERON, '/heron/flags?token=x', 'https://api-eu.mixpanel.com/flags/?token=x'],
   [HERON, '/heron/flags/a-1/first-time-events', 'https://api-eu.mixpanel.com/flags/a-1/first-time-events'],
-  [{ mixpanel: { path: '/a/b', api_host: 'http://10.0.0.5/mp/' } }, '/a/b/events', 'http://10.0.0.5/mp/track/']
+  [{ mixpanel: { path: '/a/b', api_host: 'http://10.0.0.5/mp/' } }, '/a/b/events', 'http://10.0.0.5/mp/track/'],
+  [LIGHTHOUSE, '/lighthouse/?id=G-XYZ', 'https://g-xyz.fps.goog/lighthouse/?id=G-XYZ'],
+  [LIGHTHOUSE, '/lighthouse/ga/g/c?v=2', 'https://g-xyz.fps.goog/lighthouse/ga/g/c?v=2'],
+  [LIGHTHOUSE, '/lighthouse/gtd?id=AW-1', 'https://g-xyz.fps.goog/lighthouse/gtd?id=AW-1'],
+  [{ google: { path: '/a/b', id: 'GTM-XYZ' } }, '/a/b/', 'https://gtm-xyz.fps.goog/a/b/']
 ] satisfies [ProxyOptions, string, string][])('%o sends %s to %s', async (options, path, target) => {
   const { response, url } = await ask(options, path);
   expect(url).toBe(target);
@@ -82,6 +87,7 @@ test.each([
   '/fern',
   '/harbor',
   '/harbor-tour/e/',
+  '/lighthouse-tour/',
   '/js/script.js',
   '/heron',
   '/heron/',
@@ -92,7 +98,7 @@ test.each([
   '/heron/flags/..%2f..%2fimport/first-time-events',
   '/x/heron/flags/a/first-time-events'
 ])('leaves %s to the site', async (path) => {
-  const { response } = await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON }, path);
+  const { response } = await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON, ...LIGHTHOUSE }, path);
   expect(await response.text()).toBe('page');
   expect(fetched).not.toHaveBeenCalled();
 });
@@ -103,9 +109,13 @@ test.each([
   ['/harbor/static/x.js/', 'https://eu-assets.i.posthog.com/static/x.js'],
   ['/harbor/e', 'https://eu.i.posthog.com/e'],
   ['/heron/events/', 'https://api-eu.mixpanel.com/track/'],
-  ['/heron/flags/a/first-time-events/', 'https://api-eu.mixpanel.com/flags/a/first-time-events']
+  ['/heron/flags/a/first-time-events/', 'https://api-eu.mixpanel.com/flags/a/first-time-events'],
+  ['/lighthouse?id=G-XYZ', 'https://g-xyz.fps.goog/lighthouse/?id=G-XYZ'],
+  ['/lighthouse/ga/g/c/?v=2', 'https://g-xyz.fps.goog/lighthouse/ga/g/c?v=2'],
+  ['/lighthouse/as/p/c/123/?v=2', 'https://g-xyz.fps.goog/lighthouse/as/p/c/123/?v=2'],
+  ['/lighthouse/as/p/c/123?v=2', 'https://g-xyz.fps.goog/lighthouse/as/p/c/123/?v=2']
 ])('knows %s, as SvelteKit rewrites addresses with or without a slash at the end', async (path, target) => {
-  expect((await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON }, path)).url).toBe(target);
+  expect((await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON, ...LIGHTHOUSE }, path)).url).toBe(target);
 });
 
 test('lets the path of a service be below that of Mixpanel', async () => {
@@ -121,9 +131,10 @@ test.each([
   '/%2F%2Fevil.example',
   '/https://evil.example/',
   '/..%2f..%2fx'
-])('does not leave the host of PostHog for %s', async (rest) => {
+])('does not leave the host of PostHog or Google for %s', async (rest) => {
   const { url } = await ask(HARBOR, `/harbor${rest}`);
   expect(new URL(url!).host).toBe('eu.i.posthog.com');
+  expect(new URL((await ask(LIGHTHOUSE, `/lighthouse${rest}`)).url!).host).toBe('g-xyz.fps.goog');
 });
 
 test('passes on what the service needs, and no cookie or credential of the site', async () => {
@@ -216,6 +227,43 @@ test('gives the browser no cookie of the service, and keeps its pages away from 
     'x-content-type-options': 'nosniff',
     'x-plausible-dropped': '1'
   });
+});
+
+test('exchanges with Google only the cookies of its tags', async () => {
+  const theirs =
+    '_ga=GA1.1.1; _ga_XYZ=GS2.1; _gid=1; _gat_x=1; _gac_gb_1=1; _gcl_au=1.1; _dc_gtm_x=1; FPID=1; FPGCLAW=1';
+  const cookie = `session=secret; ${theirs}; _gallery=1; _gaol=1; FPX=1; my_ga=1; empty; =_ga=1`;
+  answer = () => {
+    const headers = new Headers({ 'content-type': 'text/plain' });
+    for (const value of ['FPLC=a%3D=; Path=/; Secure; HttpOnly', 'session=_ga=1; Path=/', '_gcl_au=2.2; Path=/']) {
+      headers.append('set-cookie', value);
+    }
+    return new Response('', { headers });
+  };
+  const { headers, response } = await ask(LIGHTHOUSE, '/lighthouse/ga/g/c', post('en=Buy', { cookie }));
+  expect(headers.cookie).toBe(theirs);
+  expect(response.headers.getSetCookie()).toEqual(['FPLC=a%3D=; Path=/; Secure; HttpOnly', '_gcl_au=2.2; Path=/']);
+
+  expect((await ask(LIGHTHOUSE, '/lighthouse/', { headers: { cookie: 'session=1' } })).headers).not.toHaveProperty(
+    'cookie'
+  );
+  const other = await ask(HARBOR, '/harbor/e/', post('{}', { cookie }));
+  expect(other.headers).not.toHaveProperty('cookie');
+  expect(other.response.headers.getSetCookie()).toEqual([]);
+});
+
+test.each([
+  [{ 'x-vercel-ip-country': 'US', 'x-vercel-ip-country-region': 'CA' }, 'US', 'CA'],
+  [{ 'cf-ipcountry': 'JP', 'cf-region-code': '13' }, 'JP', '13'],
+  [{ 'cf-ipcountry': 'DE' }, 'DE', undefined],
+  [{}, undefined, undefined]
+])('from the headers %o it tells Google the country %s and the region %s', async (host, country, region) => {
+  const { headers } = await ask(LIGHTHOUSE, '/lighthouse/', { headers: host as Record<string, string> });
+  expect(headers['x-forwarded-country']).toBe(country);
+  expect(headers['x-forwarded-region']).toBe(region);
+  expect((await ask(HARBOR, '/harbor/e/', { headers: host as Record<string, string> })).headers).not.toHaveProperty(
+    'x-forwarded-country'
+  );
 });
 
 test('an answer without a body stays one', async () => {
@@ -321,6 +369,7 @@ test.each(['harbor', '/', '/harbor/', '//harbor', '/harbor?x', '/a/../b', 'https
     expect(() => createProxy({ umami: { path } })).toThrow(/createProxy/);
     expect(() => createProxy({ posthog: { path, api_host: 'https://eu.i.posthog.com' } })).toThrow(/createProxy/);
     expect(() => createProxy({ mixpanel: { path, api_host: 'https://api.mixpanel.com' } })).toThrow(/createProxy/);
+    expect(() => createProxy({ google: { path, id: 'G-XYZ' } })).toThrow(/createProxy/);
     expect(() => createProxy({ plausible: { src: 'https://plausible.io/js/x.js', apiPath: path } })).toThrow(
       /createProxy/
     );
@@ -336,7 +385,8 @@ test.each([undefined, '', '/js/script.js', 'plausible.io/js/x.js', 'javascript:a
       plausible,
       umami: { path: '/fern', src },
       posthog: { path: '/harbor', api_host: src! },
-      mixpanel: { path: '/heron', api_host: src! }
+      mixpanel: { path: '/heron', api_host: src! },
+      google: { path: '/lighthouse', id: src! }
     };
     const paths = [
       '/tide/script.js',
@@ -344,7 +394,8 @@ test.each([undefined, '', '/js/script.js', 'plausible.io/js/x.js', 'javascript:a
       '/fern/script.js',
       '/fern/api/send',
       '/harbor/e/',
-      '/heron/events'
+      '/heron/events',
+      '/lighthouse/'
     ];
     for (const path of paths) await expect(ask(options, path), path).rejects.toThrow(/createProxy/);
     expect(fetched).not.toHaveBeenCalled();
