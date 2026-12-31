@@ -862,7 +862,43 @@ Set the share of the visits to record with `record_sessions_percent` in `config`
 
 ### Mixpanel through your own domain
 
-Content blockers stop requests to Mixpanel. `createProxy` does not pass them on. With a [proxy of your own](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#tracking-via-proxy), set `api_host` to its address. You need no `lib_base_path`, because the files come from your site. Block lists know the path `/track/` of Mixpanel on every domain, so give it another name with `api_routes`. Pass all of its names there (`track`, `engage`, `groups`, `record`, `flags` and `settings`), because yours replace the whole list.
+Content blockers stop requests to Mixpanel. In SvelteKit, [`createProxy`](#analytics-through-your-own-domain) sends them through your site:
+
+```js
+// src/hooks.server.js
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({
+  mixpanel: { path: '/heron', api_host: 'https://api.mixpanel.com' }
+});
+```
+
+Then give the component this path, and names for what is below it:
+
+```svelte
+<MixpanelProvider
+  token="YOUR_PROJECT_TOKEN"
+  config={{
+    api_host: '/heron',
+    api_routes: {
+      track: 'events',
+      engage: 'engage',
+      groups: 'groups',
+      record: 'record',
+      flags: 'flags',
+      settings: 'settings'
+    }
+  }}
+>
+  {@render children()}
+</MixpanelProvider>
+```
+
+- For a project in the EU, `api_host` of the proxy is `https://api-eu.mixpanel.com`, and for one in India `https://api-in.mixpanel.com`.
+- Block lists know the path `/track/` of Mixpanel on every domain, so the proxy takes `events` for it. Keep all six names, because yours replace the whole list of Mixpanel.
+- When a page of your site takes every address, such as `[...path]`, and has `trailingSlash: 'always'`, write a slash at the end of each name (`'events/'`). Otherwise SvelteKit redirects every request.
+
+With a [proxy of another kind](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#tracking-via-proxy), set `api_host` to its address, and give `track` a name that your proxy knows. You need no `lib_base_path`, because the files come from your site.
 
 ### Migrating from `mixpanel-browser` and its React libraries
 
@@ -876,7 +912,7 @@ Content blockers stop requests to Mixpanel. `createProxy` does not pass them on.
 
 ## Analytics through your own domain
 
-Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami and PostHog through your site. It passes on no cookies and no credentials of your site. It runs on your server, so it does not work with `adapter-static`.
+Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami, PostHog and Mixpanel through your site. It passes on no cookies of your site, and no credentials except the project token of Mixpanel. It runs on your server, so it does not work with `adapter-static`.
 
 ```js
 // src/hooks.server.js
@@ -889,7 +925,8 @@ export const handle = createProxy({
     apiPath: '/tide/event'
   },
   umami: { path: '/fern' },
-  posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' }
+  posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' },
+  mixpanel: { path: '/heron', api_host: 'https://api.mixpanel.com' }
 });
 ```
 
@@ -903,6 +940,8 @@ Leave out what you do not use. Then give the components these paths:
 </PostHogProvider>
 ```
 
+`MixpanelProvider` needs [`api_routes`](#mixpanel-through-your-own-domain) beside the path.
+
 Choose names of your own for the paths. Block lists know names such as `/plausible`, `/umami` and `/ingest`.
 
 | Option                 | Type     | Description                                                                                    |
@@ -914,6 +953,8 @@ Choose names of your own for the paths. Block lists know names such as `/plausib
 | `umami.src`            | `string` | URL of the script of your own instance. Default: that of Umami Cloud.                          |
 | `posthog.path`         | `string` | Required. Everything below this path goes to PostHog.                                          |
 | `posthog.api_host`     | `string` | Required. The `api_host` that you would use without the proxy, also that of your own instance. |
+| `mixpanel.path`        | `string` | Required. The requests of Mixpanel below this path go to Mixpanel.                             |
+| `mixpanel.api_host`    | `string` | Required. The host for the region of your project, such as `https://api-eu.mixpanel.com`.      |
 
 If you have another `handle` hook, put the proxy before it:
 
@@ -923,11 +964,12 @@ import { sequence } from '@sveltejs/kit/hooks';
 export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHandle);
 ```
 
-- On paths like these, the lists EasyList, EasyPrivacy and uBlock Origin's own for privacy let Plausible and Umami through. They still stop the events of PostHog, because they know its path `/i/v0/e/` on every domain. For PostHog the proxy helps only against blockers that go by the domain.
+- On paths like these, the lists EasyList, EasyPrivacy and uBlock Origin's own for privacy let Plausible and Umami through, and Mixpanel with the names in `api_routes`. They still stop the events of PostHog, because they know its path `/i/v0/e/` on every domain. For PostHog the proxy helps only against blockers that go by the domain.
 - The older script of Plausible, which self-hosted versions before 3.1 have, ignores `init` and sends its events to `/api/event` on your site. For another `apiPath`, give it the path as an attribute: `scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}`.
-- When the events of Plausible and PostHog get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
-- The services tell visitors apart by their address, and Plausible drops events that come from a server. The proxy passes on the address that SvelteKit has for the visitor. When that is one of your own network, it takes the one in `X-Forwarded-For`. An instance of Plausible of your own that is behind Cloudflare gets the address of your server all the same. With the Node adapter behind a CDN, set [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables).
-- The Node adapter refuses requests over 512 KB, which recordings of PostHog can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.
+- When the events of Plausible, PostHog and Mixpanel get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
+- The services tell visitors apart by their address or take their location from it, and Plausible drops events that come from a server. The proxy passes on the address that SvelteKit has for the visitor. When that is one of your own network, it takes the one in `X-Forwarded-For`. An instance of Plausible of your own that is behind Cloudflare gets the address of your server all the same. With the Node adapter behind a CDN, set [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables).
+- The Node adapter refuses requests over 512 KB, which recordings of PostHog and Mixpanel can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.
+- Mixpanel sends its project token in `Authorization`, as a user without a password. For feature flags, recordings and settings the proxy passes on a header of this form. It cannot tell the token from a login of your own site that has a user and an empty password, such as an API key as the user.
 - With `paths.base` in the configuration of SvelteKit, write it at the start of every path, here and in the components.
 - The requests count towards the traffic of your host. When a service does not answer, the browser gets the status 502, and the log of your server has the reason.
 - Visitors who have to agree to the analytics still have to do so.
@@ -4167,7 +4209,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 
 The surveys of PostHog add their styles inline. With a nonce in `style-src`, pass it on in the `options` of `PostHogProvider`: `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }`. With a proxy of your own for PostHog, allow its host in place of `*.posthog.com`. The same holds for Mixpanel and `*.mixpanel.com`.
 
-With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami and PostHog need `'self'` in place of their hosts.
+With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami, PostHog and Mixpanel need `'self'` in place of their hosts.
 
 Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonce as `dataCspNonce` in the `options`, so that the browser does not block it.
 

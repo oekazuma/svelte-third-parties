@@ -862,7 +862,43 @@ Mixpanel は遷移を自動で数えられますが、SvelteKit では新しい�
 
 ### 自分のドメインを通して Mixpanel を使う
 
-コンテンツブロッカーは Mixpanel への通信を止めます。`createProxy` は Mixpanel に対応していません。[自分で用意したプロキシ](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#tracking-via-proxy)を使う場合は、`api_host` にそのアドレスを指定してください。ファイルは自分のサイトから届くので、`lib_base_path` は要りません。Mixpanel のパス `/track/` は、どのドメインでもブロックリストの対象です。`api_routes` で別の名前に変えてください。指定した内容で全体が置き換わるので、`track`、`engage`、`groups`、`record`、`flags`、`settings` のすべてを渡します。
+コンテンツブロッカーは Mixpanel への通信を止めます。SvelteKit では、[`createProxy`](#自分のドメインを通すアクセス解析) を使うと自分のサイトを通せます。
+
+```js
+// src/hooks.server.js
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({
+  mixpanel: { path: '/heron', api_host: 'https://api.mixpanel.com' }
+});
+```
+
+コンポーネントには、このパスと、その下で使う名前を渡します。
+
+```svelte
+<MixpanelProvider
+  token="YOUR_PROJECT_TOKEN"
+  config={{
+    api_host: '/heron',
+    api_routes: {
+      track: 'events',
+      engage: 'engage',
+      groups: 'groups',
+      record: 'record',
+      flags: 'flags',
+      settings: 'settings'
+    }
+  }}
+>
+  {@render children()}
+</MixpanelProvider>
+```
+
+- EU のプロジェクトでは、プロキシの `api_host` を `https://api-eu.mixpanel.com` にします。インドのプロジェクトでは `https://api-in.mixpanel.com` です。
+- Mixpanel のパス `/track/` は、どのドメインでもブロックリストの対象です。そのため、プロキシは `events` を代わりに受け付けます。`api_routes` は Mixpanel の一覧を丸ごと置き換えるので、6 つの名前をすべて残してください。
+- `[...path]` のように全アドレスを受けるページがあり、そのページが `trailingSlash: 'always'` を使っている場合は、`'events/'` のように、どの名前にも末尾のスラッシュを付けます。付けないと、SvelteKit がすべての通信をリダイレクトします。
+
+[ほかの種類のプロキシ](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript#tracking-via-proxy)を使う場合は、`api_host` にそのアドレスを指定し、`track` をそのプロキシが受け付ける名前に変えてください。ファイルは自分のサイトから届くので、`lib_base_path` は要りません。
 
 ### `mixpanel-browser` と React 用ライブラリからの移行
 
@@ -876,7 +912,7 @@ Mixpanel は遷移を自動で数えられますが、SvelteKit では新しい�
 
 ## 自分のドメインを通すアクセス解析
 
-コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog への通信が自分のサイトを通ります。サイトの Cookie や認証情報は渡しません。サーバーで動くため、`adapter-static` では使えません。
+コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog、Mixpanel への通信が自分のサイトを通ります。サイトの Cookie は渡しません。認証情報のうち渡すのは、Mixpanel のプロジェクトトークンだけです。サーバーで動くため、`adapter-static` では使えません。
 
 ```js
 // src/hooks.server.js
@@ -889,7 +925,8 @@ export const handle = createProxy({
     apiPath: '/tide/event'
   },
   umami: { path: '/fern' },
-  posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' }
+  posthog: { path: '/harbor', api_host: 'https://eu.i.posthog.com' },
+  mixpanel: { path: '/heron', api_host: 'https://api.mixpanel.com' }
 });
 ```
 
@@ -903,6 +940,8 @@ export const handle = createProxy({
 </PostHogProvider>
 ```
 
+`MixpanelProvider` には、パスのほかに [`api_routes`](#自分のドメインを通して-mixpanel-を使う) も渡します。
+
 パスの名前は自分で決めてください。`/plausible`、`/umami`、`/ingest` のような名前は、ブロックリストに載っています。
 
 | オプション             | 型       | 説明                                                                                                  |
@@ -914,6 +953,8 @@ export const handle = createProxy({
 | `umami.src`            | `string` | 自分で運用している Umami のスクリプトの URL。既定値は Umami Cloud のものです。                        |
 | `posthog.path`         | `string` | 必須。このパスより下への通信は、すべて PostHog に送ります。                                           |
 | `posthog.api_host`     | `string` | 必須。プロキシを使わないときの `api_host` です。自分で運用している PostHog のアドレスも指定できます。 |
+| `mixpanel.path`        | `string` | 必須。このパスより下に届く Mixpanel の通信を、Mixpanel に送ります。                                   |
+| `mixpanel.api_host`    | `string` | 必須。プロジェクトの地域のホストです。EU なら `https://api-eu.mixpanel.com` です。                    |
 
 ほかに `handle` フックがある場合は、プロキシを先に置きます。
 
@@ -923,11 +964,12 @@ import { sequence } from '@sveltejs/kit/hooks';
 export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHandle);
 ```
 
-- このようなパスなら、EasyList、EasyPrivacy、uBlock Origin のプライバシー用リストは Plausible と Umami を止めません。PostHog のイベントは止められます。送信先のパス `/i/v0/e/` が、どのドメインでも対象になっているためです。PostHog でプロキシが役立つのは、ドメインで判断するブロッカーに対してだけです。
+- このようなパスなら、EasyList、EasyPrivacy、uBlock Origin のプライバシー用リストは Plausible と Umami を止めません。Mixpanel も、`api_routes` で名前を変えていれば止まりません。PostHog のイベントは止められます。送信先のパス `/i/v0/e/` が、どのドメインでも対象になっているためです。PostHog でプロキシが役立つのは、ドメインで判断するブロッカーに対してだけです。
 - 3.1 より前のセルフホスト版などの古い Plausible のスクリプトは、`init` を読まず、イベントを自分のサイトの `/api/event` に送ります。`apiPath` を変える場合は、`scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}` のように、パスを属性でも渡してください。
-- Plausible と PostHog のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
-- 各サービスは、訪問者を IP アドレスで見分けます。Plausible は、サーバーから届いたイベントを捨てます。プロキシは、SvelteKit が訪問者のものとして示すアドレスを渡します。それが内部ネットワークのアドレスなら、`X-Forwarded-For` のアドレスを使います。ただし、自分で運用している Plausible が Cloudflare の後ろにある場合、Plausible に届くのはサイトのサーバーのアドレスです。CDN の後ろで Node 用のアダプターを使う場合は、[`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を設定してください。
-- Node 用のアダプターは、512 KB を超える通信を断ります。PostHog の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
+- Plausible、PostHog、Mixpanel のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
+- 各サービスは、IP アドレスで訪問者を見分けたり、地域を調べたりします。Plausible は、サーバーから届いたイベントを捨てます。プロキシは、SvelteKit が訪問者のものとして示すアドレスを渡します。それが内部ネットワークのアドレスなら、`X-Forwarded-For` のアドレスを使います。ただし、自分で運用している Plausible が Cloudflare の後ろにある場合、Plausible に届くのはサイトのサーバーのアドレスです。CDN の後ろで Node 用のアダプターを使う場合は、[`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を設定してください。
+- Node 用のアダプターは、512 KB を超える通信を断ります。PostHog や Mixpanel の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
+- Mixpanel はプロジェクトトークンを、パスワードのないユーザーとして `Authorization` で送ります。機能フラグ、録画、設定の通信では、プロキシはこの形のヘッダーを渡します。API キーをユーザー名にするなど、サイト自身のログインも空のパスワードを使う場合、プロキシはトークンと区別できません。
 - SvelteKit の設定で `paths.base` を使っている場合は、ここでもコンポーネントでも、すべてのパスの先頭に付けてください。
 - 通信量は、自分のホスティングの分として数えられます。サービスが応答しないとき、ブラウザには 502 が返り、理由はサーバーのログに残ります。
 - 訪問者の同意が必要な場合は、プロキシを使っても同じように必要です。
@@ -4167,7 +4209,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 PostHog のアンケートは、スタイルをインラインで追加します。`style-src` に nonce を使っている場合は、`PostHogProvider` の `options` で渡してください。書き方は `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }` です。PostHog に自分のプロキシを使う場合は、`*.posthog.com` の代わりにそのホストを許可します。Mixpanel の `*.mixpanel.com` も同じです。
 
-[`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog に必要なのは、それぞれのホストではなく `'self'` です。
+[`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog、Mixpanel に必要なのは、それぞれのホストではなく `'self'` です。
 
 バージョン 5 の PayPal の SDK は、ページにインラインスクリプトを追加します。ブラウザに止められないように、`options` の `dataCspNonce` に nonce を渡してください。
 

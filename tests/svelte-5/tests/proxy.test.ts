@@ -55,3 +55,65 @@ test('a page of a service cannot act as the site', async ({ context }) => {
   await page.goto('/harbor/page.html');
   await expect(page).toHaveTitle('closed');
 });
+
+test('Mixpanel gets everything through the site, also what it sends on leaving', async ({ page, context }) => {
+  const errors: Error[] = [];
+  const hosts = new Set<string>();
+  const received: Received[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  page.on('request', (request) => hosts.add(new URL(request.url()).hostname));
+  page.on('response', async (response) => {
+    // The browser keeps no answer to `sendBeacon`
+    const answer = await response.json().catch(() => {});
+    if (answer?.received) received.push(answer.received);
+  });
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': VISITOR });
+  await page.goto('/proxyMixpanel');
+
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const find = (path: string) => received.find((entry) => entry.path === `/upstream/mixpanel/${path}`);
+  const TOKEN = `Basic ${btoa('made-up:')}`;
+
+  await click('Color');
+  await expect(page.getByTestId('color')).toHaveText('Blue');
+  await click('Identify');
+  // Until Mixpanel has the flags of this visitor, none of them waits for an event
+  await expect.poll(() => received.filter(({ path }) => path.endsWith('/flags/')).length).toBe(2);
+  await click('Buy');
+  await expect.poll(() => find('flags/late/first-time-events')).toBeTruthy();
+  await click('Late');
+  await expect(page.getByTestId('late')).toHaveText('Late');
+  await click('Record');
+  // What is stopped at once has nothing to send
+  await page.waitForTimeout(500);
+  await click('End record');
+
+  for (const path of ['track/', 'engage/', 'groups/', 'flags/', 'record/']) {
+    await expect.poll(() => find(path), path).toBeTruthy();
+    const { headers } = find(path)!;
+    expect(headers, path).not.toHaveProperty('cookie');
+    expect(headers, path).toMatchObject({ 'x-forwarded-for': VISITOR, 'x-real-ip': VISITOR });
+    expect(headers.authorization, path).toBe(/^(flags|record)/.test(path) ? TOKEN : undefined);
+  }
+  // Mixpanel can divide what it knows about a visitor among several requests
+  const sent = (path: string) =>
+    received
+      .filter((entry) => entry.path === `/upstream/mixpanel/${path}`)
+      .flatMap(({ body }) => JSON.parse(atob(new URLSearchParams(body).get('data')!)) as object[]);
+  await expect
+    .poll(() => sent('engage/'))
+    .toContainEqual(expect.objectContaining({ $set: expect.objectContaining({ size: 'L' }) }));
+  expect(sent('groups/')).toContainEqual(expect.objectContaining({ $set: { seats: 5 }, $group_id: 'acme' }));
+
+  // SvelteKit takes the text of `sendBeacon` for a form, and checks where it comes from
+  const beacon = page.waitForResponse((response) => {
+    const type = response.request().headers()['content-type'];
+    return response.url().includes('/heron/events?') && !!type?.startsWith('text/plain');
+  });
+  await click('Leave');
+  expect((await beacon).status()).toBe(200);
+
+  expect([...hosts]).toEqual(['localhost']);
+  expect((await context.cookies()).map(({ name }) => name)).not.toContain('service');
+  expect(errors).toEqual([]);
+});

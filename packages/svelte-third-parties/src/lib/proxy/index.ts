@@ -27,13 +27,26 @@ export interface ProxyOptions {
     /** The `api_host` without a proxy, such as `https://eu.i.posthog.com`. */
     api_host: string;
   };
+  mixpanel?: {
+    /** The `api_host` of `MixpanelProvider`. */
+    path: string;
+    /** The host for the region of the project, such as `https://api-eu.mixpanel.com`. */
+    api_host: string;
+  };
 }
 
 type Service = keyof ProxyOptions;
 
 const REQUEST_HEADERS =
   /^(accept|accept-language|cache-control|content-encoding|content-type|dnt|if-modified-since|if-none-match|origin|pragma|referer|sec-ch-ua.*|sec-fetch-.*|sec-gpc|user-agent|x-umami-.*)$/;
-const RESPONSE_HEADERS = ['cache-control', 'content-type', 'etag', 'last-modified', 'x-plausible-dropped'];
+const RESPONSE_HEADERS = [
+  'cache-control',
+  'content-type',
+  'etag',
+  'last-modified',
+  'retry-after',
+  'x-plausible-dropped'
+];
 const INTERNAL_ADDRESS =
   /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.|^(::1$|f[cd]|fe[89ab])/i;
 
@@ -92,6 +105,15 @@ function getPostHogUrl(apiHost: string, path: string): string {
   return (cloud ?? host) + (isFile ? path.replace(/\/$/, '') : path);
 }
 
+/** Mixpanel wants the project token as a user without a password. A login of the site itself usually has one. */
+function isProjectToken(authorization: string): boolean {
+  try {
+    return authorization.startsWith('Basic ') && /^[^:]+:$/.test(atob(authorization.slice(6)));
+  } catch {
+    return false;
+  }
+}
+
 async function forward(event: ProxyEvent, service: Service, target: string): Promise<Response> {
   const { request } = event;
   const { method } = request;
@@ -110,6 +132,15 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
     if (service === 'plausible' && globalThis.navigator?.userAgent === 'Cloudflare-Workers') {
       headers.set('cf-connecting-ip', visitor);
     }
+    if (service === 'mixpanel') headers.set('x-real-ip', visitor);
+  }
+  const authorization = request.headers.get('authorization') ?? '';
+  if (
+    service === 'mixpanel' &&
+    /\/(flags|record|settings|first-time-events)\/?$/.test(target) &&
+    isProjectToken(authorization)
+  ) {
+    headers.set('authorization', authorization);
   }
 
   // Outside of `try`, so that SvelteKit answers a body over its limit with 413
@@ -142,9 +173,10 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
 }
 
 /**
- * Creates a `handle` hook for SvelteKit that sends the requests for Plausible, Umami and PostHog through your domain.
+ * Creates a `handle` hook for SvelteKit that sends the requests for Plausible, Umami, PostHog and Mixpanel through your
+ * domain.
  */
-export function createProxy({ plausible, umami, posthog }: ProxyOptions) {
+export function createProxy({ plausible, umami, posthog, mixpanel }: ProxyOptions) {
   // SvelteKit 3 runs the hooks during the build too, where the environment can lack the addresses of the services.
   // They are therefore read with the first request for them.
   const targets = new Map<string, [Service, () => string]>();
@@ -166,12 +198,27 @@ export function createProxy({ plausible, umami, posthog }: ProxyOptions) {
     ]);
   }
 
+  const getMixpanelUrl = (path: string) => `${checkUrl(mixpanel?.api_host).replace(/\/$/, '')}/${path}`;
+  if (mixpanel) {
+    const path = checkPath(mixpanel.path);
+    for (const route of ['track', 'engage', 'groups', 'record', 'flags', 'settings']) {
+      targets.set(`${path}/${route}`, ['mixpanel', () => getMixpanelUrl(`${route}/`)]);
+    }
+    // Block lists know `/track/` on every domain
+    targets.set(`${path}/events`, ['mixpanel', () => getMixpanelUrl('track/')]);
+  }
+
   const prefix = posthog && `${checkPath(posthog.path)}/`;
 
   function getTarget(path: string): [Service, () => string] | undefined {
     // With `trailingSlash: 'always'` or a page for every address SvelteKit adds or removes a slash at the end
     const target = targets.get(path.replace(/\/$/, ''));
-    if (target || !prefix || !path.startsWith(prefix)) return target;
+    if (target) return target;
+    if (mixpanel && path.startsWith(`${mixpanel.path}/`)) {
+      const flag = path.slice(mixpanel.path.length + 1).match(/^flags\/[\w-]+\/first-time-events(?=\/?$)/);
+      if (flag) return ['mixpanel', () => getMixpanelUrl(flag[0])];
+    }
+    if (!prefix || !path.startsWith(prefix)) return undefined;
     return ['posthog', () => getPostHogUrl(posthog.api_host, path.slice(prefix.length - 1))];
   }
 
