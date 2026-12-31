@@ -912,7 +912,7 @@ export const handle = createProxy({
 
 ## 自分のドメインを通すアクセス解析
 
-コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog、Mixpanel への通信が自分のサイトを通ります。サイトの Cookie や認証情報は渡しません。サーバーで動くため、`adapter-static` では使えません。
+コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog、Mixpanel への通信が自分のサイトを通ります。サイトの Cookie は渡しません。認証情報のうち渡すのは、Mixpanel のプロジェクトトークンだけです。サーバーで動くため、`adapter-static` では使えません。
 
 ```js
 // src/hooks.server.js
@@ -969,6 +969,7 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 - Plausible、PostHog、Mixpanel のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
 - 各サービスは、IP アドレスで訪問者を見分けたり、地域を調べたりします。Plausible は、サーバーから届いたイベントを捨てます。プロキシは、SvelteKit が訪問者のものとして示すアドレスを渡します。それが内部ネットワークのアドレスなら、`X-Forwarded-For` のアドレスを使います。ただし、自分で運用している Plausible が Cloudflare の後ろにある場合、Plausible に届くのはサイトのサーバーのアドレスです。CDN の後ろで Node 用のアダプターを使う場合は、[`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を設定してください。
 - Node 用のアダプターは、512 KB を超える通信を断ります。PostHog や Mixpanel の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
+- Mixpanel はプロジェクトトークンを、パスワードのないユーザーとして `Authorization` で送ります。機能フラグ、録画、設定の通信では、プロキシはこの形のヘッダーを渡します。API キーをユーザー名にするなど、サイト自身のログインも空のパスワードを使う場合、プロキシはトークンと区別できません。
 - SvelteKit の設定で `paths.base` を使っている場合は、ここでもコンポーネントでも、すべてのパスの先頭に付けてください。
 - 通信量は、自分のホスティングの分として数えられます。サービスが応答しないとき、ブラウザには 502 が返り、理由はサーバーのログに残ります。
 - 訪問者の同意が必要な場合は、プロキシを使っても同じように必要です。

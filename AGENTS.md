@@ -74,7 +74,7 @@ Each vendor has its own entry point: `svelte-third-parties/cal`, `/calendly`, `/
 - Versions of `mixpanel-browser` before 2.85 ignore `consent_mode` and would count without a consent. That is why the peer dependency starts there.
 - For checks with the real `mixpanel-browser` use a made-up token and host and answer it yourself. It sends readable JSON with `api_payload_format: 'json'` and `batch_requests: false`.
 - EasyPrivacy blocks `/track/?verbose=` of Mixpanel on every domain. `createProxy` therefore takes `events` for it. The name `track` without a slash is not enough: when a page with `trailingSlash: 'always'` takes every address, SvelteKit redirects it to the blocked one.
-- For flags, recordings and settings Mixpanel sends the project token as a user without a password in `Authorization`, and according to its documentation refuses the flags without it. The proxy passes on nothing else from this header, because a login of the site itself can be there.
+- For flags, recordings and settings Mixpanel sends the project token as a user without a password in `Authorization`, and according to its documentation refuses the flags without it. The proxy passes on this header only for these paths and only in this form, because a login of the site itself can be there. It cannot tell the token from such a login with an empty password.
 - After `identify` no flag of Mixpanel waits for an event until it has asked for the flags again.
 - `core-js`, which `posthog-js` depends on, has an install script that only prints an advertisement. `allowBuilds` in `pnpm-workspace.yaml` refuses it, because `pnpm install` fails without a decision.
 - Cloudflare adds its script to proxied sites under another URL, so `CloudflareWebAnalytics` uses `requestSingle`.

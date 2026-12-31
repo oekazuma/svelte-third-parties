@@ -912,7 +912,7 @@ With a [proxy of another kind](https://docs.mixpanel.com/docs/tracking-methods/s
 
 ## Analytics through your own domain
 
-Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami, PostHog and Mixpanel through your site. It passes on no cookies and no credentials of your site. It runs on your server, so it does not work with `adapter-static`.
+Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami, PostHog and Mixpanel through your site. It passes on no cookies of your site, and no credentials except the project token of Mixpanel. It runs on your server, so it does not work with `adapter-static`.
 
 ```js
 // src/hooks.server.js
@@ -969,6 +969,7 @@ export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHa
 - When the events of Plausible, PostHog and Mixpanel get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
 - The services tell visitors apart by their address or take their location from it, and Plausible drops events that come from a server. The proxy passes on the address that SvelteKit has for the visitor. When that is one of your own network, it takes the one in `X-Forwarded-For`. An instance of Plausible of your own that is behind Cloudflare gets the address of your server all the same. With the Node adapter behind a CDN, set [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables).
 - The Node adapter refuses requests over 512 KB, which recordings of PostHog and Mixpanel can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.
+- Mixpanel sends its project token in `Authorization`, as a user without a password. For feature flags, recordings and settings the proxy passes on a header of this form. It cannot tell the token from a login of your own site that has a user and an empty password, such as an API key as the user.
 - With `paths.base` in the configuration of SvelteKit, write it at the start of every path, here and in the components.
 - The requests count towards the traffic of your host. When a service does not answer, the browser gets the status 502, and the log of your server has the reason.
 - Visitors who have to agree to the analytics still have to do so.

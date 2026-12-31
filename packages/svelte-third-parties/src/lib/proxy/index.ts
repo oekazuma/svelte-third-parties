@@ -105,7 +105,7 @@ function getPostHogUrl(apiHost: string, path: string): string {
   return (cloud ?? host) + (isFile ? path.replace(/\/$/, '') : path);
 }
 
-/** Mixpanel wants the project token as a user without a password. A login of the site itself has one. */
+/** Mixpanel wants the project token as a user without a password. A login of the site itself usually has one. */
 function isProjectToken(authorization: string): boolean {
   try {
     return authorization.startsWith('Basic ') && /^[^:]+:$/.test(atob(authorization.slice(6)));
