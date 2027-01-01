@@ -33,6 +33,16 @@ The agent also replaces snippets that you wrote by hand, and ports code from Nex
 
 To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
 
+## Add analytics with the Svelte CLI
+
+This installs the package, asks for the services and their IDs, and adds them to the root layout:
+
+```sh
+npx sv add svelte-third-parties
+```
+
+See [the documentation](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.md#add-analytics-with-the-svelte-cli) for the services that it knows.
+
 ## Links
 
 - [Documentation](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.md)

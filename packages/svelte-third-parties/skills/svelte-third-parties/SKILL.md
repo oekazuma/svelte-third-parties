@@ -55,7 +55,7 @@ Set up only what the user asked for. If they did not say, ask which of the servi
 
 A value that is only in an example file such as `.env.example` may be a placeholder, so ask for the real one.
 
-Install `svelte-third-parties` with the package manager of the lockfile, unless it is already installed. `dependencies` and `devDependencies` both work, so follow the project. When pnpm then lists the skills of the package as awaiting approval, leave `pnpm approve` to the user.
+Install `svelte-third-parties` with the package manager of the lockfile, unless it is already installed. `dependencies` and `devDependencies` both work, so follow the project. When pnpm then lists the skills of the package as awaiting approval, leave `pnpm approve` to the user. For analytics and pixels that the project does not have yet, `npx sv add svelte-third-parties="services:google-analytics+gaId:G-…" --no-download-check` installs the package and adds the components and the code for navigations to the root layout. The names of the services and options are in the README under "Add analytics with the Svelte CLI". It stops when there are uncommitted changes, which the user may allow with `--no-git-check`, and when it finds the ID elsewhere. Then go on below, because it adds no consent, no events and no sources for a CSP, and writes the ID into the layout.
 
 ## 2. Google Analytics or Google Tag Manager
 
