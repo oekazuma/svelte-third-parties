@@ -522,7 +522,7 @@ Matomo has to know the address of the visitor. Otherwise it sees that of your se
 - `token_auth` is a [token](https://matomo.org/faq/general/faq_114/) with the permission "write" for the site. Turn on "Only allow secure requests" when you create it. Before Matomo 6, a token has all permissions of its user, so create it as a user who has no others. Use this way for Matomo Cloud, where you cannot change the configuration.
 - On a server of your own, you can leave out `token_auth` and write `proxy_client_headers[] = HTTP_X_FORWARDED_FOR` below `[General]` in `config/config.ini.php`. Everybody who can reach Matomo directly can then make up an address. When another server is in front of Matomo, read its [page about proxies](https://matomo.org/faq/how-to-install/faq_98/).
 
-After the setup, check in the visits log of Matomo that your own visit shows the beginning of your address. With a token that is wrong or may only view, Matomo refuses the reports, and the log of your server says so.
+After the setup, check in the visits log of Matomo that your own visit shows the beginning of your address. With a token that is wrong or may only view, Matomo refuses the reports. The log of your server then has a line for each of them, except for those that the browser sends several at a time.
 
 - The token goes only to Matomo, never to the browser. The proxy does not add it to a report in which a visitor claims another address, date or place, so Matomo does not believe these.
 - Only the script, the reports, the containers and the settings of heatmaps and session recordings pass, and not the other pages of Matomo, such as the administration.
