@@ -456,7 +456,7 @@ To send nothing and to store no cookies before the visitor agrees, call `require
 
 ### Matomo Tag Manager
 
-`MatomoTagManager` loads a container of the [Tag Manager](https://matomo.org/guide/tag-manager/) of Matomo. Use it in place of `MatomoAnalytics`, because the container has its own tag for Matomo, and both together count every page twice.
+`MatomoTagManager` loads a container of the [Tag Manager](https://matomo.org/guide/tag-manager/) of Matomo. When the container has a "Matomo Analytics" tag that counts the page views, use it in place of `MatomoAnalytics`, because both together count every page twice. Without such a tag, add one in Matomo or keep `MatomoAnalytics`.
 
 ```svelte
 <!-- src/routes/+layout.svelte -->
@@ -466,8 +466,9 @@ To send nothing and to store no cookies before the visitor agrees, call `require
 
   let { children } = $props();
 
+  // The container sets `window.MatomoTagManager` when it has loaded
   afterNavigate(({ type }) => {
-    if (type !== 'enter') pushTagManager({ event: 'navigation' });
+    if (type !== 'enter' && 'MatomoTagManager' in window) pushTagManager({ event: 'navigation' });
   });
 </script>
 
@@ -476,11 +477,13 @@ To send nothing and to store no cookies before the visitor agrees, call `require
 {@render children()}
 ```
 
-The container counts only the first page by itself. For the other pages, change it in Matomo:
+The container counts only the page that is open when it loads. For the pages after it, change it in Matomo:
 
 1. Add a trigger of the type "Custom Event" with the event name `navigation`.
 2. Add this trigger to the "Matomo Analytics" tag that counts the page views, beside its "Pageview" trigger.
 3. In this tag, set "Custom Title" to `{{PageTitle}}` and "Custom URL" to `{{PageUrl}}`. Without them Matomo gets the title and the address of the first page again.
+
+Do not push `navigation` before the container has loaded. It would count the page that is open then once more for each of these entries.
 
 The trigger "History Change" does not suit SvelteKit, because it runs before the page has its new title.
 

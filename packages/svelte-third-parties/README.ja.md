@@ -456,7 +456,7 @@ Matomo Cloud では、`url` に `https://example.matomo.cloud` のようなア�
 
 ### Matomo Tag Manager
 
-`MatomoTagManager` は、Matomo の[タグマネージャー](https://matomo.org/guide/tag-manager/)のコンテナを読み込みます。`MatomoAnalytics` の代わりに使ってください。コンテナには Matomo 用のタグが入っているので、両方を使うとすべてのページが二重に数えられます。
+`MatomoTagManager` は、Matomo の[タグマネージャー](https://matomo.org/guide/tag-manager/)のコンテナを読み込みます。コンテナにページビューを数える「Matomo Analytics」タグがあるときは、`MatomoAnalytics` の代わりに使ってください。両方を使うと、すべてのページが二重に数えられます。このタグがないときは、Matomo の画面で追加するか、`MatomoAnalytics` も残してください。
 
 ```svelte
 <!-- src/routes/+layout.svelte -->
@@ -466,8 +466,9 @@ Matomo Cloud では、`url` に `https://example.matomo.cloud` のようなア�
 
   let { children } = $props();
 
+  // コンテナは、読み込まれると `window.MatomoTagManager` を設定する
   afterNavigate(({ type }) => {
-    if (type !== 'enter') pushTagManager({ event: 'navigation' });
+    if (type !== 'enter' && 'MatomoTagManager' in window) pushTagManager({ event: 'navigation' });
   });
 </script>
 
@@ -476,11 +477,13 @@ Matomo Cloud では、`url` に `https://example.matomo.cloud` のようなア�
 {@render children()}
 ```
 
-コンテナが自動で数えるのは最初のページだけです。ほかのページも数えるには、Matomo の画面でコンテナを次のように変えます。
+コンテナが自動で数えるのは、読み込まれたときに開いているページだけです。そのあとのページも数えるには、Matomo の画面でコンテナを次のように変えます。
 
 1. 種類が「Custom Event」のトリガーを追加し、イベント名を `navigation` にします。
 2. ページビューを数えている「Matomo Analytics」タグに、「Pageview」トリガーと並べてこのトリガーを追加します。
 3. 同じタグの「Custom Title」を `{{PageTitle}}`、「Custom URL」を `{{PageUrl}}` にします。設定しないと、最初のページのタイトルとアドレスがもう一度送られます。
+
+コンテナが読み込まれる前に `navigation` を渡さないでください。読み込まれたときに開いているページが、渡した回数だけ余分に数えられます。
 
 「History Change」トリガーは SvelteKit には向きません。新しいページのタイトルに変わる前に実行されるためです。
 
