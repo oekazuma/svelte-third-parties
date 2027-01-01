@@ -11,7 +11,7 @@
 
 Easy-to-add components that load third-party services such as Google Analytics, Meta Pixel, YouTube and Google Maps efficiently, keeping your Svelte and SvelteKit apps fast.
 
-- Analytics and ads: Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, Plausible, Umami, Fathom, Microsoft Clarity, Cloudflare Web Analytics, PostHog, Mixpanel, Google AdSense
+- Analytics and ads: Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, Plausible, Umami, Fathom, Matomo, Microsoft Clarity, Cloudflare Web Analytics, PostHog, Mixpanel, Google AdSense
 - Videos and posts: YouTube, Vimeo, X, Instagram
 - Maps: Google Maps, as an embed, an image or an interactive map, completion of addresses, and Leaflet
 - Forms, sign-in, payments and bookings: Google reCAPTCHA, hCaptcha, Cloudflare Turnstile, Google sign-in, PayPal, Stripe, Calendly, Cal.com, Typeform

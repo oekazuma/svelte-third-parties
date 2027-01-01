@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
 import { Clarity } from '#lib/clarity/clarity.ts';
 import { isTrackingEnabled, load, trackEvent, trackPageview } from '#lib/fathom/fathom.ts';
+import { push, pushTagManager, sendEvent, trackPageView } from '#lib/matomo/matomo.ts';
 import { sendMetaEvent, updateMetaConsent } from '#lib/meta/pixel.ts';
 import { mixpanel } from '#lib/mixpanel/client.ts';
 import { usePlausible } from '#lib/plausible/plausible.ts';
@@ -35,6 +36,16 @@ test('the functions for Clarity and Fathom do nothing during server-side renderi
   await trackEvent('signup');
   expect(isTrackingEnabled()).toBe(true);
   expect(warn).toHaveBeenCalledTimes(2);
+});
+
+test('the functions of Matomo do nothing during server-side rendering', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  warn.mockClear();
+  push(['setUserId', '42']);
+  sendEvent({ category: 'Page', action: 'Early' });
+  trackPageView();
+  pushTagManager({ event: 'early' });
+  expect(warn).not.toHaveBeenCalled();
 });
 
 test('the functions of PostHog do nothing during server-side rendering', () => {
