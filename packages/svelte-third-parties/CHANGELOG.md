@@ -1,5 +1,11 @@
 # svelte-third-parties
 
+## 0.27.0
+
+### Minor Changes
+
+- 71c307b: Add Matomo with `svelte-third-parties/matomo`. `MatomoAnalytics` loads the tracker, and `trackPageView` counts client-side navigations with the title, the address and the former page. `push`, `sendEvent`, `pushTagManager` and the options have the names of `@socialgouv/matomo-next`. `MatomoTagManager` loads a container of the Matomo Tag Manager.
+
 ## 0.26.0
 
 ### Minor Changes
