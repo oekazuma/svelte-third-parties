@@ -497,6 +497,45 @@ The trigger "History Change" does not suit SvelteKit, because it runs before the
 | `trigger`      | `'idle' \| 'interaction'` | Loads the container later, see [Load the scripts later](#load-the-scripts-later).                                                                                                                                                      |
 | `nonce`        | `string`                  | CSP nonce for the script element.                                                                                                                                                                                                      |
 
+### Matomo through your own domain
+
+Content blockers stop requests to Matomo. In SvelteKit, [`createProxy`](#analytics-through-your-own-domain) sends them through your site:
+
+```js
+// src/hooks.server.js
+import { MATOMO_TOKEN } from '$app/env/private';
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({
+  matomo: { path: '/otter', url: 'https://matomo.example.com', token_auth: MATOMO_TOKEN }
+});
+```
+
+```svelte
+<MatomoAnalytics url="/otter" siteId="1" jsTrackerFile="script.js" phpTrackerFile="send" />
+```
+
+[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare the variable in `src/env.ts`. In SvelteKit 2, import it from `$env/static/private`.
+
+Matomo has to know the address of the visitor. Otherwise it sees that of your server, can count several visitors as one, and takes their country from the wrong address. A new Matomo 6 even drops reports from the addresses of cloud providers, where your site may run. There are two ways:
+
+- `token_auth` is a [token](https://matomo.org/faq/general/faq_114/) with the permission "write" for the site. Turn on "Only allow secure requests" when you create it. Before Matomo 6, a token has all permissions of its user, so create it as a user who has no others. Use this way for Matomo Cloud, where you cannot change the configuration.
+- On a server of your own, you can leave out `token_auth` and write `proxy_client_headers[] = HTTP_X_FORWARDED_FOR` below `[General]` in `config/config.ini.php`. Everybody who can reach Matomo directly can then make up an address. When another server is in front of Matomo, read its [page about proxies](https://matomo.org/faq/how-to-install/faq_98/).
+
+After the setup, check in the visits log of Matomo that your own visit shows the beginning of your address. With a token that is wrong or may only view, Matomo refuses the reports. The log of your server then has a line for each of them, except for those that the browser sends several at a time.
+
+- The token goes only to Matomo, never to the browser. The proxy does not add it to a report in which a visitor claims another address, date or place, so Matomo does not believe these.
+- Only the script, the reports, the containers and the settings of heatmaps and session recordings pass, and not the other pages of Matomo, such as the administration.
+- Block lists know the address of the settings of heatmaps and session recordings under every path, so both stay off for visitors with such a list.
+
+A container of the Tag Manager on your own server takes the same path, `<MatomoTagManager url="/otter" containerId="aBcDeF12" />`. Its reports go to the address in the container, so change its variable of the type "Matomo Configuration" too:
+
+1. Set "Matomo URL" to `/otter`.
+2. Set "Tracking Request Target Path" to "Custom" and "Custom Tracking Request Target Path" to `send`.
+3. Leave "Bundle Tracker" on.
+
+The containers of Matomo Cloud come from another host, which the proxy does not reach.
+
 ### Migrating from the React libraries for Matomo
 
 From [`@socialgouv/matomo-next`](https://github.com/SocialGouv-OpenSource/matomo-next), `push`, `sendEvent` and `pushTagManager` keep their names and arguments.
@@ -505,7 +544,8 @@ From [`@socialgouv/matomo-next`](https://github.com/SocialGouv-OpenSource/matomo
 - `initTagManager()` becomes `MatomoTagManager`, with the same options.
 - `excludeUrlsPatterns`, `cleanUrl`, `onRouteChangeStart` and `onRouteChangeComplete` have no counterpart. Set `auto={false}`, and decide in `afterNavigate` whether to call `trackPageView`, and with which `href`. Events on a page that you leave out belong to the last page that you counted.
 - `searchKeyword` and `searchRoutes` have none either, because Matomo finds the [searches on your site](https://matomo.org/guide/reports/site-search/) itself. It looks for parameters such as `q`, `query` and `search` in the address of the page. Add another name in the settings of your site in Matomo.
-- For A/B tests and heatmaps, which are paid plugins of Matomo, pass the commands of the plugins to `push`. `withMatomoProxy` has no counterpart.
+- For A/B tests and heatmaps, which are paid plugins of Matomo, pass the commands of the plugins to `push`.
+- `withMatomoProxy` becomes [`createProxy`](#matomo-through-your-own-domain), with `matomoUrl` as `url`. Choose the `path` yourself, because there is no random one.
 
 From `@datapunt/matomo-tracker-react`, `createInstance()`, `MatomoProvider` and `useMatomo()` become `MatomoAnalytics` and the functions above. `urlBase` is `url`, `trackEvent` is `sendEvent`, and `pushInstruction('name', value)` is `push(['name', value])`. Set `userId` and `customDimensions` with `push(['setUserId', …])` and `push(['setCustomDimension', id, value])` before the page view.
 
@@ -1043,7 +1083,7 @@ With a [proxy of another kind](https://docs.mixpanel.com/docs/tracking-methods/s
 
 ## Analytics through your own domain
 
-Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami, PostHog, Mixpanel and the [tags of Google](#google-tags-through-your-own-domain) through your site. The only cookies it passes on are those of Google's tags, to Google, and the only credential is the project token of Mixpanel. It runs on your server, so it does not work with `adapter-static`.
+Content blockers stop requests to the domains of analytics services. In SvelteKit, `createProxy` sends those for Plausible, Umami, PostHog, Mixpanel, Matomo and the [tags of Google](#google-tags-through-your-own-domain) through your site. Of the cookies and credentials that the browser sends, it passes on only the cookies of Google's tags, to Google, and the project token of Mixpanel. It runs on your server, so it does not work with `adapter-static`.
 
 ```js
 // src/hooks.server.js
@@ -1071,23 +1111,26 @@ Leave out what you do not use. Then give the components these paths:
 </PostHogProvider>
 ```
 
-`MixpanelProvider` needs [`api_routes`](#mixpanel-through-your-own-domain) beside the path.
+`MixpanelProvider` needs [`api_routes`](#mixpanel-through-your-own-domain) beside the path, and `MatomoAnalytics` the [names of its files](#matomo-through-your-own-domain).
 
 Choose names of your own for the paths. Block lists know names such as `/plausible`, `/umami` and `/ingest`.
 
-| Option                 | Type     | Description                                                                                    |
-| ---------------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `plausible.src`        | `string` | Required. URL of the script from the settings of your site. The events go to the same host.    |
-| `plausible.scriptPath` | `string` | Path of the script on your site. Default: `/js/script.js`.                                     |
-| `plausible.apiPath`    | `string` | Path on your site that takes the events. Default: `/api/event`.                                |
-| `umami.path`           | `string` | Required. The script is at `<path>/script.js`, and the events go to `<path>/api/send`.         |
-| `umami.src`            | `string` | URL of the script of your own instance. Default: that of Umami Cloud.                          |
-| `posthog.path`         | `string` | Required. Everything below this path goes to PostHog.                                          |
-| `posthog.api_host`     | `string` | Required. The `api_host` that you would use without the proxy, also that of your own instance. |
-| `mixpanel.path`        | `string` | Required. The requests of Mixpanel below this path go to Mixpanel.                             |
-| `mixpanel.api_host`    | `string` | Required. The host for the region of your project, such as `https://api-eu.mixpanel.com`.      |
-| `google.path`          | `string` | Required. Everything below this path goes to Google.                                           |
-| `google.id`            | `string` | Required. The ID of your tag or container, such as `G-XYZ` or `GTM-XYZ`.                       |
+| Option                 | Type     | Description                                                                                                 |
+| ---------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `plausible.src`        | `string` | Required. URL of the script from the settings of your site. The events go to the same host.                 |
+| `plausible.scriptPath` | `string` | Path of the script on your site. Default: `/js/script.js`.                                                  |
+| `plausible.apiPath`    | `string` | Path on your site that takes the events. Default: `/api/event`.                                             |
+| `umami.path`           | `string` | Required. The script is at `<path>/script.js`, and the events go to `<path>/api/send`.                      |
+| `umami.src`            | `string` | URL of the script of your own instance. Default: that of Umami Cloud.                                       |
+| `posthog.path`         | `string` | Required. Everything below this path goes to PostHog.                                                       |
+| `posthog.api_host`     | `string` | Required. The `api_host` that you would use without the proxy, also that of your own instance.              |
+| `mixpanel.path`        | `string` | Required. The requests of Mixpanel below this path go to Mixpanel.                                          |
+| `mixpanel.api_host`    | `string` | Required. The host for the region of your project, such as `https://api-eu.mixpanel.com`.                   |
+| `matomo.path`          | `string` | Required. The script is at `<path>/script.js`, and the reports go to `<path>/send`.                         |
+| `matomo.url`           | `string` | Required. Address of your Matomo.                                                                           |
+| `matomo.token_auth`    | `string` | Token with which Matomo [takes the address of the visitor](#matomo-through-your-own-domain) from the proxy. |
+| `google.path`          | `string` | Required. Everything below this path goes to Google.                                                        |
+| `google.id`            | `string` | Required. The ID of your tag or container, such as `G-XYZ` or `GTM-XYZ`.                                    |
 
 If you have another `handle` hook, put the proxy before it:
 
@@ -1097,11 +1140,11 @@ import { sequence } from '@sveltejs/kit/hooks';
 export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHandle);
 ```
 
-- On paths like these, the lists EasyList, EasyPrivacy and uBlock Origin's own for privacy let Plausible and Umami through, and Mixpanel with the names in `api_routes`. They still stop the events of PostHog, because they know its path `/i/v0/e/` on every domain. For PostHog the proxy helps only against blockers that go by the domain.
+- On paths like these, the lists EasyList, EasyPrivacy and uBlock Origin's own for privacy let Plausible, Umami and Matomo through, and Mixpanel with the names in `api_routes`. They still stop the events of PostHog, because they know its path `/i/v0/e/` on every domain. For PostHog the proxy helps only against blockers that go by the domain.
 - The older script of Plausible, which self-hosted versions before 3.1 have, ignores `init` and sends its events to `/api/event` on your site. For another `apiPath`, give it the path as an attribute: `scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}`.
-- When the events of Plausible, PostHog, Mixpanel and Google get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
+- When the events of Plausible, PostHog, Mixpanel, Matomo and Google get the status 403, SvelteKit takes them for requests from another site. With the Node adapter, set [`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) to the address of your site.
 - The services tell visitors apart by their address or take their location from it, and Plausible drops events that come from a server. The proxy passes on the address that SvelteKit has for the visitor. When that is one of your own network, it takes the one in `X-Forwarded-For`. An instance of Plausible of your own that is behind Cloudflare gets the address of your server all the same. With the Node adapter behind a CDN, set [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables).
-- The Node adapter refuses requests over 512 KB, which recordings of PostHog and Mixpanel can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.
+- The Node adapter refuses requests over 512 KB, which recordings of PostHog, Mixpanel and Matomo can exceed. Raise [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) for them.
 - Mixpanel sends its project token in `Authorization`, as a user without a password. For feature flags, recordings and settings the proxy passes on a header of this form. It cannot tell the token from a login of your own site that has a user and an empty password, such as an API key as the user.
 - With `paths.base` in the configuration of SvelteKit, write it at the start of every path, here and in the components.
 - The requests count towards the traffic of your host. When a service does not answer, the browser gets the status 502, and the log of your server has the reason.
@@ -4375,7 +4418,7 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 
 The surveys of PostHog add their styles inline. With a nonce in `style-src`, pass it on in the `options` of `PostHogProvider`: `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }`. With a proxy of your own for PostHog, allow its host in place of `*.posthog.com`. The same holds for Mixpanel and `*.mixpanel.com`.
 
-With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami, PostHog and Mixpanel need `'self'` in place of their hosts. The tags of Google need it beside their hosts, also in `img-src`.
+With [`createProxy`](#analytics-through-your-own-domain), Plausible, Umami, PostHog, Mixpanel and Matomo need `'self'` in place of their hosts. The tags of Google need it beside their hosts, also in `img-src`.
 
 Version 5 of the SDK of PayPal adds an inline script to the page. Pass your nonce as `dataCspNonce` in the `options`, so that the browser does not block it.
 

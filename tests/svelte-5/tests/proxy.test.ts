@@ -144,3 +144,25 @@ test('the tag of Google loads and reports through the site, with the cookies of 
   expect((await context.cookies()).map(({ name }) => name).sort()).toEqual(['FPLC', '_ga', 'session']);
   expect([...hosts]).toEqual(['localhost']);
 });
+
+test('Matomo and its container load and report through the site', async ({ page, context }) => {
+  const hosts = new Set<string>();
+  const received: Received[] = [];
+  page.on('request', (request) => hosts.add(new URL(request.url()).hostname));
+  page.on('response', async (response) => {
+    if (response.request().method() === 'POST') received.push((await response.json()).received);
+  });
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': VISITOR });
+  await page.goto('/proxyMatomo');
+  await page.getByRole('button', { name: 'Buy' }).click();
+
+  const commands = () => received.map(({ body }) => new URLSearchParams(body).get('command')).sort();
+  await expect.poll(commands).toEqual(['container', 'trackEvent,Shop,Buy,Shoes,3', 'trackPageView']);
+  for (const { path, headers } of received) {
+    expect(path).toBe('/upstream/matomo/matomo.php');
+    expect(headers['x-forwarded-for']).toBe(VISITOR);
+    expect(headers).not.toHaveProperty('cookie');
+  }
+  expect([...hosts]).toEqual(['localhost']);
+  expect((await context.cookies()).map(({ name }) => name)).not.toContain('service');
+});

@@ -5,6 +5,7 @@ const HARBOR: ProxyOptions = { posthog: { path: '/harbor', api_host: 'https://eu
 const HERON: ProxyOptions = { mixpanel: { path: '/heron', api_host: 'https://api-eu.mixpanel.com' } };
 const FERN: ProxyOptions = { umami: { path: '/fern' } };
 const LIGHTHOUSE: ProxyOptions = { google: { path: '/lighthouse', id: 'G-XYZ' } };
+const OTTER: ProxyOptions = { matomo: { path: '/otter', url: 'https://matomo.example.com' } };
 const TIDE: ProxyOptions = {
   plausible: { src: 'https://plausible.io/js/pa-madeup.js', scriptPath: '/tide/script.js', apiPath: '/tide/event' }
 };
@@ -72,7 +73,17 @@ test.each([
   [LIGHTHOUSE, '/lighthouse/?id=G-XYZ', 'https://g-xyz.fps.goog/lighthouse/?id=G-XYZ'],
   [LIGHTHOUSE, '/lighthouse/ga/g/c?v=2', 'https://g-xyz.fps.goog/lighthouse/ga/g/c?v=2'],
   [LIGHTHOUSE, '/lighthouse/gtd?id=AW-1', 'https://g-xyz.fps.goog/lighthouse/gtd?id=AW-1'],
-  [{ google: { path: '/a/b', id: 'GTM-XYZ' } }, '/a/b/', 'https://gtm-xyz.fps.goog/a/b/']
+  [{ google: { path: '/a/b', id: 'GTM-XYZ' } }, '/a/b/', 'https://gtm-xyz.fps.goog/a/b/'],
+  [OTTER, '/otter/script.js', 'https://matomo.example.com/matomo.js'],
+  [OTTER, '/otter/send?idsite=1&rec=1', 'https://matomo.example.com/matomo.php?idsite=1&rec=1'],
+  [OTTER, '/otter/js/container_aB1_preview.js', 'https://matomo.example.com/js/container_aB1_preview.js'],
+  [
+    OTTER,
+    '/otter/send/plugins/HeatmapSessionRecording/configs.php?idsite=1',
+    'https://matomo.example.com/plugins/HeatmapSessionRecording/configs.php?idsite=1'
+  ],
+  [{ matomo: { path: '/a/b', url: 'http://10.0.0.5/stats/' } }, '/a/b/send', 'http://10.0.0.5/stats/matomo.php'],
+  [{ matomo: { path: '/a', url: 'http://10.0.0.5/x/' } }, '/a/js/container_b.js', 'http://10.0.0.5/x/js/container_b.js']
 ] satisfies [ProxyOptions, string, string][])('%o sends %s to %s', async (options, path, target) => {
   const { response, url } = await ask(options, path);
   expect(url).toBe(target);
@@ -96,9 +107,18 @@ test.each([
   '/heron/record/a/first-time-events',
   '/heron/flags/a/b',
   '/heron/flags/..%2f..%2fimport/first-time-events',
-  '/x/heron/flags/a/first-time-events'
+  '/x/heron/flags/a/first-time-events',
+  '/otter',
+  '/otter/',
+  '/otter/index.php',
+  '/otter/matomo.php',
+  '/otter/js/tracker.php',
+  '/otter/js/container_a.js.map',
+  '/otter/js/container_..%2f..%2findex.js',
+  '/otter/send/plugins/HeatmapSessionRecording/plugin.json',
+  '/x/otter/js/container_a.js'
 ])('leaves %s to the site', async (path) => {
-  const { response } = await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON, ...LIGHTHOUSE }, path);
+  const { response } = await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON, ...LIGHTHOUSE, ...OTTER }, path);
   expect(await response.text()).toBe('page');
   expect(fetched).not.toHaveBeenCalled();
 });
@@ -110,12 +130,14 @@ test.each([
   ['/harbor/e', 'https://eu.i.posthog.com/e'],
   ['/heron/events/', 'https://api-eu.mixpanel.com/track/'],
   ['/heron/flags/a/first-time-events/', 'https://api-eu.mixpanel.com/flags/a/first-time-events'],
+  ['/otter/send/', 'https://matomo.example.com/matomo.php'],
+  ['/otter/js/container_a.js/', 'https://matomo.example.com/js/container_a.js'],
   ['/lighthouse?id=G-XYZ', 'https://g-xyz.fps.goog/lighthouse/?id=G-XYZ'],
   ['/lighthouse/ga/g/c/?v=2', 'https://g-xyz.fps.goog/lighthouse/ga/g/c?v=2'],
   ['/lighthouse/as/p/c/123/?v=2', 'https://g-xyz.fps.goog/lighthouse/as/p/c/123/?v=2'],
   ['/lighthouse/as/p/c/123?v=2', 'https://g-xyz.fps.goog/lighthouse/as/p/c/123/?v=2']
 ])('knows %s, as SvelteKit rewrites addresses with or without a slash at the end', async (path, target) => {
-  expect((await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON, ...LIGHTHOUSE }, path)).url).toBe(target);
+  expect((await ask({ ...TIDE, ...FERN, ...HARBOR, ...HERON, ...LIGHTHOUSE, ...OTTER }, path)).url).toBe(target);
 });
 
 test('lets the path of a service be below that of Mixpanel', async () => {
@@ -331,6 +353,125 @@ test('tells Plausible the visitor as its documentation asks for on Cloudflare', 
   expect((await ask(HARBOR, '/harbor/e/')).headers).not.toHaveProperty('cf-connecting-ip');
 });
 
+const SECRET = 'f'.repeat(32);
+const RIVER: ProxyOptions = { matomo: { ...OTTER.matomo!, token_auth: SECRET } };
+const FORM = 'application/x-www-form-urlencoded; charset=utf-8';
+
+test('tells Matomo the visitor with the token, whatever way a report takes', async () => {
+  const added = { cip: '203.0.113.7', token_auth: SECRET };
+  const query = '?idsite=1&rec=1&dimension1=a&hsr_ev[0][ty]=2';
+  const read = (body: unknown) => Object.fromEntries(new URLSearchParams(body as string));
+
+  // `matomo.js` sends a report in the address, with an empty body and no type
+  const beacon = await ask(RIVER, `/otter/send${query}`, { method: 'POST' });
+  expect(beacon.url).toBe(`https://matomo.example.com/matomo.php${query}`);
+  expect(read(beacon.sent!.body)).toEqual(added);
+  expect(beacon.headers).toMatchObject({ 'content-type': FORM, 'x-forwarded-for': '203.0.113.7' });
+
+  // The token must not be in an address, which servers write into their logs
+  const image = await ask(RIVER, `/otter/send${query}`);
+  expect(image.url).toBe(`https://matomo.example.com/matomo.php${query}`);
+  expect(image.sent!.method).toBe('POST');
+  expect(read(image.sent!.body)).toEqual(added);
+
+  const form = await ask(RIVER, '/otter/send', post('idsite=1&action_name=%E6%97%A5+x', { 'content-type': FORM }));
+  expect(read(form.sent!.body)).toEqual({ idsite: '1', action_name: '日 x', ...added });
+
+  const requests = ['?idsite=1&action_name=a%26b', 'https://x.example/?idsite=1&url=https%3A%2F%2Fa.example%2F%3Fq'];
+  const bulk = await ask(RIVER, '/otter/send', post(JSON.stringify({ requests, send_image: 0 })));
+  const sent = JSON.parse(bulk.sent!.body as string);
+  expect(sent).toMatchObject({ send_image: 0, token_auth: SECRET });
+  expect(sent.requests.map((request: string) => [request[0], read(request)])).toEqual([
+    ['?', { idsite: '1', action_name: 'a&b', cip: added.cip }],
+    ['?', { idsite: '1', url: 'https://a.example/?q', cip: added.cip }]
+  ]);
+
+  for (const path of [
+    '/otter/script.js',
+    '/otter/js/container_a.js',
+    '/otter/send/plugins/HeatmapSessionRecording/configs.php'
+  ])
+    expect((await ask(RIVER, path)).sent, path).toMatchObject({ method: 'GET', body: undefined });
+  expect((await ask(OTTER, `/otter/send${query}`, { method: 'POST' })).headers).not.toHaveProperty('content-type');
+});
+
+// With the token Matomo believes them. PHP reads `token.auth` and ` cip` as names without these characters.
+test.each([
+  'token_auth',
+  'cip',
+  'cdt',
+  'cdo',
+  'country',
+  'region',
+  'city',
+  'lat',
+  'long',
+  'cip[]',
+  'cdt[a]',
+  'token.auth',
+  'token[auth',
+  ' cip',
+  'cip\0',
+  'c\u0130p'
+])('does not lend the token of Matomo to a report with the parameter %j', async (name) => {
+  const forged = new URLSearchParams({ idsite: '1', [name]: 'x' }).toString();
+  const bodyOf = (sent?: RequestInit) => new TextDecoder().decode(sent!.body as ArrayBuffer);
+
+  const address = await ask(RIVER, `/otter/send?${forged}`, post('a=1'));
+  expect([address.sent!.method, bodyOf(address.sent)]).toEqual(['POST', 'a=1']);
+  const image = await ask(RIVER, `/otter/send?${forged}`);
+  expect(image.sent).toMatchObject({ method: 'GET', body: undefined });
+  const form = await ask(RIVER, '/otter/send', post(forged, { 'content-type': FORM }));
+  expect(bodyOf(form.sent)).toBe(forged);
+  const text = JSON.stringify({ requests: ['?idsite=1', `?${forged}`] });
+  expect(bodyOf((await ask(RIVER, '/otter/send', post(text))).sent)).toBe(text);
+});
+
+test.each([
+  '{"requests":["?idsite=1"],"token_auth":"x"}',
+  '{"requests":[{"idsite":"1","cip":"1.1.1.1"}]}',
+  '{"requests":{"0":"?idsite=1&cip=1.1.1.1"}}',
+  '{"requests":[',
+  `{'requests':['?idsite=1&cip=1.1.1.1']}`
+])('does not lend the token of Matomo to %s', async (text) => {
+  const { sent } = await ask(RIVER, '/otter/send', post(text));
+  expect(new TextDecoder().decode(sent!.body as ArrayBuffer)).toBe(text);
+});
+
+test('sends a report to Matomo as it is when the visitor has no address', async () => {
+  for (const address of [throws, () => 'unknown']) {
+    const { sent, url } = await ask(RIVER, '/otter/send?idsite=1', {}, address);
+    expect(url).toBe('https://matomo.example.com/matomo.php?idsite=1');
+    expect(sent).toMatchObject({ method: 'GET', body: undefined });
+  }
+});
+
+test('keeps what Matomo answers to a report with the token, which can contain it', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const text = `Debug enabled - token_auth = ${SECRET}`;
+  answer = () => new Response(text);
+  const { response } = await ask(RIVER, '/otter/send?idsite=1&debug=1', { method: 'POST' });
+  expect([response.status, await response.text()]).toEqual([200, '']);
+  expect(await (await ask(RIVER, '/otter/script.js')).response.text()).toBe(text);
+  expect(await (await ask(OTTER, '/otter/send')).response.text()).toBe(text);
+  expect(error).not.toHaveBeenCalled();
+
+  answer = () => new Response(text, { status: 400 });
+  const refused = await ask(RIVER, '/otter/send?idsite=1', { method: 'POST' });
+  expect([refused.response.status, await refused.response.text()]).toEqual([400, '']);
+  expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Matomo.*400.*token_auth/));
+  expect(String(error.mock.lastCall)).not.toContain(SECRET);
+  // Without the token it says nothing about it
+  await ask(RIVER, '/otter/send?idsite=1&cip=1.1.1.1', { method: 'POST' });
+  expect(error).toHaveBeenCalledOnce();
+});
+
+test.each([undefined, ''])('refuses the token %j of Matomo at the first report', async (token_auth) => {
+  const options = { matomo: { ...OTTER.matomo!, token_auth } };
+  expect((await ask(options, '/otter/script.js')).response.status).toBe(200);
+  await expect(ask(options, '/otter/send')).rejects.toThrow(/token_auth/);
+});
+
 test('answers with 502 and tells why, when the service does not answer or has moved', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   answer = () => Promise.reject(new TypeError('fetch failed'));
@@ -370,6 +511,7 @@ test.each(['harbor', '/', '/harbor/', '//harbor', '/harbor?x', '/a/../b', 'https
     expect(() => createProxy({ posthog: { path, api_host: 'https://eu.i.posthog.com' } })).toThrow(/createProxy/);
     expect(() => createProxy({ mixpanel: { path, api_host: 'https://api.mixpanel.com' } })).toThrow(/createProxy/);
     expect(() => createProxy({ google: { path, id: 'G-XYZ' } })).toThrow(/createProxy/);
+    expect(() => createProxy({ matomo: { path, url: 'https://matomo.example.com' } })).toThrow(/createProxy/);
     expect(() => createProxy({ plausible: { src: 'https://plausible.io/js/x.js', apiPath: path } })).toThrow(
       /createProxy/
     );
@@ -386,7 +528,8 @@ test.each([undefined, '', '/js/script.js', 'plausible.io/js/x.js', 'javascript:a
       umami: { path: '/fern', src },
       posthog: { path: '/harbor', api_host: src! },
       mixpanel: { path: '/heron', api_host: src! },
-      google: { path: '/lighthouse', id: src! }
+      google: { path: '/lighthouse', id: src! },
+      matomo: { path: '/otter', url: src! }
     };
     const paths = [
       '/tide/script.js',
@@ -395,7 +538,10 @@ test.each([undefined, '', '/js/script.js', 'plausible.io/js/x.js', 'javascript:a
       '/fern/api/send',
       '/harbor/e/',
       '/heron/events',
-      '/lighthouse/'
+      '/lighthouse/',
+      '/otter/script.js',
+      '/otter/send',
+      '/otter/js/container_a.js'
     ];
     for (const path of paths) await expect(ask(options, path), path).rejects.toThrow(/createProxy/);
     expect(fetched).not.toHaveBeenCalled();
