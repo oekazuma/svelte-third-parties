@@ -39,7 +39,8 @@
     "meta-pixel",
     "facebook-pixel",
     "tiktok-pixel",
-    "script-loader"
+    "script-loader",
+    "sv-add"
   ],
   "repository": {
     "type": "git",
@@ -54,7 +55,7 @@
     "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
-    "package": "svelte-kit sync && svelte-package && node scripts/compile-lowest.js && publint",
+    "package": "svelte-kit sync && svelte-package && node scripts/compile-lowest.js && node dist/sv/index.js && publint",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test": "vp test",
@@ -70,6 +71,7 @@
     "@sveltejs/adapter-auto": "catalog:",
     "@sveltejs/kit": "catalog:",
     "@sveltejs/package": "catalog:",
+    "@sveltejs/sv-utils": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@types/leaflet": "catalog:",
     "leaflet": "catalog:",
@@ -79,20 +81,26 @@
     "svelte": "catalog:",
     "svelte-check": "catalog:",
     "svelte-lowest": "catalog:",
+    "sv": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
     "@stripe/stripe-js": ">=10.3.0 <11.0.0",
+    "@sveltejs/sv-utils": ">=1.0.0 || *",
     "@types/leaflet": "^1.9.0",
     "leaflet": "^1.9.0",
     "mixpanel-browser": "^2.85.0",
     "posthog-js": "^1.336.0",
+    "sv": ">=1.0.0 || *",
     "svelte": "^5.0.0"
   },
   "peerDependenciesMeta": {
     "@stripe/stripe-js": {
+      "optional": true
+    },
+    "@sveltejs/sv-utils": {
       "optional": true
     },
     "@types/leaflet": {
@@ -105,6 +113,9 @@
       "optional": true
     },
     "posthog-js": {
+      "optional": true
+    },
+    "sv": {
       "optional": true
     }
   },
@@ -205,6 +216,10 @@
       "types": "./dist/stripe/checkout/index.d.ts",
       "svelte": "./dist/stripe/checkout/index.js"
     },
+    "./sv": {
+      "types": "./dist/sv/index.d.ts",
+      "default": "./dist/sv/index.js"
+    },
     "./tiktok": {
       "types": "./dist/tiktok/index.d.ts",
       "svelte": "./dist/tiktok/index.js"
@@ -238,6 +253,7 @@
     "**/*.css"
   ],
   "imports": {
-    "#lib/*": "./src/lib/*"
+    "#lib/*": "./src/lib/*",
+    "#package.json": "./package.json"
   }
 }

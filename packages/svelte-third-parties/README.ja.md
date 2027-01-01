@@ -20,6 +20,46 @@ Google アナリティクス、Meta ピクセル、YouTube、Google マップな
 
 あとでイベントを追加するときなどのために、スキルをプロジェクトに残したい場合は `npx skills add oekazuma/svelte-third-parties` を実行してください。pnpm 12.11 以降では、代わりに [`pnpm approve`](https://pnpm.io/agent-skills) を使うと、パッケージに同梱のスキルがリンクされます。
 
+## Svelte CLI でアクセス解析を追加する
+
+[Svelte CLI](https://svelte.dev/docs/cli/sv-add) を使うと、パッケージのインストールからルートレイアウトへの追加まで済みます。使うサービスと ID は質問に答えて選びます。
+
+```sh
+npx sv add svelte-third-parties
+```
+
+選べるのは、ルートレイアウトに 1 つだけ置くサービスです。Google アナリティクス、Google タグマネージャー、Meta ピクセル、TikTok ピクセル、Plausible、Umami、Microsoft Clarity、Cloudflare Web Analytics、Fathom、Matomo、PostHog、Mixpanel に対応しています。Fathom、Matomo、PostHog、Mixpanel では、ページ移動を数えるコードも追加します。PostHog と Mixpanel では、`posthog-js` と `mixpanel-browser` もインストールします。サービスを選ばなければ、パッケージだけをインストールします。新しいプロジェクトでは `npx sv create --add svelte-third-parties` が使えます。
+
+- 追加する行のほかは、レイアウトを書き換えません。SvelteKit を使わないプロジェクトでは `src/App.svelte` に追加します。
+- もう一度実行して、別のサービスを追加できます。
+- CLI のバージョン 1 以降が必要です。`npx` が古いバージョンを使うときは、`npx sv@latest add svelte-third-parties` を実行してください。
+- `src/app.html` のスニペットなど、ID やコンポーネントがほかの場所にあるときは、何も変更せずにそのファイルを知らせます。そのまま追加すると、訪問が 2 回ずつ数えられるためです。先にスニペットを消すか、[AI エージェント](#ai-エージェントでセットアップする)に置き換えを任せてください。
+- ID はレイアウトに直接書き込みます。環境変数から読む場合は、追加されたコードを書き換えてください。
+- 訪問者の同意を求める仕組みは追加しません。同意が必要なサイトでは、[同意モード](#同意モード)か[ピクセルの同意](#ピクセルの同意)に進んでください。
+
+答えをすべてコマンドに書くと、質問なしで終わります。スクリプトなどで使えます。
+
+```sh
+npx sv add svelte-third-parties="services:google-analytics,posthog+gaId:G-XYZ+posthogKey:phc_…+posthogRegion:eu" --no-download-check
+```
+
+| サービス                 | `services` での名前        | オプション                                            |
+| ------------------------ | -------------------------- | ----------------------------------------------------- |
+| Google アナリティクス    | `google-analytics`         | `gaId`                                                |
+| Google タグマネージャー  | `google-tag-manager`       | `gtmId`                                               |
+| Meta ピクセル            | `meta-pixel`               | `metaPixelId`                                         |
+| TikTok ピクセル          | `tiktok-pixel`             | `tiktokPixelId`                                       |
+| Plausible                | `plausible`                | `plausibleSrc`（スクリプトの URL）                    |
+| Umami                    | `umami`                    | `umamiWebsiteId`、`umamiSrc`（スクリプトの URL）      |
+| Microsoft Clarity        | `clarity`                  | `clarityProjectId`                                    |
+| Cloudflare Web Analytics | `cloudflare-web-analytics` | `cloudflareToken`                                     |
+| Fathom                   | `fathom`                   | `fathomSiteId`                                        |
+| Matomo                   | `matomo`                   | `matomoUrl`、`matomoSiteId`                           |
+| PostHog                  | `posthog`                  | `posthogKey`、`posthogRegion`（`us` か `eu`）         |
+| Mixpanel                 | `mixpanel`                 | `mixpanelToken`、`mixpanelRegion`（`us`、`eu`、`in`） |
+
+サービスはカンマで、オプションは `+` で区切ります。`services:none` ではパッケージだけをインストールします。コミットしていない変更があると止まるので、そのまま進めるときは `--no-git-check` を付けてください。
+
 ## インストール
 
 ```sh

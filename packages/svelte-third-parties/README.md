@@ -20,6 +20,46 @@ The agent also replaces snippets that you wrote by hand, and ports code from Nex
 
 To keep the skill in your project, for example to send events later, run `npx skills add oekazuma/svelte-third-parties`. With pnpm 12.11 or later you can run [`pnpm approve`](https://pnpm.io/agent-skills) instead, which links the skill that ships in the package.
 
+## Add analytics with the Svelte CLI
+
+The [Svelte CLI](https://svelte.dev/docs/cli/sv-add) installs the package, asks which services you want and for their IDs, and adds them to the root layout:
+
+```sh
+npx sv add svelte-third-parties
+```
+
+It knows the services that stand once in the root layout: Google Analytics, Google Tag Manager, Meta Pixel, TikTok Pixel, Plausible, Umami, Microsoft Clarity, Cloudflare Web Analytics, Fathom, Matomo, PostHog and Mixpanel. For Fathom, Matomo, PostHog and Mixpanel it also adds the code that counts navigations, and `posthog-js` or `mixpanel-browser`. Choose no service to install only the package. For a new project, `npx sv create --add svelte-third-parties` does the same.
+
+- Your layout stays as it is, apart from the lines that are added. Without SvelteKit they go into `src/App.svelte`.
+- You can run it again to add another service.
+- It needs version 1 of the CLI or a newer one. When `npx` still uses an older one, run `npx sv@latest add svelte-third-parties`.
+- When your project has the ID or the component elsewhere, such as in a snippet in `src/app.html`, it changes nothing and names the file, because every visit would count twice. Remove the snippet first, or let [your coding agent](#set-up-with-an-ai-agent) replace it.
+- The IDs are written into the layout. To take them from an environment variable, change that there.
+- It asks nobody for consent. Where that is needed, continue with [consent mode](#consent-mode) or [the consent for the pixels](#consent-for-the-pixels).
+
+With all answers in the command it asks nothing, for example in a script:
+
+```sh
+npx sv add svelte-third-parties="services:google-analytics,posthog+gaId:G-XYZ+posthogKey:phc_…+posthogRegion:eu" --no-download-check
+```
+
+| Service                  | Name in `services`         | Options                                                |
+| ------------------------ | -------------------------- | ------------------------------------------------------ |
+| Google Analytics         | `google-analytics`         | `gaId`                                                 |
+| Google Tag Manager       | `google-tag-manager`       | `gtmId`                                                |
+| Meta Pixel               | `meta-pixel`               | `metaPixelId`                                          |
+| TikTok Pixel             | `tiktok-pixel`             | `tiktokPixelId`                                        |
+| Plausible                | `plausible`                | `plausibleSrc`, the URL of your script                 |
+| Umami                    | `umami`                    | `umamiWebsiteId`, `umamiSrc`, the URL of the script    |
+| Microsoft Clarity        | `clarity`                  | `clarityProjectId`                                     |
+| Cloudflare Web Analytics | `cloudflare-web-analytics` | `cloudflareToken`                                      |
+| Fathom                   | `fathom`                   | `fathomSiteId`                                         |
+| Matomo                   | `matomo`                   | `matomoUrl`, `matomoSiteId`                            |
+| PostHog                  | `posthog`                  | `posthogKey`, `posthogRegion` (`us` or `eu`)           |
+| Mixpanel                 | `mixpanel`                 | `mixpanelToken`, `mixpanelRegion` (`us`, `eu` or `in`) |
+
+Commas separate the services, and `+` the options. `services:none` installs only the package. The command stops when you have uncommitted changes, unless you add `--no-git-check`.
+
 ## Install
 
 ```sh

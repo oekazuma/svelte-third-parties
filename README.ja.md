@@ -33,6 +33,16 @@ Google アナリティクス、Meta ピクセル、YouTube、Google マップな
 
 あとでイベントを追加するときなどのために、スキルをプロジェクトに残したい場合は `npx skills add oekazuma/svelte-third-parties` を実行してください。pnpm 12.11 以降では、代わりに [`pnpm approve`](https://pnpm.io/agent-skills) を使うと、パッケージに同梱のスキルがリンクされます。
 
+## Svelte CLI でアクセス解析を追加する
+
+次のコマンドは、使うサービスと ID を質問し、パッケージのインストールからルートレイアウトへの追加まで行います。
+
+```sh
+npx sv add svelte-third-parties
+```
+
+対応しているサービスは[ドキュメント](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.ja.md#svelte-cli-でアクセス解析を追加する)を参照してください。
+
 ## リンク
 
 - [ドキュメント](https://github.com/oekazuma/svelte-third-parties/blob/main/packages/svelte-third-parties/README.ja.md)
