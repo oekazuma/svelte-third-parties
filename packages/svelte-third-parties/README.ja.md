@@ -58,7 +58,7 @@ npx sv add svelte-third-parties="services:google-analytics,posthog+gaId:G-XYZ+po
 | PostHog                  | `posthog`                  | `posthogKey`、`posthogRegion`（`us` か `eu`）         |
 | Mixpanel                 | `mixpanel`                 | `mixpanelToken`、`mixpanelRegion`（`us`、`eu`、`in`） |
 
-サービスはカンマで、オプションは `+` で区切ります。`services:none` ではパッケージだけをインストールします。コミットしていない変更があると止まるので、そのまま進めるときは `--no-git-check` を付けてください。
+サービスはカンマで、オプションは `+` で区切ります。`services:none` ではパッケージだけをインストールします。コミットしていない変更があると止まるので、そのまま進めるときは `--no-git-check` を付けてください。`matomoUrl` などのアドレスをコマンドに書くには、CLI の 1.10 以降が必要です。
 
 ## インストール
 

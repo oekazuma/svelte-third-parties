@@ -319,6 +319,14 @@ test('a comment for TypeScript stays the first line of the script', async () => 
 });
 
 describe('a second run', () => {
+  test('knows the component by another name', async () => {
+    const layout =
+      "<script>\n\timport { GoogleAnalytics as GA } from 'svelte-third-parties/google';\n</script>\n\n{#if consent}<GA gaId={id} />{/if}\n<slot />\n";
+    const { read, run } = project({ [LAYOUT]: layout });
+    expect(await run({ services: ['google-analytics'], gaId: 'G-TEST' })).toBe('success');
+    expect(read()).toBe(layout);
+  });
+
   test('knows the component after a formatter has changed the quotes', async () => {
     const { cwd, read, run } = project();
     await run({ services: ['google-analytics'], gaId: 'G-TEST' });
@@ -384,6 +392,33 @@ describe('stops without any change', () => {
     ['without an ID', {}, { services: ['google-analytics'], gaId: '' }, 'gaId'],
     ['with an ID that is none', {}, { services: ['google-analytics'], gaId: 'G-"{x}' }, 'gaId'],
     ['without the second value of a service', {}, { ...all, services: ['matomo'], matomoSiteId: '' }, 'matomoSiteId'],
+    [
+      'when the component has another name in another file',
+      {
+        'src/lib/Tags.svelte':
+          "<script>\n\timport { GoogleAnalytics as GA } from 'svelte-third-parties/google';\n</script>\n<GA gaId={id} />"
+      },
+      GA,
+      'src/lib/Tags.svelte'
+    ],
+    [
+      'when the layout takes a name out of an object',
+      { [LAYOUT]: '<script>\n\tconst { trackPageView } = helpers;\n</script>\n<slot />\n' },
+      { ...all, services: ['matomo'] },
+      'trackPageView'
+    ],
+    [
+      'when the script for the module has the name',
+      { [LAYOUT]: '<script module>\n\tconst a = 1, trackPageView = 2;\n</script>\n<slot />\n' },
+      { ...all, services: ['matomo'] },
+      'trackPageView'
+    ],
+    [
+      'with an address that no browser reads',
+      {},
+      { ...all, services: ['matomo'], matomoUrl: 'https://%' },
+      'matomoUrl such as https://matomo.example.com, not "https://%"'
+    ],
     ['with a region that is none', {}, { ...all, services: ['posthog'], posthogRegion: 'asia' }, 'posthogRegion'],
     ['with an address that is none', {}, { ...all, services: ['matomo'], matomoUrl: 'matomo.example.com' }, 'matomoUrl']
   ])('%s', async ([, files, options, reason]) => {
@@ -393,6 +428,13 @@ describe('stops without any change', () => {
     expect([read(), read('package.json')]).toEqual(before);
     expect(existsSync(join(cwd, 'pnpm-workspace.yaml'))).toBe(false);
   });
+});
+
+test('keeps every character of an address', async () => {
+  const { read, run } = project();
+  await run({ services: ['plausible'], plausibleSrc: 'https://example.com/script.js?x=&copy;&b=2' });
+  const { code } = compile(read(), { filename: '+layout.svelte' }).js;
+  expect(code).toContain('https://example.com/script.js?x=&copy;&b=2');
 });
 
 test('takes a path that the proxy has', async () => {

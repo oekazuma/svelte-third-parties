@@ -58,7 +58,7 @@ npx sv add svelte-third-parties="services:google-analytics,posthog+gaId:G-XYZ+po
 | PostHog                  | `posthog`                  | `posthogKey`, `posthogRegion` (`us` or `eu`)           |
 | Mixpanel                 | `mixpanel`                 | `mixpanelToken`, `mixpanelRegion` (`us`, `eu` or `in`) |
 
-Commas separate the services, and `+` the options. `services:none` installs only the package. The command stops when you have uncommitted changes, unless you add `--no-git-check`.
+Commas separate the services, and `+` the options. `services:none` installs only the package. The command stops when you have uncommitted changes, unless you add `--no-git-check`. For an address in the command, such as `matomoUrl`, the CLI has to be 1.10 or newer.
 
 ## Install
 

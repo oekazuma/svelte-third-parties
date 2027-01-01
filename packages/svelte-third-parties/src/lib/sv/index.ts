@@ -15,7 +15,8 @@ const pkg: Package = createRequire(import.meta.url)('#package.json');
 const DOCS = `https://www.npmjs.com/package/${pkg.name}`;
 
 const isValid = (value: string | undefined, url: boolean | undefined) =>
-  /^[^\s"'`{}<>]+$/.test(value ?? '') && (!url || /^(https?:\/\/.|\/)/.test(value!));
+  /^[^\s"'`{}<>]+$/.test(value ?? '') &&
+  (!url || (/^(https?:\/)?\//.test(value!) && URL.canParse(value!, 'https://localhost')));
 
 const options: Record<string, Question> = {
   services: {
@@ -52,7 +53,7 @@ for (const [id, { label, fields, regions }] of Object.entries(services)) {
 function getAttributes({ fields, regions, settings }: Service, answers: Record<string, unknown>, isKit: boolean) {
   const own = Object.entries(fields)
     .filter(([option, field]) => answers[option] !== field.default)
-    .map(([option, { prop }]) => `${prop}="${String(answers[option])}"`);
+    .map(([option, { prop }]) => `${prop}="${String(answers[option]).replaceAll('&', '&amp;')}"`);
   const rest = settings?.(regions!.hosts[String(answers[regions!.option])]!, isKit) ?? '';
   return (rest.startsWith('\n') ? '\n\t' : ' ') + own.join(' ') + rest;
 }
@@ -89,17 +90,20 @@ export default defineAddon({
         const service = services[id]!;
         const { label, from, component, fields, regions, navigation, settings } = service;
         const entry = `${pkg.name}/${from}`;
-        if (new RegExp(`['"]${entry}['"]`).test(before) && before.includes(`<${component}`)) continue;
+        // Also as `google.GoogleAnalytics`, or with another name from `GoogleAnalytics as GA`
+        const tag = new RegExp(`[<.]${component}\\b|\\b${component}\\s+as\\b`);
+        if (new RegExp(`['"]${entry}['"]`).test(before) && tag.test(before)) continue;
 
         // The CLI calls `validate` only for what somebody types
-        for (const [option, { question, placeholder, url }] of Object.entries(fields)) {
+        for (const [option, { placeholder, url }] of Object.entries(fields)) {
           if (!isValid(answers[option] as string, url)) {
-            return stop(`${label} needs its ${question}, for example ${option}:${placeholder}`);
+            // Before 1.10 the CLI cuts an address in the command at its colon, so show what has arrived
+            return stop(`${label} needs a valid ${option} such as ${placeholder}, not "${String(answers[option])}"`);
           }
         }
 
         if (regions && !Object.hasOwn(regions.hosts, String(answers[regions.option]))) {
-          return stop(`${label} needs its region, for example ${regions.option}:eu`);
+          return stop(`${label} needs a valid ${regions.option}: ${Object.keys(regions.hosts).join(', ')}`);
         }
 
         const key = answers[Object.keys(fields)[0]!] as string;
@@ -107,7 +111,7 @@ export default defineAddon({
         sv.files(
           {
             include: ['*.html', `${directory.src}/**/*.{html,svelte,js,ts}`],
-            where: (text) => (!key.startsWith('/') && text.includes(key)) || text.includes(`<${component}`)
+            where: (text) => (!key.startsWith('/') && text.includes(key)) || tag.test(text)
           },
           (_, path) => {
             found.push(path);

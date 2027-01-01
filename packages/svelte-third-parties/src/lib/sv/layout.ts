@@ -14,7 +14,11 @@ export interface Change {
 }
 
 type Language = 'ts' | 'js';
-type Program = NonNullable<ReturnType<typeof parse.svelte>['ast']['instance']>['content'];
+/** The body of a script. It has a position, which the type of the parser does not know. */
+type Program = NonNullable<ReturnType<typeof parse.svelte>['ast']['instance']>['content'] & {
+  start: number;
+  end: number;
+};
 
 const openScript = (language: Language) => `<script${language === 'ts' ? ' lang="ts"' : ''}>`;
 
@@ -71,9 +75,10 @@ export function addToLayout(source: string, language: Language, change: Change):
     edits.push({ start, end: start, text: first ? `<${tag} />\n\n` : `\n\n<${tag} />` });
   }
 
-  // The script. Its body has a position, which the type does not know.
-  const program = ast.instance!.content as Program & { start: number; end: number };
+  const program = ast.instance!.content as Program;
   const body = content.slice(program.start, program.end);
+  const shared = ast.module?.content as Program | undefined;
+  const sharedBody = shared ? content.slice(shared.start, shared.end) : '';
   const [statement] = program.body as unknown as { type: string; start: number }[];
   const indent = (statement && /\n([ \t]*)$/.exec(content.slice(program.start, statement.start))?.[1]) ?? unit;
   if (change.code) {
@@ -90,13 +95,7 @@ export function addToLayout(source: string, language: Language, change: Change):
   }
   let lines = '';
   for (const [from, names] of Object.entries(change.imports)) {
-    const missing = names.filter((name) => {
-      if (imported.get(name) === from) return false;
-      if (imported.has(name) || new RegExp(`\\b(let|const|var|function|class)\\s+${name}\\b`).test(body)) {
-        throw new Error(`\`${name}\` is something else there`);
-      }
-      return true;
-    });
+    const missing = names.filter((name) => imported.get(name) !== from);
     if (missing.length) lines += `\n${indent}import { ${missing.join(', ')} } from '${from}';`;
   }
   if (lines) {
@@ -111,5 +110,9 @@ export function addToLayout(source: string, language: Language, change: Change):
   for (const { start, end, text } of edits.toSorted((a, b) => b.start - a.start)) {
     content = content.slice(0, start) + text + content.slice(end);
   }
+
+  // Both throw when the layout has one of the names already. The first does not compare the two scripts.
+  parse.svelte(content);
+  parse.script(sharedBody + lines);
   return content;
 }
