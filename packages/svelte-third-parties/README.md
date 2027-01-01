@@ -378,6 +378,134 @@ Import from `svelte-third-parties/fathom`, also with `import * as Fathom`. All f
 - Replace the code that calls `trackPageview` after a change of the route with `afterNavigate`, as above.
 - A `trackPageview()` without arguments from before the script does not count the page a second time. With `auto` off it counts the page that is open when the script arrives.
 
+## Matomo
+
+`MatomoAnalytics` loads [Matomo](https://matomo.org), version 4 or newer, during hydration. Matomo counts only the first page by itself, so call `trackPageView` after each navigation:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { MatomoAnalytics, trackPageView } from 'svelte-third-parties/matomo';
+
+  let { children } = $props();
+
+  // `enter` is the first page, which the component counts
+  afterNavigate(({ type }) => {
+    if (type !== 'enter') trackPageView();
+  });
+</script>
+
+<MatomoAnalytics url="https://matomo.example.com" siteId="1" />
+
+{@render children()}
+```
+
+For Matomo Cloud, `url` is the address of your account, such as `https://example.matomo.cloud`. Clicks on links to other sites and on downloads are counted too.
+
+```svelte
+<script>
+  import { sendEvent } from 'svelte-third-parties/matomo';
+</script>
+
+<button onclick={() => sendEvent({ category: 'Newsletter', action: 'Sign up' })}>Sign up</button>
+```
+
+| Function                                       | Description                                                                                                                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sendEvent({ category, action, name, value })` | Sends an [event](https://matomo.org/guide/reports/event-tracking/). `name` and `value`, a number, are optional.                                                  |
+| `trackPageView({ href, documentTitle })`       | Counts a page view, without arguments that of the current page. It also tells Matomo the page that the visitor was on before.                                    |
+| `push([command, ...values])`                   | Passes any [command](https://developer.matomo.org/api-reference/tracking-javascript) to Matomo, such as `push(['setUserId', '42'])` or `push(['trackGoal', 1])`. |
+
+Calls from before the script wait for it. When a content blocker stops the script, they do nothing. Calls from before the component are dropped with a warning, so that nothing from before a consent is sent later.
+
+| Prop                              | Type                      | Description                                                                                                                                                 |
+| --------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                             | `string`                  | Required. Address of your Matomo.                                                                                                                           |
+| `siteId`                          | `string \| number`        | Required. ID of your site in Matomo.                                                                                                                        |
+| `auto`                            | `boolean`                 | With `false` the component does not count the first page. Then leave out the condition on `type` above, so that `trackPageView` counts it. Default: `true`. |
+| `onInitialization`                | `() => void`              | Runs before the first page view. Use it for commands that have to come first, such as `push(['setCustomDimension', 1, 'member'])`.                          |
+| `disableCookies`                  | `boolean`                 | Counts without cookies.                                                                                                                                     |
+| `enableHeartBeatTimer`            | `boolean`                 | Measures the time that visitors spend on a page more exactly, with one more request when they leave it or turn to another window.                           |
+| `heartBeatTimerInterval`          | `number`                  | Seconds without another request after which this one is sent. Default: `15`. Matomo takes no less than 5.                                                   |
+| `jsTrackerFile`, `phpTrackerFile` | `string`                  | Names of the two files of Matomo below `url`. Default: `matomo.js` and `matomo.php`.                                                                        |
+| `trigger`                         | `'idle' \| 'interaction'` | Loads the script later, see [Load the scripts later](#load-the-scripts-later).                                                                              |
+| `nonce`                           | `string`                  | CSP nonce for the script element.                                                                                                                           |
+
+- Check the spelling of the commands that you pass to `push`. Matomo throws for one that it does not know, and before the script has loaded such a command stops the whole tracking.
+- Use one `MatomoAnalytics` per page, because all trackers share the same commands. To report to a second site, call `push(['addTracker', 'https://matomo.example.com/matomo.php', '2'])` in `onInitialization`.
+
+### Consent for Matomo
+
+To send nothing and to store no cookies before the visitor agrees, call `requireConsent` before the first page view:
+
+```svelte
+<script>
+  import { MatomoAnalytics, push } from 'svelte-third-parties/matomo';
+</script>
+
+<MatomoAnalytics url="https://matomo.example.com" siteId="1" onInitialization={() => push(['requireConsent'])} />
+
+<button onclick={() => push(['rememberConsentGiven'])}>Accept analytics</button>
+<button onclick={() => push(['forgetConsentGiven'])}>Reject analytics</button>
+```
+
+- `rememberConsentGiven` keeps the choice in a cookie for the next visits. `setConsentGiven` holds only until the next full page load.
+- To count all visitors and keep only the cookies for after the consent, use `requireCookieConsent`, `rememberCookieConsentGiven` and `forgetCookieConsentGiven` in place of these commands.
+- With `requireConsent` Matomo loads, and sends only the page that is open when the visitor agrees. When this is not the first page, the site from which the visitor came is lost. It is kept when you render the component inside `{#if}` after the consent, which also loads nothing before. The campaign in the address of the first page is lost both ways.
+
+### Matomo Tag Manager
+
+`MatomoTagManager` loads a container of the [Tag Manager](https://matomo.org/guide/tag-manager/) of Matomo. Use it in place of `MatomoAnalytics`, because the container has its own tag for Matomo, and both together count every page twice.
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { MatomoTagManager, pushTagManager } from 'svelte-third-parties/matomo';
+
+  let { children } = $props();
+
+  afterNavigate(({ type }) => {
+    if (type !== 'enter') pushTagManager({ event: 'navigation' });
+  });
+</script>
+
+<MatomoTagManager url="https://matomo.example.com" containerId="aBcDeF12" />
+
+{@render children()}
+```
+
+The container counts only the first page by itself. For the other pages, change it in Matomo:
+
+1. Add a trigger of the type "Custom Event" with the event name `navigation`.
+2. Add this trigger to the "Matomo Analytics" tag that counts the page views, beside its "Pageview" trigger.
+3. In this tag, set "Custom Title" to `{{PageTitle}}` and "Custom URL" to `{{PageUrl}}`. Without them Matomo gets the title and the address of the first page again.
+
+The trigger "History Change" does not suit SvelteKit, because it runs before the page has its new title.
+
+`pushTagManager` passes an entry to the container, such as `pushTagManager({ event: 'sign-up', plan: 'pro' })`. Entries from before the component wait for the container, also when you render it only after a consent.
+
+| Prop           | Type                      | Description                                                                                                                                                                                                                            |
+| -------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`          | `string`                  | Address of your Matomo.                                                                                                                                                                                                                |
+| `containerId`  | `string`                  | ID of the container.                                                                                                                                                                                                                   |
+| `containerUrl` | `string`                  | In place of these two, the address of the container. In Matomo Cloud, and for another environment than the live one, take it from the install code, for example `https://cdn.matomo.cloud/example.matomo.cloud/container_aBcDeF12.js`. |
+| `trigger`      | `'idle' \| 'interaction'` | Loads the container later, see [Load the scripts later](#load-the-scripts-later).                                                                                                                                                      |
+| `nonce`        | `string`                  | CSP nonce for the script element.                                                                                                                                                                                                      |
+
+### Migrating from the React libraries for Matomo
+
+From [`@socialgouv/matomo-next`](https://github.com/SocialGouv-OpenSource/matomo-next), `push`, `sendEvent` and `pushTagManager` keep their names and arguments.
+
+- `trackAppRouter()` or `trackPagesRouter()` and the `useEffect` around it become `MatomoAnalytics` and `afterNavigate`, as above. The options that are props above have the same names.
+- `initTagManager()` becomes `MatomoTagManager`, with the same options.
+- `excludeUrlsPatterns`, `cleanUrl`, `onRouteChangeStart` and `onRouteChangeComplete` have no counterpart. Set `auto={false}`, and decide in `afterNavigate` whether to call `trackPageView`, and with which `href`. Events on a page that you leave out belong to the last page that you counted.
+- `searchKeyword` and `searchRoutes` have none either, because Matomo finds the [searches on your site](https://matomo.org/guide/reports/site-search/) itself. It looks for parameters such as `q`, `query` and `search` in the address of the page. Add another name in the settings of your site in Matomo.
+- For A/B tests and heatmaps, which are paid plugins of Matomo, pass the commands of the plugins to `push`. `withMatomoProxy` has no counterpart.
+
+From `@datapunt/matomo-tracker-react`, `createInstance()`, `MatomoProvider` and `useMatomo()` become `MatomoAnalytics` and the functions above. `urlBase` is `url`, `trackEvent` is `sendEvent`, and `pushInstruction('name', value)` is `push(['name', value])`. Set `userId` and `customDimensions` with `push(['setUserId', …])` and `push(['setCustomDimension', id, value])` before the page view.
+
 ## Microsoft Clarity
 
 `MicrosoftClarity` loads [Microsoft Clarity](https://clarity.microsoft.com), which records visits and draws heatmaps, during hydration. Take the project ID from the settings of your project in Clarity:
@@ -1009,7 +1137,7 @@ The address of the script needs the slash at the end. To check the proxy, open `
 
 ## Load the scripts later
 
-`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `MixpanelProvider`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
+`GoogleAnalytics`, `GoogleTagManager`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MatomoAnalytics`, `MatomoTagManager`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `MixpanelProvider`, [`Adsense`](#google-adsense), [`Script`](#other-scripts), the [invisible `ReCAPTCHA`](#without-a-checkbox), [`GoogleReCaptchaProvider`](#with-a-score), the [invisible `HCaptcha`](#hcaptcha-without-a-checkbox) and [`Turnstile` without a visible widget](#turnstile-without-a-visible-widget) load their scripts during hydration. Set `trigger` to keep them out of the way while the page starts:
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -4167,7 +4295,7 @@ Other attributes, such as `id`, `nonce` and `data-*`, are passed to the script e
 
 ## Rendering and Content Security Policy
 
-`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `MixpanelProvider`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
+`GoogleTagManager`, `GoogleAnalytics`, `MetaPixel`, `TikTokPixel`, `PlausibleProvider`, `UmamiAnalytics`, `FathomAnalytics`, `MatomoAnalytics`, `MatomoTagManager`, `MicrosoftClarity`, `CloudflareWebAnalytics`, `PostHogProvider`, `MixpanelProvider`, `Adsense`, `Script`, `Map`, `ReCAPTCHA`, `GoogleReCaptchaProvider`, `HCaptcha`, `HCaptchaProvider`, `Turnstile`, `GoogleLogin`, One Tap, `useGoogleLogin`, `PayPalOneTimePaymentButton`, `usePayPalOneTimePaymentSession`, the other buttons and functions for PayPal, `PayPalCardFieldsProvider`, `useEligibleMethods`, `PayPalButtons`, `Elements`, `CheckoutElementsProvider` and `EmbeddedCheckoutProvider` of Stripe and `Cal` add their scripts from the client, so they do nothing on pages with `csr = false`. `MapContainer` shows only its `placeholder` there. The components for Calendly and Typeform show no booking page and no form there either, and `Tweet` and `InstagramEmbed` only their link.
 
 A loaded script stays active until the next full page load, also on routes that do not render its component. The Meta Pixel, for example, counts the client-side navigations to those routes too. To track only some routes, make the links that leave them load the page in full. In SvelteKit, set [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) on them.
 
@@ -4184,6 +4312,8 @@ They render no inline scripts, so `script-src` needs neither `'unsafe-inline'` n
 | `UmamiAnalytics`                                                                                                                                                                                                                | `script-src`                                          | `https://cloud.umami.is`                                                                                                       |
 | `UmamiAnalytics`                                                                                                                                                                                                                | `connect-src`                                         | `https://gateway.umami.is`                                                                                                     |
 | `FathomAnalytics`                                                                                                                                                                                                               | `script-src`, `img-src`, `connect-src`                | `https://cdn.usefathom.com`                                                                                                    |
+| `MatomoAnalytics`                                                                                                                                                                                                               | `script-src`, `img-src`, `connect-src`                | The host of `url`                                                                                                              |
+| `MatomoTagManager`                                                                                                                                                                                                              | `script-src`, `img-src`, `connect-src`                | The hosts of your Matomo and of the container, and those that its tags need                                                    |
 | `MicrosoftClarity`                                                                                                                                                                                                              | `script-src`                                          | `https://www.clarity.ms https://scripts.clarity.ms`                                                                            |
 | `MicrosoftClarity`                                                                                                                                                                                                              | `connect-src`                                         | `https://*.clarity.ms`                                                                                                         |
 | `MicrosoftClarity`                                                                                                                                                                                                              | `img-src`                                             | `https://*.clarity.ms https://c.bing.com`                                                                                      |

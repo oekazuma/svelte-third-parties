@@ -378,6 +378,134 @@ Svelte 5 と Vite が必要です。SvelteKit はなくても使えます。
 - ルートの変更後に `trackPageview` を呼んでいるコードは、上の例のように `afterNavigate` に置き換えます。
 - スクリプトを読み込む前に引数なしで呼んだ `trackPageview()` が、同じページを二重に数えることはありません。`auto` を `false` にした場合は、スクリプトを読み込んだ時点で開いているページを数えます。
 
+## Matomo
+
+`MatomoAnalytics` は、ハイドレーション中に [Matomo](https://matomo.org) を読み込みます。対応しているのはバージョン 4 以降です。Matomo が自動で数えるのは最初のページだけなので、ページを移動するたびに `trackPageView` を呼びます。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { MatomoAnalytics, trackPageView } from 'svelte-third-parties/matomo';
+
+  let { children } = $props();
+
+  // `enter` は最初のページ。コンポーネントが数える
+  afterNavigate(({ type }) => {
+    if (type !== 'enter') trackPageView();
+  });
+</script>
+
+<MatomoAnalytics url="https://matomo.example.com" siteId="1" />
+
+{@render children()}
+```
+
+Matomo Cloud では、`url` に `https://example.matomo.cloud` のようなアカウントのアドレスを渡します。外部サイトへのリンクとダウンロードのクリックも数えます。
+
+```svelte
+<script>
+  import { sendEvent } from 'svelte-third-parties/matomo';
+</script>
+
+<button onclick={() => sendEvent({ category: 'Newsletter', action: 'Sign up' })}>登録</button>
+```
+
+| 関数                                           | 説明                                                                                                                                                                              |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sendEvent({ category, action, name, value })` | [イベント](https://matomo.org/guide/reports/event-tracking/)を送ります。`name` と `value`（数値）は省略できます。                                                                 |
+| `trackPageView({ href, documentTitle })`       | ページビューを数えます。引数がなければ、今のページを数えます。直前に見ていたページも Matomo に伝えます。                                                                          |
+| `push([command, ...values])`                   | Matomo の[コマンド](https://developer.matomo.org/api-reference/tracking-javascript)をそのまま渡します。`push(['setUserId', '42'])` や `push(['trackGoal', 1])` のように使います。 |
+
+スクリプトを読み込む前の呼び出しは、読み込みを待って実行されます。広告ブロッカーがスクリプトを止めた場合は、何も起こりません。コンポーネントを表示する前の呼び出しは、警告を出して破棄します。同意の前の操作が、あとから送られないようにするためです。
+
+| Prop                              | 型                        | 説明                                                                                                                                              |
+| --------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                             | `string`                  | 必須。Matomo のアドレス。                                                                                                                         |
+| `siteId`                          | `string \| number`        | 必須。Matomo のサイト ID。                                                                                                                        |
+| `auto`                            | `boolean`                 | `false` にすると、最初のページをコンポーネントが数えません。その場合は上の例の `type` の条件を外し、`trackPageView` で数えます。既定値は `true`。 |
+| `onInitialization`                | `() => void`              | 最初のページビューの前に実行されます。`push(['setCustomDimension', 1, 'member'])` のように、先に渡す必要のあるコマンドに使います。                |
+| `disableCookies`                  | `boolean`                 | Cookie を使わずに数えます。                                                                                                                       |
+| `enableHeartBeatTimer`            | `boolean`                 | ページの滞在時間をより正確に測ります。訪問者がページを離れたときや、別のウィンドウに移ったときに、リクエストをもう 1 つ送ります。                 |
+| `heartBeatTimerInterval`          | `number`                  | このリクエストを送る条件。前のリクエストからこの秒数が過ぎていれば送ります。既定値は `15`。Matomo の最小値は 5。                                  |
+| `jsTrackerFile`、`phpTrackerFile` | `string`                  | `url` の下にある Matomo の 2 つのファイルの名前。既定値は `matomo.js` と `matomo.php`。                                                           |
+| `trigger`                         | `'idle' \| 'interaction'` | スクリプトの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。                           |
+| `nonce`                           | `string`                  | script 要素に付ける CSP の nonce。                                                                                                                |
+
+- `push` に渡すコマンドのつづりを確かめてください。Matomo は、知らないコマンドを受け取るとエラーを投げます。スクリプトを読み込む前に渡した場合は、計測全体が止まります。
+- `MatomoAnalytics` は 1 ページに 1 つだけ使います。すべてのトラッカーが同じコマンドを受け取るためです。別のサイトにも送るには、`onInitialization` で `push(['addTracker', 'https://matomo.example.com/matomo.php', '2'])` を呼びます。
+
+### Matomo の同意
+
+訪問者が同意するまで何も送らず、Cookie も保存しないようにするには、最初のページビューの前に `requireConsent` を呼びます。
+
+```svelte
+<script>
+  import { MatomoAnalytics, push } from 'svelte-third-parties/matomo';
+</script>
+
+<MatomoAnalytics url="https://matomo.example.com" siteId="1" onInitialization={() => push(['requireConsent'])} />
+
+<button onclick={() => push(['rememberConsentGiven'])}>アクセス解析を許可する</button>
+<button onclick={() => push(['forgetConsentGiven'])}>アクセス解析を拒否する</button>
+```
+
+- `rememberConsentGiven` は、選択を Cookie に保存し、次の訪問でも使います。`setConsentGiven` が有効なのは、次にページ全体を読み込むまでです。
+- すべての訪問を数え、Cookie だけを同意のあとにするには、代わりに `requireCookieConsent`、`rememberCookieConsentGiven`、`forgetCookieConsentGiven` を使います。
+- `requireConsent` を使うと、Matomo 自体は読み込まれ、同意した時点で開いているページだけが送られます。それが最初のページでなければ、どのサイトから来たかは失われます。同意のあとに `{#if}` の中でコンポーネントを表示すれば、この情報は残り、同意の前は何も読み込みません。最初のページのアドレスに付いていたキャンペーンの情報は、どちらの方法でも失われます。
+
+### Matomo Tag Manager
+
+`MatomoTagManager` は、Matomo の[タグマネージャー](https://matomo.org/guide/tag-manager/)のコンテナを読み込みます。`MatomoAnalytics` の代わりに使ってください。コンテナには Matomo 用のタグが入っているので、両方を使うとすべてのページが二重に数えられます。
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import { afterNavigate } from '$app/navigation';
+  import { MatomoTagManager, pushTagManager } from 'svelte-third-parties/matomo';
+
+  let { children } = $props();
+
+  afterNavigate(({ type }) => {
+    if (type !== 'enter') pushTagManager({ event: 'navigation' });
+  });
+</script>
+
+<MatomoTagManager url="https://matomo.example.com" containerId="aBcDeF12" />
+
+{@render children()}
+```
+
+コンテナが自動で数えるのは最初のページだけです。ほかのページも数えるには、Matomo の画面でコンテナを次のように変えます。
+
+1. 種類が「Custom Event」のトリガーを追加し、イベント名を `navigation` にします。
+2. ページビューを数えている「Matomo Analytics」タグに、「Pageview」トリガーと並べてこのトリガーを追加します。
+3. 同じタグの「Custom Title」を `{{PageTitle}}`、「Custom URL」を `{{PageUrl}}` にします。設定しないと、最初のページのタイトルとアドレスがもう一度送られます。
+
+「History Change」トリガーは SvelteKit には向きません。新しいページのタイトルに変わる前に実行されるためです。
+
+`pushTagManager` は、`pushTagManager({ event: 'sign-up', plan: 'pro' })` のようにコンテナへデータを渡します。コンポーネントを表示する前に渡したデータは、コンテナの読み込みを待ちます。同意のあとに表示する場合も同じです。
+
+| Prop           | 型                        | 説明                                                                                                                                                                                                                       |
+| -------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`          | `string`                  | Matomo のアドレス。                                                                                                                                                                                                        |
+| `containerId`  | `string`                  | コンテナの ID。                                                                                                                                                                                                            |
+| `containerUrl` | `string`                  | 上の 2 つの代わりに渡す、コンテナのアドレス。Matomo Cloud と、本番以外の環境で使います。`https://cdn.matomo.cloud/example.matomo.cloud/container_aBcDeF12.js` のようなアドレスが、インストール用のコードに書かれています。 |
+| `trigger`      | `'idle' \| 'interaction'` | コンテナの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。                                                                                                      |
+| `nonce`        | `string`                  | script 要素に付ける CSP の nonce。                                                                                                                                                                                         |
+
+### React 用の Matomo ライブラリからの移行
+
+[`@socialgouv/matomo-next`](https://github.com/SocialGouv-OpenSource/matomo-next) からの移行では、`push`、`sendEvent`、`pushTagManager` の名前と引数はそのまま使えます。
+
+- `trackAppRouter()` や `trackPagesRouter()` と、それを囲む `useEffect` は、上の例のように `MatomoAnalytics` と `afterNavigate` に置き換えます。上の表にあるオプションは、同じ名前の prop です。
+- `initTagManager()` は、同じオプションのまま `MatomoTagManager` に置き換えます。
+- `excludeUrlsPatterns`、`cleanUrl`、`onRouteChangeStart`、`onRouteChangeComplete` に当たるものはありません。`auto={false}` を指定し、`trackPageView` を呼ぶかどうかと、渡す `href` を `afterNavigate` の中で決めてください。数えないページで送ったイベントは、最後に数えたページのものになります。
+- `searchKeyword` と `searchRoutes` に当たるものもありません。[サイト内検索](https://matomo.org/guide/reports/site-search/)は Matomo が自動で見つけるためです。Matomo は、ページのアドレスから `q`、`query`、`search` などのパラメーターを探します。別の名前を使っている場合は、Matomo のサイトの設定に追加してください。
+- A/B テストとヒートマップは Matomo の有料プラグインです。プラグインのコマンドを `push` に渡してください。`withMatomoProxy` に当たるものはありません。
+
+`@datapunt/matomo-tracker-react` からの移行では、`createInstance()`、`MatomoProvider`、`useMatomo()` を、`MatomoAnalytics` と上の関数に置き換えます。`urlBase` は `url`、`trackEvent` は `sendEvent`、`pushInstruction('name', value)` は `push(['name', value])` になります。`userId` と `customDimensions` は、ページビューの前に `push(['setUserId', …])` と `push(['setCustomDimension', id, value])` で設定します。
+
 ## Microsoft Clarity
 
 `MicrosoftClarity` は、ハイドレーション中に [Microsoft Clarity](https://clarity.microsoft.com) を読み込みます。Clarity は、訪問者の操作を録画し、ヒートマップを作るサービスです。プロジェクト ID は、Clarity のプロジェクトの設定にあります。
@@ -1009,7 +1137,7 @@ Google タグマネージャーでは、`id` にコンテナの ID を指定し�
 
 ## スクリプトの読み込みを遅らせる
 
-`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`MixpanelProvider`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
+`GoogleAnalytics`、`GoogleTagManager`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MatomoAnalytics`、`MatomoTagManager`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`MixpanelProvider`、[`Adsense`](#google-adsense)、[`Script`](#そのほかのスクリプト)、[非表示型の `ReCAPTCHA`](#チェック欄を出さない場合)、[`GoogleReCaptchaProvider`](#点数で判定する場合)、[非表示型の `HCaptcha`](#hcaptcha-のチェック欄を出さない場合)、[ウィジェットを出さない `Turnstile`](#turnstile-のウィジェットを出さない場合) は、ハイドレーション中にスクリプトを読み込みます。ページの表示を優先したいときは `trigger` を指定します。
 
 ```svelte
 <GoogleAnalytics gaId="G-XYZ" trigger="idle" />
@@ -4167,7 +4295,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 ## 描画と Content Security Policy
 
-`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`MixpanelProvider`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
+`GoogleTagManager`、`GoogleAnalytics`、`MetaPixel`、`TikTokPixel`、`PlausibleProvider`、`UmamiAnalytics`、`FathomAnalytics`、`MatomoAnalytics`、`MatomoTagManager`、`MicrosoftClarity`、`CloudflareWebAnalytics`、`PostHogProvider`、`MixpanelProvider`、`Adsense`、`Script`、`Map`、`ReCAPTCHA`、`GoogleReCaptchaProvider`、`HCaptcha`、`HCaptchaProvider`、`Turnstile`、`GoogleLogin`、One Tap、`useGoogleLogin`、`PayPalOneTimePaymentButton`、`usePayPalOneTimePaymentSession`、PayPal のほかのボタンと関数、`PayPalCardFieldsProvider`、`useEligibleMethods`、`PayPalButtons`、Stripe の `Elements`、`CheckoutElementsProvider`、`EmbeddedCheckoutProvider`、`Cal` は、クライアント側でスクリプトを追加します。`csr = false` のページでは何も起こりません。`MapContainer` は、そこでは `placeholder` だけを表示します。Calendly と Typeform 用のコンポーネントも、そこでは予約ページやフォームを表示しません。`Tweet` と `InstagramEmbed` はリンクだけを表示します。
 
 読み込まれたスクリプトは、次にページ全体が読み込まれるまで動き続けます。コンポーネントを置いていないルートでも同じです。たとえば Meta ピクセルは、そのルートへのクライアント側の遷移も数えます。一部のルートだけを計測するには、そのルートから出るリンクで、ページ全体を読み込み直してください。SvelteKit では、リンクに [`data-sveltekit-reload`](https://svelte.dev/docs/kit/link-options#data-sveltekit-reload) を付けます。
 
@@ -4184,6 +4312,8 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 | `UmamiAnalytics`                                                                                                                                                                                                                     | `script-src`                                          | `https://cloud.umami.is`                                                                                                             |
 | `UmamiAnalytics`                                                                                                                                                                                                                     | `connect-src`                                         | `https://gateway.umami.is`                                                                                                           |
 | `FathomAnalytics`                                                                                                                                                                                                                    | `script-src`、`img-src`、`connect-src`                | `https://cdn.usefathom.com`                                                                                                          |
+| `MatomoAnalytics`                                                                                                                                                                                                                    | `script-src`、`img-src`、`connect-src`                | `url` のホスト                                                                                                                       |
+| `MatomoTagManager`                                                                                                                                                                                                                   | `script-src`、`img-src`、`connect-src`                | Matomo とコンテナのホスト、コンテナのタグに必要なホスト                                                                              |
 | `MicrosoftClarity`                                                                                                                                                                                                                   | `script-src`                                          | `https://www.clarity.ms https://scripts.clarity.ms`                                                                                  |
 | `MicrosoftClarity`                                                                                                                                                                                                                   | `connect-src`                                         | `https://*.clarity.ms`                                                                                                               |
 | `MicrosoftClarity`                                                                                                                                                                                                                   | `img-src`                                             | `https://*.clarity.ms https://c.bing.com`                                                                                            |
