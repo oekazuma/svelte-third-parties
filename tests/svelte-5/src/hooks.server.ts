@@ -16,5 +16,6 @@ export const handle = createProxy({
   umami: { path: '/fern', src: `${upstream}/script.js` },
   posthog: { path: '/harbor', api_host: upstream },
   mixpanel: { path: '/heron', api_host: `${upstream}/mixpanel` },
-  google: { path: '/lighthouse', id: 'G-XYZ' }
+  google: { path: '/lighthouse', id: 'G-XYZ' },
+  matomo: { path: '/otter', url: `${upstream}/matomo` }
 });

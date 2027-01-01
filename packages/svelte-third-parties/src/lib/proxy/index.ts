@@ -40,9 +40,19 @@ export interface ProxyOptions {
     /** The ID of the tag or container on the page, such as `G-XYZ` or `GTM-XYZ`. */
     id: string;
   };
+  matomo?: {
+    /** The `url` of `MatomoAnalytics`, with `jsTrackerFile="script.js"` and `phpTrackerFile="send"`. */
+    path: string;
+    /** The address of your Matomo, such as `https://matomo.example.com`. */
+    url: string;
+    /** A token with the permission "write". With it Matomo takes the address of the visitor from the proxy. */
+    token_auth?: string;
+  };
 }
 
 type Service = keyof ProxyOptions;
+/** The service, the address there, and the token for reports to Matomo */
+type Target = [Service, () => string, string?];
 
 const REQUEST_HEADERS =
   /^(accept|accept-language|cache-control|content-encoding|content-type|dnt|if-modified-since|if-none-match|origin|pragma|referer|sec-ch-ua.*|sec-fetch-.*|sec-gpc|user-agent|x-umami-.*)$/;
@@ -56,6 +66,7 @@ const RESPONSE_HEADERS = [
 ];
 /** From https://business.safety.google/adscookies, for Google Analytics, Google Ads and Google Tag Manager */
 const GOOGLE_COOKIE = /^(_ga|_gid|_gat|FP(ID|LC|AU|GSID|GCL\w+)|(_ga|_gac|_gat|_gcl|_dc_gtm)_[^=]+)=/;
+const ADDRESS = /^([\d.]+|[\da-f:]+)$/i;
 const INTERNAL_ADDRESS =
   /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.|^(::1$|f[cd]|fe[89ab])/i;
 
@@ -103,7 +114,7 @@ function getVisitor(event: ProxyEvent): string {
 
 /** Umami prefers the address that Cloudflare sees to `X-Forwarded-For`, and one in the report to both. */
 function addVisitor(body: ArrayBuffer, visitor: string): ArrayBuffer | string {
-  if (!/^([\d.]+|[\da-f:]+)$/i.test(visitor)) return body;
+  if (!ADDRESS.test(visitor)) return body;
   try {
     const report = JSON.parse(new TextDecoder().decode(body));
     report.payload.ip = visitor;
@@ -111,6 +122,38 @@ function addVisitor(body: ArrayBuffer, visitor: string): ArrayBuffer | string {
   } catch {
     return body;
   }
+}
+
+/**
+ * With a token Matomo believes these parameters, such as another address, date or place. They are all that its guide
+ * and its source have. PHP changes names with other characters, for example `token.auth`, so none of these passes.
+ */
+const HARMLESS = /^(?!(token_auth|cip|cdt|cdo|country|region|city|lat|long)(\[|$))\w+(\[\w*\])*$/;
+
+const isHarmless = (report: URLSearchParams) => [...report.keys()].every((name) => HARMLESS.test(name));
+
+/** Adds the visitor and the token to the body of a report, but not when the visitor tries to use the token. */
+function addToken(search: URLSearchParams, body: string, visitor: string, token: string): string | undefined {
+  if (!isHarmless(search)) return undefined;
+  // How Matomo itself tells several reports in one body from a form
+  if (/["']requests["']/.test(body)) {
+    try {
+      const bulk = JSON.parse(body);
+      const reports: URLSearchParams[] = bulk.requests.map(
+        (request: string) => new URLSearchParams(request.replace(/^[^?]*\?/, ''))
+      );
+      if (bulk.token_auth || !reports.every(isHarmless)) return undefined;
+      for (const report of reports) report.set('cip', visitor);
+      return JSON.stringify({ ...bulk, requests: reports.map((report) => `?${report}`), token_auth: token });
+    } catch {
+      return undefined;
+    }
+  }
+  const form = new URLSearchParams(body);
+  if (!isHarmless(form)) return undefined;
+  form.set('cip', visitor);
+  form.set('token_auth', token);
+  return form.toString();
 }
 
 /** The hosts are those that `posthog-js` itself uses for these values of `api_host`. */
@@ -131,9 +174,9 @@ function isProjectToken(authorization: string): boolean {
   }
 }
 
-async function forward(event: ProxyEvent, service: Service, target: string): Promise<Response> {
+async function forward(event: ProxyEvent, service: Service, target: string, token?: string): Promise<Response> {
   const { request } = event;
-  const { method } = request;
+  let { method } = request;
   if (!['GET', 'HEAD', 'POST'].includes(method)) {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD, POST' } });
   }
@@ -177,6 +220,16 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
     body = await request.arrayBuffer();
     if (service === 'umami') body = addVisitor(body, visitor);
   }
+  const report =
+    token && ADDRESS.test(visitor)
+      ? addToken(url.searchParams, new TextDecoder().decode(body as ArrayBuffer | undefined), visitor, token)
+      : undefined;
+  if (report) {
+    // Always in the body, because servers write addresses into their logs
+    method = 'POST';
+    body = report;
+    headers.set('content-type', 'application/x-www-form-urlencoded; charset=utf-8');
+  }
 
   try {
     // Cloudflare does not know `redirect: 'error'`
@@ -198,7 +251,13 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
         if (GOOGLE_COOKIE.test(cookie)) answer.append('set-cookie', cookie);
       }
     }
-    return new Response(content, { status: response.status, headers: answer });
+    if (report && [400, 401, 403].includes(response.status)) {
+      console.error(
+        `svelte-third-parties: Matomo has refused a report with the status ${response.status}. Its token_auth may be wrong, or lack the permission "write" for the site.`
+      );
+    }
+    // When debugging is on in Matomo, its answer contains the token
+    return new Response(report ? null : content, { status: response.status, headers: answer });
   } catch (error) {
     console.error(`svelte-third-parties: the proxy got no answer from ${url.host}`, error);
     return new Response('Bad Gateway', { status: 502 });
@@ -206,13 +265,13 @@ async function forward(event: ProxyEvent, service: Service, target: string): Pro
 }
 
 /**
- * Creates a `handle` hook for SvelteKit that sends the requests for Plausible, Umami, PostHog, Mixpanel and the tags of
- * Google through your domain.
+ * Creates a `handle` hook for SvelteKit that sends the requests for Plausible, Umami, PostHog, Mixpanel, Matomo and the
+ * tags of Google through your domain.
  */
-export function createProxy({ plausible, umami, posthog, mixpanel, google }: ProxyOptions) {
+export function createProxy({ plausible, umami, posthog, mixpanel, google, matomo }: ProxyOptions) {
   // SvelteKit 3 runs the hooks during the build too, where the environment can lack the addresses of the services.
   // They are therefore read with the first request for them.
-  const targets = new Map<string, [Service, () => string]>();
+  const targets = new Map<string, Target>();
 
   if (plausible) {
     const { src, scriptPath = '/js/script.js', apiPath = '/api/event' } = plausible;
@@ -241,16 +300,38 @@ export function createProxy({ plausible, umami, posthog, mixpanel, google }: Pro
     targets.set(`${path}/events`, ['mixpanel', () => getMixpanelUrl('track/')]);
   }
 
+  const getMatomoUrl = (file: string) => `${checkUrl(matomo?.url).replace(/\/$/, '')}/${file}`;
+  if (matomo) {
+    const path = checkPath(matomo.path);
+    // Block lists know `matomo.js` and `matomo.php` on every domain
+    targets.set(`${path}/script.js`, ['matomo', () => getMatomoUrl('matomo.js')]);
+    const getTracker = () => {
+      // Without it all visitors would look like one, so a variable that is missing must not pass for no token
+      if ('token_auth' in matomo && !matomo.token_auth) {
+        throw new Error(`svelte-third-parties: createProxy needs the token_auth of Matomo, not "${matomo.token_auth}"`);
+      }
+      return getMatomoUrl('matomo.php');
+    };
+    targets.set(`${path}/send`, ['matomo', getTracker, matomo.token_auth]);
+    // The tracker takes `<path>/send` for the address of Matomo when it asks for the settings of heatmaps and recordings
+    const heatmaps = 'plugins/HeatmapSessionRecording/configs.php';
+    targets.set(`${path}/send/${heatmaps}`, ['matomo', () => getMatomoUrl(heatmaps)]);
+  }
+
   const prefix = posthog && `${checkPath(posthog.path)}/`;
   const googlePath = google && checkPath(google.path);
 
-  function getTarget(path: string): [Service, () => string] | undefined {
+  function getTarget(path: string): Target | undefined {
     // With `trailingSlash: 'always'` or a page for every address SvelteKit adds or removes a slash at the end
     const target = targets.get(path.replace(/\/$/, ''));
     if (target) return target;
     if (mixpanel && path.startsWith(`${mixpanel.path}/`)) {
       const flag = path.slice(mixpanel.path.length + 1).match(/^flags\/[\w-]+\/first-time-events(?=\/?$)/);
       if (flag) return ['mixpanel', () => getMixpanelUrl(flag[0])];
+    }
+    if (matomo && path.startsWith(`${matomo.path}/`)) {
+      const container = path.slice(matomo.path.length + 1).match(/^js\/container_\w+\.js(?=\/?$)/);
+      if (container) return ['matomo', () => getMatomoUrl(container[0])];
     }
     if (prefix && path.startsWith(prefix)) {
       return ['posthog', () => getPostHogUrl(posthog.api_host, path.slice(prefix.length - 1))];
@@ -274,6 +355,6 @@ export function createProxy({ plausible, umami, posthog, mixpanel, google }: Pro
     resolve: (event: Event) => Response | Promise<Response>;
   }): Promise<Response> => {
     const target = getTarget(event.url.pathname);
-    return target ? forward(event, target[0], target[1]()) : resolve(event);
+    return target ? forward(event, target[0], target[1](), target[2]) : resolve(event);
   };
 }

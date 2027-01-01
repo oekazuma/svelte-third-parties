@@ -16,7 +16,16 @@ const scripts: Record<string, string> = {
     document.cookie = '_ga=GA1.1.1';
     const send = ([, name]) => fetch('/lighthouse/ga/g/c?v=2&tid=G-XYZ', { method: 'POST', body: 'en=' + name });
     dataLayer.filter(([command]) => command === 'event').forEach(send);
-    dataLayer.push = send;`
+    dataLayer.push = send;`,
+  '/upstream/matomo/matomo.js': `
+    const [, url] = _paq.find(([name]) => name === 'setTrackerUrl');
+    const send = (command) => {
+      if (command[0].startsWith('track')) fetch(url, { method: 'POST', body: new URLSearchParams({ command }) });
+    };
+    _paq.forEach(send);
+    _paq.push = send;`,
+  '/upstream/matomo/js/container_aBcDeF12.js': `
+    fetch('/otter/send', { method: 'POST', body: new URLSearchParams({ command: 'container' }) });`
 };
 
 // Not the answer of PostHog, which has `flags` too, in another form

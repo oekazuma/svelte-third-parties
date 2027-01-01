@@ -497,6 +497,45 @@ Matomo Cloud では、`url` に `https://example.matomo.cloud` のようなア�
 | `trigger`      | `'idle' \| 'interaction'` | コンテナの読み込みを遅らせます。[スクリプトの読み込みを遅らせる](#スクリプトの読み込みを遅らせる)を参照してください。                                                                                                      |
 | `nonce`        | `string`                  | script 要素に付ける CSP の nonce。                                                                                                                                                                                         |
 
+### 自分のドメインを通して Matomo を使う
+
+コンテンツブロッカーは Matomo への通信を止めます。SvelteKit では、[`createProxy`](#自分のドメインを通すアクセス解析) を使うと自分のサイトを通せます。
+
+```js
+// src/hooks.server.js
+import { MATOMO_TOKEN } from '$app/env/private';
+import { createProxy } from 'svelte-third-parties/proxy';
+
+export const handle = createProxy({
+  matomo: { path: '/otter', url: 'https://matomo.example.com', token_auth: MATOMO_TOKEN }
+});
+```
+
+```svelte
+<MatomoAnalytics url="/otter" siteId="1" jsTrackerFile="script.js" phpTrackerFile="send" />
+```
+
+[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。
+
+Matomo には、訪問者の IP アドレスを伝える必要があります。伝えないと、Matomo に届くのはサイトのサーバーのアドレスです。複数の訪問者が 1 人と数えられることがあり、国も正しく出ません。新しく入れた Matomo 6 は、クラウド事業者のアドレスから届く計測を捨てます。サイトをクラウドで動かしている場合は、何も数えられないことがあります。伝える方法は 2 つあります。
+
+- `token_auth` に、サイトの「write」権限がある[トークン](https://matomo.org/faq/general/faq_114/)を渡します。作るときに「Only allow secure requests」を有効にしてください。Matomo 5 までのトークンは、ユーザーの権限をすべて引き継ぎます。その場合は、ほかの権限がないユーザーで作ってください。設定ファイルを変えられない Matomo Cloud では、この方法を使います。
+- 自分で運用している Matomo では、`token_auth` を省き、`config/config.ini.php` の `[General]` の下に `proxy_client_headers[] = HTTP_X_FORWARDED_FOR` と書くこともできます。この場合、Matomo に直接つながる人は誰でもアドレスを偽れます。Matomo の手前に別のサーバーがあるときは、[プロキシについての説明](https://matomo.org/faq/how-to-install/faq_98/)を読んでください。
+
+設定が終わったら、Matomo の訪問ログで、自分の訪問に自分の IP アドレスの先頭部分が出ているかを確かめてください。トークンが間違っているか、閲覧しかできないものだと、Matomo は計測を断ります。そのことはサーバーのログに残ります。
+
+- トークンの送り先は Matomo だけで、ブラウザには渡りません。訪問者が別のアドレス、日時、場所を名乗る計測にはトークンを付けないため、Matomo はその内容を信用しません。
+- 通るのは、スクリプト、計測、コンテナ、ヒートマップとセッション録画の設定だけです。管理画面など、Matomo のほかのページは通りません。
+- ヒートマップとセッション録画の設定のアドレスは、どのパスでもブロックリストの対象です。リストを使う訪問者では、どちらも動きません。
+
+自分で運用している Matomo のタグマネージャーのコンテナも、`<MatomoTagManager url="/otter" containerId="aBcDeF12" />` のように同じパスを使えます。計測はコンテナに書かれたアドレスに送られるので、種類が「Matomo Configuration」の変数も変えてください。
+
+1. 「Matomo URL」を `/otter` にします。
+2. 「Tracking Request Target Path」を「Custom」、「Custom Tracking Request Target Path」を `send` にします。
+3. 「Bundle Tracker」は有効のままにします。
+
+Matomo Cloud のコンテナは別のホストから届くため、プロキシを通りません。
+
 ### React 用の Matomo ライブラリからの移行
 
 [`@socialgouv/matomo-next`](https://github.com/SocialGouv-OpenSource/matomo-next) からの移行では、`push`、`sendEvent`、`pushTagManager` の名前と引数はそのまま使えます。
@@ -505,7 +544,8 @@ Matomo Cloud では、`url` に `https://example.matomo.cloud` のようなア�
 - `initTagManager()` は、同じオプションのまま `MatomoTagManager` に置き換えます。
 - `excludeUrlsPatterns`、`cleanUrl`、`onRouteChangeStart`、`onRouteChangeComplete` に当たるものはありません。`auto={false}` を指定し、`trackPageView` を呼ぶかどうかと、渡す `href` を `afterNavigate` の中で決めてください。数えないページで送ったイベントは、最後に数えたページのものになります。
 - `searchKeyword` と `searchRoutes` に当たるものもありません。[サイト内検索](https://matomo.org/guide/reports/site-search/)は Matomo が自動で見つけるためです。Matomo は、ページのアドレスから `q`、`query`、`search` などのパラメーターを探します。別の名前を使っている場合は、Matomo のサイトの設定に追加してください。
-- A/B テストとヒートマップは Matomo の有料プラグインです。プラグインのコマンドを `push` に渡してください。`withMatomoProxy` に当たるものはありません。
+- A/B テストとヒートマップは Matomo の有料プラグインです。プラグインのコマンドを `push` に渡してください。
+- `withMatomoProxy` は [`createProxy`](#自分のドメインを通して-matomo-を使う) に置き換え、`matomoUrl` を `url` に渡します。パスは自動で決まらないため、`path` に自分で指定してください。
 
 `@datapunt/matomo-tracker-react` からの移行では、`createInstance()`、`MatomoProvider`、`useMatomo()` を、`MatomoAnalytics` と上の関数に置き換えます。`urlBase` は `url`、`trackEvent` は `sendEvent`、`pushInstruction('name', value)` は `push(['name', value])` になります。`userId` と `customDimensions` は、ページビューの前に `push(['setUserId', …])` と `push(['setCustomDimension', id, value])` で設定します。
 
@@ -1043,7 +1083,7 @@ export const handle = createProxy({
 
 ## 自分のドメインを通すアクセス解析
 
-コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog、Mixpanel、[Google のタグ](#自分のドメインを通して-google-のタグを使う)の通信が自分のサイトを通ります。Cookie のうち渡すのは、Google のタグのものだけで、相手も Google だけです。認証情報のうち渡すのは、Mixpanel のプロジェクトトークンだけです。サーバーで動くため、`adapter-static` では使えません。
+コンテンツブロッカーは、アクセス解析サービスのドメインへの通信を止めます。SvelteKit では、`createProxy` を使うと Plausible、Umami、PostHog、Mixpanel、Matomo、[Google のタグ](#自分のドメインを通して-google-のタグを使う)の通信が自分のサイトを通ります。ブラウザが送る Cookie のうち渡すのは、Google のタグのものだけで、相手も Google だけです。ブラウザが送る認証情報のうち渡すのは、Mixpanel のプロジェクトトークンだけです。サーバーで動くため、`adapter-static` では使えません。
 
 ```js
 // src/hooks.server.js
@@ -1071,23 +1111,26 @@ export const handle = createProxy({
 </PostHogProvider>
 ```
 
-`MixpanelProvider` には、パスのほかに [`api_routes`](#自分のドメインを通して-mixpanel-を使う) も渡します。
+`MixpanelProvider` には、パスのほかに [`api_routes`](#自分のドメインを通して-mixpanel-を使う) も渡します。`MatomoAnalytics` には、[ファイルの名前](#自分のドメインを通して-matomo-を使う)も渡します。
 
 パスの名前は自分で決めてください。`/plausible`、`/umami`、`/ingest` のような名前は、ブロックリストに載っています。
 
-| オプション             | 型       | 説明                                                                                                  |
-| ---------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
-| `plausible.src`        | `string` | 必須。サイトの設定に表示されるスクリプトの URL です。イベントも同じホストに送ります。                 |
-| `plausible.scriptPath` | `string` | 自分のサイトでのスクリプトのパス。既定値は `/js/script.js`。                                          |
-| `plausible.apiPath`    | `string` | 自分のサイトでイベントを受け取るパス。既定値は `/api/event`。                                         |
-| `umami.path`           | `string` | 必須。スクリプトは `<path>/script.js` に置かれ、イベントは `<path>/api/send` に送られます。           |
-| `umami.src`            | `string` | 自分で運用している Umami のスクリプトの URL。既定値は Umami Cloud のものです。                        |
-| `posthog.path`         | `string` | 必須。このパスより下への通信は、すべて PostHog に送ります。                                           |
-| `posthog.api_host`     | `string` | 必須。プロキシを使わないときの `api_host` です。自分で運用している PostHog のアドレスも指定できます。 |
-| `mixpanel.path`        | `string` | 必須。このパスより下に届く Mixpanel の通信を、Mixpanel に送ります。                                   |
-| `mixpanel.api_host`    | `string` | 必須。プロジェクトの地域のホストです。EU なら `https://api-eu.mixpanel.com` です。                    |
-| `google.path`          | `string` | 必須。このパスより下への通信は、すべて Google に送ります。                                            |
-| `google.id`            | `string` | 必須。`G-XYZ` や `GTM-XYZ` のような、タグかコンテナの ID です。                                       |
+| オプション             | 型       | 説明                                                                                                         |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `plausible.src`        | `string` | 必須。サイトの設定に表示されるスクリプトの URL です。イベントも同じホストに送ります。                        |
+| `plausible.scriptPath` | `string` | 自分のサイトでのスクリプトのパス。既定値は `/js/script.js`。                                                 |
+| `plausible.apiPath`    | `string` | 自分のサイトでイベントを受け取るパス。既定値は `/api/event`。                                                |
+| `umami.path`           | `string` | 必須。スクリプトは `<path>/script.js` に置かれ、イベントは `<path>/api/send` に送られます。                  |
+| `umami.src`            | `string` | 自分で運用している Umami のスクリプトの URL。既定値は Umami Cloud のものです。                               |
+| `posthog.path`         | `string` | 必須。このパスより下への通信は、すべて PostHog に送ります。                                                  |
+| `posthog.api_host`     | `string` | 必須。プロキシを使わないときの `api_host` です。自分で運用している PostHog のアドレスも指定できます。        |
+| `mixpanel.path`        | `string` | 必須。このパスより下に届く Mixpanel の通信を、Mixpanel に送ります。                                          |
+| `mixpanel.api_host`    | `string` | 必須。プロジェクトの地域のホストです。EU なら `https://api-eu.mixpanel.com` です。                           |
+| `matomo.path`          | `string` | 必須。スクリプトは `<path>/script.js` に置かれ、計測は `<path>/send` に送られます。                          |
+| `matomo.url`           | `string` | 必須。Matomo のアドレスです。                                                                                |
+| `matomo.token_auth`    | `string` | Matomo が[訪問者の IP アドレスをプロキシから受け取る](#自分のドメインを通して-matomo-を使う)ためのトークン。 |
+| `google.path`          | `string` | 必須。このパスより下への通信は、すべて Google に送ります。                                                   |
+| `google.id`            | `string` | 必須。`G-XYZ` や `GTM-XYZ` のような、タグかコンテナの ID です。                                              |
 
 ほかに `handle` フックがある場合は、プロキシを先に置きます。
 
@@ -1097,11 +1140,11 @@ import { sequence } from '@sveltejs/kit/hooks';
 export const handle = sequence(createProxy({ umami: { path: '/fern' } }), yourHandle);
 ```
 
-- このようなパスなら、EasyList、EasyPrivacy、uBlock Origin のプライバシー用リストは Plausible と Umami を止めません。Mixpanel も、`api_routes` で名前を変えていれば止まりません。PostHog のイベントは止められます。送信先のパス `/i/v0/e/` が、どのドメインでも対象になっているためです。PostHog でプロキシが役立つのは、ドメインで判断するブロッカーに対してだけです。
+- このようなパスなら、EasyList、EasyPrivacy、uBlock Origin のプライバシー用リストは Plausible、Umami、Matomo を止めません。Mixpanel も、`api_routes` で名前を変えていれば止まりません。PostHog のイベントは止められます。送信先のパス `/i/v0/e/` が、どのドメインでも対象になっているためです。PostHog でプロキシが役立つのは、ドメインで判断するブロッカーに対してだけです。
 - 3.1 より前のセルフホスト版などの古い Plausible のスクリプトは、`init` を読まず、イベントを自分のサイトの `/api/event` に送ります。`apiPath` を変える場合は、`scriptProps={{ 'data-domain': 'example.com', 'data-api': '/tide/event' }}` のように、パスを属性でも渡してください。
-- Plausible、PostHog、Mixpanel、Google のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
+- Plausible、PostHog、Mixpanel、Matomo、Google のイベントが 403 になるときは、SvelteKit が別のサイトからの通信とみなしています。Node 用のアダプターでは、[`ORIGIN`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) にサイトのアドレスを設定してください。
 - 各サービスは、IP アドレスで訪問者を見分けたり、地域を調べたりします。Plausible は、サーバーから届いたイベントを捨てます。プロキシは、SvelteKit が訪問者のものとして示すアドレスを渡します。それが内部ネットワークのアドレスなら、`X-Forwarded-For` のアドレスを使います。ただし、自分で運用している Plausible が Cloudflare の後ろにある場合、Plausible に届くのはサイトのサーバーのアドレスです。CDN の後ろで Node 用のアダプターを使う場合は、[`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を設定してください。
-- Node 用のアダプターは、512 KB を超える通信を断ります。PostHog や Mixpanel の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
+- Node 用のアダプターは、512 KB を超える通信を断ります。PostHog、Mixpanel、Matomo の録画は、これを超えることがあります。録画を使う場合は [`BODY_SIZE_LIMIT`](https://svelte.dev/docs/kit/adapter-node#Environment-variables) を上げてください。
 - Mixpanel はプロジェクトトークンを、パスワードのないユーザーとして `Authorization` で送ります。機能フラグ、録画、設定の通信では、プロキシはこの形のヘッダーを渡します。API キーをユーザー名にするなど、サイト自身のログインも空のパスワードを使う場合、プロキシはトークンと区別できません。
 - SvelteKit の設定で `paths.base` を使っている場合は、ここでもコンポーネントでも、すべてのパスの先頭に付けてください。
 - 通信量は、自分のホスティングの分として数えられます。サービスが応答しないとき、ブラウザには 502 が返り、理由はサーバーのログに残ります。
@@ -4375,7 +4418,7 @@ ID は、フォームのアドレスの `/to/` より後ろの部分です。Typ
 
 PostHog のアンケートは、スタイルをインラインで追加します。`style-src` に nonce を使っている場合は、`PostHogProvider` の `options` で渡してください。書き方は `prepare_external_dependency_stylesheet: (style) => { style.nonce = nonce; return style; }` です。PostHog に自分のプロキシを使う場合は、`*.posthog.com` の代わりにそのホストを許可します。Mixpanel の `*.mixpanel.com` も同じです。
 
-[`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog、Mixpanel に必要なのは、それぞれのホストではなく `'self'` です。Google のタグには、もとのホストに加えて `'self'` が必要です。`img-src` にも加えてください。
+[`createProxy`](#自分のドメインを通すアクセス解析) を使う場合、Plausible、Umami、PostHog、Mixpanel、Matomo に必要なのは、それぞれのホストではなく `'self'` です。Google のタグには、もとのホストに加えて `'self'` が必要です。`img-src` にも加えてください。
 
 バージョン 5 の PayPal の SDK は、ページにインラインスクリプトを追加します。ブラウザに止められないように、`options` の `dataCspNonce` に nonce を渡してください。
 
