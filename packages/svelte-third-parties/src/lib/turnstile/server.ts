@@ -31,7 +31,7 @@ export interface VerifyTurnstileOptions extends VerifyOptions {
   expectedCdata?: string;
   /** The hosts of your site, such as `['example.com']`, without a port. */
   allowedHostnames?: readonly string[] | ReadonlySet<string>;
-  /** A UUID. With the same one, a second try gives the same result. */
+  /** A UUID. With the same one, Cloudflare answers a second request for the same token like the first. */
   idempotencyKey?: string;
   /** Refuses a token that is older. Cloudflare itself accepts one for five minutes. */
   maxAgeSeconds?: number;

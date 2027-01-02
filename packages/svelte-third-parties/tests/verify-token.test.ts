@@ -141,6 +141,16 @@ describe.each([
   });
 });
 
+test.each(['__proto__', 'constructor', 'toString'])('an option %s is unknown too', async (name) => {
+  const wrong = JSON.parse(`{ "${name}": true }`);
+  const failure = { ok: false, reason: 'invalid-options', errorCodes: [name] };
+  expect(await verifyTurnstileToken({ ...turnstile, ...wrong })).toEqual(failure);
+  expect(await verifyHCaptchaToken({ ...turnstile, ...wrong })).toEqual(failure);
+  expect(await verifyReCaptchaToken({ ...turnstile, ...wrong })).toEqual(failure);
+  expect(await verifyReCaptchaToken({ ...assessment, ...wrong })).toEqual(failure);
+  expect(fetched).not.toHaveBeenCalled();
+});
+
 test.each([verifyTurnstileToken, verifyHCaptchaToken, verifyReCaptchaToken])(
   '%o does not throw without options',
   async (verify: (options: never) => Promise<unknown>) => {
@@ -286,6 +296,7 @@ describe('reCAPTCHA', () => {
     [{ ...assessment, apiKey: undefined }, 'invalid-secret', []],
     [{ ...assessment, projectId: '' }, 'invalid-secret', []],
     [{ ...assessment, siteKey: undefined }, 'invalid-options', ['siteKey']],
+    [{ ...assessment, projectId: '\uD800' }, 'invalid-options', ['projectId']],
     [{ ...turnstile, siteKey: 'site-key' }, 'invalid-options', ['siteKey']],
     [{ ...turnstile, secretKey: undefined, siteKey: 'site-key' }, 'invalid-secret', []],
     [{ ...assessment, token: null }, 'invalid-token', []],

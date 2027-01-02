@@ -68,7 +68,8 @@ export function findMistake(options: VerifyOptions, secrets: unknown[], checks: 
     signal: (value) => value instanceof AbortSignal,
     fetch: (value) => typeof value === 'function'
   };
-  const wrong = Object.entries(options).filter(([name, value]) => value !== undefined && !known[name]?.(value));
+  const isRight = (name: string, value: unknown) => Object.hasOwn(known, name) && known[name](value);
+  const wrong = Object.entries(options).filter(([name, value]) => value !== undefined && !isRight(name, value));
   if (wrong.length > 0)
     return fail(
       'invalid-options' as const,

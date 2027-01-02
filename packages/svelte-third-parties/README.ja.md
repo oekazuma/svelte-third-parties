@@ -2887,7 +2887,7 @@ if (!result.ok) {
 | `sitekey`          | hCaptcha             | ウィジェットのキー。省くと、同じアカウントのもっと簡単なウィジェットで受け取ったトークンも通ります。                                                |
 | `expectedCdata`    | Turnstile            | ウィジェットの `cData`。                                                                                                                            |
 | `maxAgeSeconds`    | Turnstile            | これより古いトークンを通しません。Cloudflare が受け付けるのは 5 分以内のものです。                                                                  |
-| `idempotencyKey`   | Turnstile            | UUID。同じトークンと同じ UUID でもう一度呼ぶと、同じ結果が返ります。                                                                                |
+| `idempotencyKey`   | Turnstile            | UUID。同じトークンと同じ UUID でもう一度問い合わせると、Cloudflare は最初と同じ返事をします。`maxAgeSeconds` は毎回確かめます。                     |
 
 ## Google ログイン
 

@@ -2887,7 +2887,7 @@ if (!result.ok) {
 | `sitekey`          | hCaptcha             | The key of the widget. Without it a token from an easier widget of your account passes too.                                                                      |
 | `expectedCdata`    | Turnstile            | The `cData` of the widget.                                                                                                                                       |
 | `maxAgeSeconds`    | Turnstile            | Refuses a token that is older. Cloudflare accepts one for five minutes.                                                                                          |
-| `idempotencyKey`   | Turnstile            | A UUID. A second call with the same token and the same UUID gives the same result.                                                                               |
+| `idempotencyKey`   | Turnstile            | A UUID. With the same one, Cloudflare answers a second request for the same token like the first. `maxAgeSeconds` counts each time.                              |
 
 ## Google sign-in
 

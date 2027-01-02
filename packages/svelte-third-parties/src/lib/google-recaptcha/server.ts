@@ -108,7 +108,8 @@ export async function verifyReCaptchaToken(
   if (isAssessment(options)) {
     const mistake = findMistake(options, [options.projectId, options.apiKey], {
       ...checks,
-      projectId: isText,
+      // `encodeURIComponent` throws for half of a surrogate pair
+      projectId: (value: unknown) => isText(value) && !/\p{Surrogate}/u.test(value),
       apiKey: isText,
       siteKey: isText
     });
