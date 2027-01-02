@@ -2333,36 +2333,33 @@ The widget adds the token to the form as `g-recaptcha-response`. A token means n
 ```js
 // +page.server.js
 import { fail } from '@sveltejs/kit';
+import { verifyReCaptchaToken } from 'svelte-third-parties/google-recaptcha/server';
 import { GOOGLE_API_KEY, GOOGLE_PROJECT_ID } from '$app/env/private';
 
 export const actions = {
   default: async ({ request }) => {
     const data = await request.formData();
-    const response = await fetch(
-      `https://recaptchaenterprise.googleapis.com/v1/projects/${GOOGLE_PROJECT_ID}/assessments?key=${GOOGLE_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ event: { token: data.get('g-recaptcha-response'), siteKey: 'XYZ' } })
-      }
-    );
-    const { tokenProperties } = await response.json();
-    if (!tokenProperties?.valid) return fail(400, { captcha: false });
+    const result = await verifyReCaptchaToken({
+      projectId: GOOGLE_PROJECT_ID,
+      apiKey: GOOGLE_API_KEY,
+      siteKey: 'XYZ',
+      token: data.get('g-recaptcha-response')
+    });
+    if (!result.ok) return fail(400, { captcha: false });
     // The visitor passed
   }
 };
 ```
 
-Keep the API key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare both variables in `src/env.ts`. In SvelteKit 2, import them from `$env/static/private`. Google charges for more than [10,000 checks a month](https://docs.cloud.google.com/recaptcha/docs/faq).
+Keep the API key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare both variables in `src/env.ts`. In SvelteKit 2, import them from `$env/static/private`. Google charges for more than [10,000 checks a month](https://docs.cloud.google.com/recaptcha/docs/faq). [Check the token on the server](#check-the-token-on-the-server) lists the options of the function and the reasons it gives.
 
-The guides of Google use Enterprise for new keys, so set `enterprise`. An older key, which comes with a secret key, also works without the prop:
+The guides of Google use Enterprise for new keys, so set `enterprise`. An older key, which comes with a secret key, also works without the prop. Pass the secret key to the function then, in place of the other three:
 
 ```js
-const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
-  method: 'POST',
-  body: new URLSearchParams({ secret: RECAPTCHA_SECRET, response: String(data.get('g-recaptcha-response')) })
+const result = await verifyReCaptchaToken({
+  secretKey: RECAPTCHA_SECRET,
+  token: data.get('g-recaptcha-response')
 });
-const { success } = await response.json();
 ```
 
 The checkbox loads when it comes near the viewport. Its place is kept free, so the page does not move.
@@ -2436,18 +2433,20 @@ Ask for a token when the form is sent, and name the action:
 </form>
 ```
 
-The code for the server is the one for the checkbox, with two changes. Send the action along, and check the action and the score of the answer:
+The code for the server is the one for the checkbox, with two more options. Leave out neither of them, because Google calls a token valid for every action and with every score:
 
 ```js
-const event = { token: data.get('g-recaptcha-response'), siteKey: 'XYZ', expectedAction: 'signup' };
-// Send it with `body: JSON.stringify({ event })`, then check the answer
-const { tokenProperties, riskAnalysis } = await response.json();
-if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalysis.score < 0.5) {
-  return fail(400, { captcha: false });
-}
+const result = await verifyReCaptchaToken({
+  projectId: GOOGLE_PROJECT_ID,
+  apiKey: GOOGLE_API_KEY,
+  siteKey: 'XYZ',
+  token: data.get('g-recaptcha-response'),
+  expectedAction: 'signup',
+  minScore: 0.5
+});
 ```
 
-0.5 is where Google advises to start. An older key, checked with `siteverify`, returns `success`, `action` and `score`.
+0.5 is where Google advises to start. To act on the score in another way, leave out `minScore` and read `result.data.riskAnalysis.score`, or `result.data.score` with an older key.
 
 - `executeRecaptcha()` loads the script when that has not happened yet. It rejects when the script fails to load, when Google does not accept the key or gives no token, and when the provider is removed.
 - When something blocks only a part of reCAPTCHA, Google can take 40 seconds to answer, and then with a token that is not valid.
@@ -2561,27 +2560,24 @@ The widget adds the token to the form as `h-captcha-response`. A token means not
 ```js
 // +page.server.js
 import { fail } from '@sveltejs/kit';
+import { verifyHCaptchaToken } from 'svelte-third-parties/hcaptcha/server';
 import { HCAPTCHA_SECRET } from '$app/env/private';
 
 export const actions = {
   default: async ({ request }) => {
     const data = await request.formData();
-    const response = await fetch('https://api.hcaptcha.com/siteverify', {
-      method: 'POST',
-      body: new URLSearchParams({
-        secret: HCAPTCHA_SECRET,
-        sitekey: 'XYZ',
-        response: String(data.get('h-captcha-response'))
-      })
+    const result = await verifyHCaptchaToken({
+      secretKey: HCAPTCHA_SECRET,
+      sitekey: 'XYZ',
+      token: data.get('h-captcha-response')
     });
-    const { success } = await response.json();
-    if (!success) return fail(400, { captcha: false });
+    if (!result.ok) return fail(400, { captcha: false });
     // The visitor passed
   }
 };
 ```
 
-Keep the secret key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare the variable in `src/env.ts`. In SvelteKit 2, import it from `$env/static/private`.
+Keep the secret key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare the variable in `src/env.ts`. In SvelteKit 2, import it from `$env/static/private`. [Check the token on the server](#check-the-token-on-the-server) lists the options of the function and the reasons it gives.
 
 hCaptcha [does not accept your own key on `localhost`](https://docs.hcaptcha.com/#local-development). During development use its test key `10000000-ffff-ffff-ffff-000000000001` with the secret key `0x0000000000000000000000000000000000000000`. It gives a token without a challenge and protects nothing.
 
@@ -2746,28 +2742,25 @@ The widget adds the token to the form as `cf-turnstile-response`. A token means 
 ```js
 // +page.server.js
 import { fail } from '@sveltejs/kit';
+import { verifyTurnstileToken } from 'svelte-third-parties/turnstile/server';
 import { TURNSTILE_SECRET } from '$app/env/private';
 
 export const actions = {
   default: async ({ request }) => {
     const data = await request.formData();
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      body: new URLSearchParams({
-        secret: TURNSTILE_SECRET,
-        response: String(data.get('cf-turnstile-response'))
-      })
+    const result = await verifyTurnstileToken({
+      secretKey: TURNSTILE_SECRET,
+      token: data.get('cf-turnstile-response')
     });
-    const { success } = await response.json();
-    if (!success) return fail(400, { captcha: false });
+    if (!result.ok) return fail(400, { captcha: false });
     // The visitor passed
   }
 };
 ```
 
-Keep the secret key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare the variable in `src/env.ts`. In SvelteKit 2, import it from `$env/static/private`.
+Keep the secret key on the server. [`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) is for SvelteKit 3, where you declare the variable in `src/env.ts`. In SvelteKit 2, import it from `$env/static/private`. [Check the token on the server](#check-the-token-on-the-server) lists the options of the function and the reasons it gives.
 
-During development use the [test keys of Cloudflare](https://developers.cloudflare.com/turnstile/troubleshooting/testing/), which work on `localhost` too: the site key `1x00000000000000000000AA` with the secret key `1x0000000000000000000000000000000AA` always passes and protects nothing.
+During development use the [test keys of Cloudflare](https://developers.cloudflare.com/turnstile/troubleshooting/testing/), which work on `localhost` too: the site key `1x00000000000000000000AA` with the secret key `1x0000000000000000000000000000000AA` always passes and protects nothing. The answer for the test keys has no action and the host `example.com`, so leave out `expectedAction` and `allowedHostnames` there.
 
 The widget loads when it comes near the viewport. Its place is kept free, so the page does not move.
 
@@ -2836,16 +2829,65 @@ With `bind:this` you can call `execute()`, `reset()`, `getResponse()`, `getRespo
 
 ### Migrating from `@marsidev/react-turnstile`
 
-| React                                                                                    | Svelte                                                                             |
-| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `import { Turnstile } from '@marsidev/react-turnstile'`                                  | `import { Turnstile } from 'svelte-third-parties/turnstile'`                       |
-| `ref={ref}` and `ref.current?.reset()`                                                   | `bind:this={turnstile}` and `turnstile?.reset()`                                   |
-| `scriptOptions={{ nonce }}`                                                              | `nonce`                                                                            |
-| `scriptOptions={{ onError }}`                                                            | `onError`, which gets `script-error`                                               |
-| `getResponsePromise(timeout, retry)`                                                     | `getResponsePromise(timeout)`, which does not need an interval                     |
-| `remove()` and `render()`                                                                | `{#if}` around the component                                                       |
-| `injectScript`, `onLoadScript`, `rerenderOnCallbackChange` and the other `scriptOptions` | Not needed                                                                         |
-| `as`, `scriptOptions.region`                                                             | Not available. Remove them, because unknown props become attributes of the element |
+| React                                                                                              | Svelte                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `import { Turnstile } from '@marsidev/react-turnstile'`                                            | `import { Turnstile } from 'svelte-third-parties/turnstile'`                                                                              |
+| `ref={ref}` and `ref.current?.reset()`                                                             | `bind:this={turnstile}` and `turnstile?.reset()`                                                                                          |
+| `import { verifyTurnstileToken } from '@marsidev/react-turnstile/server'`                          | `import { verifyTurnstileToken } from 'svelte-third-parties/turnstile/server'`, which also gives the codes of Cloudflare for `http-error` |
+| `scriptOptions={{ nonce }}`                                                                        | `nonce`                                                                                                                                   |
+| `scriptOptions={{ onError }}`                                                                      | `onError`, which gets `script-error`                                                                                                      |
+| `getResponsePromise(timeout, retry)`                                                               | `getResponsePromise(timeout)`, which does not need an interval                                                                            |
+| `remove()` and `render()`                                                                          | `{#if}` around the component                                                                                                              |
+| `injectScript`, `onLoadScript`, `rerenderOnCallbackChange` and the other `scriptOptions`           | Not needed                                                                                                                                |
+| `as`, `scriptOptions.region`                                                                       | Not available. Remove them, because unknown props become attributes of the element                                                        |
+| `region` of `verifyTurnstileToken`, and the constants and the type of the error codes of `/server` | Not available. With `region` nobody passes                                                                                                |
+
+## Check the token on the server
+
+`ReCAPTCHA`, `HCaptcha` and `Turnstile` only give the visitor a token. Each has a function that asks the service whether it is real:
+
+| Function               | Import from                                    | Keys                                                                 |
+| ---------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
+| `verifyReCaptchaToken` | `svelte-third-parties/google-recaptcha/server` | `projectId`, `apiKey` and `siteKey`, or `secretKey` for an older key |
+| `verifyHCaptchaToken`  | `svelte-third-parties/hcaptcha/server`         | `secretKey`                                                          |
+| `verifyTurnstileToken` | `svelte-third-parties/turnstile/server`        | `secretKey`                                                          |
+
+Call it in the form action or the endpoint that does the work, not in one of its own, which a bot would leave out. It does not need SvelteKit, only a server with `fetch`.
+
+The function does not throw. When the service says yes, the result is `{ ok: true, data }` with its answer. In every other case, also when the service cannot be reached, it is `{ ok: false, reason, errorCodes }`:
+
+| `reason`                                                                               | Meaning                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-token`                                                                        | The form has no token.                                                                                                                                                                 |
+| `siteverify-rejected`                                                                  | The service refuses the token, for example because it is used or too old. `errorCodes` has its reasons. With hCaptcha and an older key of Google, a wrong secret key ends up here too. |
+| `action-mismatch`, `hostname-mismatch`, `cdata-mismatch`, `token-expired`, `low-score` | The token is real, but not what you expect.                                                                                                                                            |
+| `invalid-secret`                                                                       | A key is missing, for example because its variable is not set.                                                                                                                         |
+| `invalid-options`                                                                      | An option has a wrong value or does not exist. `errorCodes` has its name.                                                                                                              |
+| `http-error`                                                                           | The service answers with an error, whose status is in `httpStatus`. Turnstile and a new key of Google report a wrong key this way, with the text in `errorCodes`.                      |
+| `timeout`, `network-error`, `invalid-response`, `aborted`                              | There is no usable answer.                                                                                                                                                             |
+
+With a wrong key nobody passes. Write the reason into your log, so that you notice:
+
+```js
+if (!result.ok) {
+  console.error(result.reason, result.errorCodes);
+  return fail(400, { captcha: false });
+}
+```
+
+| Option             | For                  | Description                                                                                                                                                      |
+| ------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`            | all                  | Required. The field of the form, as `data.get()` gives it.                                                                                                       |
+| `remoteIp`         | all                  | The address of the visitor, which hCaptcha recommends. In SvelteKit it is `getClientAddress()`. Do not take it from a header that visitors can write themselves. |
+| `timeoutMs`        | all                  | How long to wait for the service. Default: `10000`.                                                                                                              |
+| `signal`, `fetch`  | all                  | An `AbortSignal`, and a function in place of the global `fetch`.                                                                                                 |
+| `expectedAction`   | reCAPTCHA, Turnstile | The `action` of the widget, or the one in `executeRecaptcha('signup')`. A token for another form does not pass then.                                             |
+| `allowedHostnames` | reCAPTCHA, Turnstile | The hosts of your site, such as `['example.com', 'www.example.com']`. Needed only when the key itself is not limited to them.                                    |
+| `minScore`         | reCAPTCHA            | The lowest score that passes, from 0 to 1. Without it the score does not count.                                                                                  |
+| `sitekey`          | hCaptcha             | The key of the widget. Without it a token from an easier widget of your account passes too.                                                                      |
+| `expectedCdata`    | Turnstile            | The `cData` of the widget.                                                                                                                                       |
+| `maxAgeSeconds`    | Turnstile            | Refuses a token that is older. Cloudflare accepts one for five minutes.                                                                                          |
+| `idempotencyKey`   | Turnstile            | A UUID. With the same one, Cloudflare answers a second request for the same token like the first. `maxAgeSeconds` counts each time.                              |
 
 ## Google sign-in
 
