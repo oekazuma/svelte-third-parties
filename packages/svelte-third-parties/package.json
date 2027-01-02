@@ -160,9 +160,17 @@
       "types": "./dist/google-recaptcha/index.d.ts",
       "svelte": "./dist/google-recaptcha/index.js"
     },
+    "./google-recaptcha/server": {
+      "types": "./dist/google-recaptcha/server.d.ts",
+      "default": "./dist/google-recaptcha/server.js"
+    },
     "./hcaptcha": {
       "types": "./dist/hcaptcha/index.d.ts",
       "svelte": "./dist/hcaptcha/index.js"
+    },
+    "./hcaptcha/server": {
+      "types": "./dist/hcaptcha/server.d.ts",
+      "default": "./dist/hcaptcha/server.js"
     },
     "./instagram": {
       "types": "./dist/instagram/index.d.ts",
@@ -227,6 +235,10 @@
     "./turnstile": {
       "types": "./dist/turnstile/index.d.ts",
       "svelte": "./dist/turnstile/index.js"
+    },
+    "./turnstile/server": {
+      "types": "./dist/turnstile/server.d.ts",
+      "default": "./dist/turnstile/server.js"
     },
     "./typeform": {
       "types": "./dist/typeform/index.d.ts",

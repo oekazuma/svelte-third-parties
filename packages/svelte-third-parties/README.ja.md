@@ -2333,36 +2333,33 @@ Leaflet 1.9 はサーバーで動きません。コンポーネントに `import
 ```js
 // +page.server.js
 import { fail } from '@sveltejs/kit';
+import { verifyReCaptchaToken } from 'svelte-third-parties/google-recaptcha/server';
 import { GOOGLE_API_KEY, GOOGLE_PROJECT_ID } from '$app/env/private';
 
 export const actions = {
   default: async ({ request }) => {
     const data = await request.formData();
-    const response = await fetch(
-      `https://recaptchaenterprise.googleapis.com/v1/projects/${GOOGLE_PROJECT_ID}/assessments?key=${GOOGLE_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ event: { token: data.get('g-recaptcha-response'), siteKey: 'XYZ' } })
-      }
-    );
-    const { tokenProperties } = await response.json();
-    if (!tokenProperties?.valid) return fail(400, { captcha: false });
+    const result = await verifyReCaptchaToken({
+      projectId: GOOGLE_PROJECT_ID,
+      apiKey: GOOGLE_API_KEY,
+      siteKey: 'XYZ',
+      token: data.get('g-recaptcha-response')
+    });
+    if (!result.ok) return fail(400, { captcha: false });
     // 確認できた訪問者だけがここに進む
   }
 };
 ```
 
-API キーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、2 つの変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。確認の回数が[月 10,000 回](https://docs.cloud.google.com/recaptcha/docs/faq)を超えると、Google の料金がかかります。
+API キーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、2 つの変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。確認の回数が[月 10,000 回](https://docs.cloud.google.com/recaptcha/docs/faq)を超えると、Google の料金がかかります。関数のオプションと失敗の理由は、[サーバーでトークンを確かめる](#サーバーでトークンを確かめる)にまとめています。
 
-Google のガイドは、新しいキーで Enterprise を使います。新しいキーには `enterprise` を付けてください。シークレットキーのある以前からのキーは、この prop なしでも使えます。
+Google のガイドは、新しいキーで Enterprise を使います。新しいキーには `enterprise` を付けてください。シークレットキーのある以前からのキーは、この prop なしでも使えます。その場合は、ほかの 3 つの代わりにシークレットキーを関数に渡してください。
 
 ```js
-const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
-  method: 'POST',
-  body: new URLSearchParams({ secret: RECAPTCHA_SECRET, response: String(data.get('g-recaptcha-response')) })
+const result = await verifyReCaptchaToken({
+  secretKey: RECAPTCHA_SECRET,
+  token: data.get('g-recaptcha-response')
 });
-const { success } = await response.json();
 ```
 
 チェック欄は、画面に近づいたときに読み込まれます。場所は先に確保されるので、ページの表示はずれません。
@@ -2436,18 +2433,20 @@ const { success } = await response.json();
 </form>
 ```
 
-サーバーのコードは、チェック欄のものを 2 か所だけ変えます。操作の名前を一緒に送り、返ってきた操作の名前と点数を確かめてください。
+サーバーのコードは、チェック欄のものにオプションを 2 つ足します。Google は、操作の名前や点数に関係なくトークンを有効と答えるので、どちらも省かないでください。
 
 ```js
-const event = { token: data.get('g-recaptcha-response'), siteKey: 'XYZ', expectedAction: 'signup' };
-// `body: JSON.stringify({ event })` で送り、返事を確かめる
-const { tokenProperties, riskAnalysis } = await response.json();
-if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalysis.score < 0.5) {
-  return fail(400, { captcha: false });
-}
+const result = await verifyReCaptchaToken({
+  projectId: GOOGLE_PROJECT_ID,
+  apiKey: GOOGLE_API_KEY,
+  siteKey: 'XYZ',
+  token: data.get('g-recaptcha-response'),
+  expectedAction: 'signup',
+  minScore: 0.5
+});
 ```
 
-0.5 は、Google が最初の値として勧めている点数です。以前からのキーを `siteverify` で確かめる場合は、`success`、`action`、`score` が返ります。
+0.5 は、Google が最初の値として勧めている点数です。点数に応じて扱いを変えたいときは、`minScore` を省いて `result.data.riskAnalysis.score` を読みます。以前からのキーでは `result.data.score` です。
 
 - `executeRecaptcha()` は、スクリプトがまだなければ読み込みます。読み込みに失敗したとき、キーが認められないとき、トークンが空のとき、プロバイダーがなくなったときはエラーになります。
 - reCAPTCHA の一部だけがブロックされると、Google の返事に 40 秒かかることがあります。そのときに届くトークンは無効です。
@@ -2561,27 +2560,24 @@ if (!tokenProperties?.valid || tokenProperties.action !== 'signup' || riskAnalys
 ```js
 // +page.server.js
 import { fail } from '@sveltejs/kit';
+import { verifyHCaptchaToken } from 'svelte-third-parties/hcaptcha/server';
 import { HCAPTCHA_SECRET } from '$app/env/private';
 
 export const actions = {
   default: async ({ request }) => {
     const data = await request.formData();
-    const response = await fetch('https://api.hcaptcha.com/siteverify', {
-      method: 'POST',
-      body: new URLSearchParams({
-        secret: HCAPTCHA_SECRET,
-        sitekey: 'XYZ',
-        response: String(data.get('h-captcha-response'))
-      })
+    const result = await verifyHCaptchaToken({
+      secretKey: HCAPTCHA_SECRET,
+      sitekey: 'XYZ',
+      token: data.get('h-captcha-response')
     });
-    const { success } = await response.json();
-    if (!success) return fail(400, { captcha: false });
+    if (!result.ok) return fail(400, { captcha: false });
     // 確認できた訪問者だけがここに進む
   }
 };
 ```
 
-シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。
+シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。関数のオプションと失敗の理由は、[サーバーでトークンを確かめる](#サーバーでトークンを確かめる)にまとめています。
 
 hCaptcha は、[`localhost` では自分のキーを受け付けません](https://docs.hcaptcha.com/#local-development)。開発中は、テスト用のサイトキー `10000000-ffff-ffff-ffff-000000000001` とシークレットキー `0x0000000000000000000000000000000000000000` を使ってください。このキーは確認の画面を出さずにトークンを返すので、フォームは保護されません。
 
@@ -2746,28 +2742,25 @@ hCaptcha は、[`localhost` では自分のキーを受け付けません](https
 ```js
 // +page.server.js
 import { fail } from '@sveltejs/kit';
+import { verifyTurnstileToken } from 'svelte-third-parties/turnstile/server';
 import { TURNSTILE_SECRET } from '$app/env/private';
 
 export const actions = {
   default: async ({ request }) => {
     const data = await request.formData();
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      body: new URLSearchParams({
-        secret: TURNSTILE_SECRET,
-        response: String(data.get('cf-turnstile-response'))
-      })
+    const result = await verifyTurnstileToken({
+      secretKey: TURNSTILE_SECRET,
+      token: data.get('cf-turnstile-response')
     });
-    const { success } = await response.json();
-    if (!success) return fail(400, { captcha: false });
+    if (!result.ok) return fail(400, { captcha: false });
     // 確認できた訪問者だけがここに進む
   }
 };
 ```
 
-シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。
+シークレットキーはサーバーだけに置いてください。[`$app/env/private`](https://svelte.dev/docs/kit/environment-variables) は SvelteKit 3 の書き方で、変数を `src/env.ts` で宣言しておきます。SvelteKit 2 では `$env/static/private` から読み込みます。関数のオプションと失敗の理由は、[サーバーでトークンを確かめる](#サーバーでトークンを確かめる)にまとめています。
 
-開発中は、[Cloudflare のテスト用キー](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)を使ってください。`localhost` でも動きます。サイトキー `1x00000000000000000000AA` とシークレットキー `1x0000000000000000000000000000000AA` の組み合わせは必ず成功するので、フォームは保護されません。
+開発中は、[Cloudflare のテスト用キー](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)を使ってください。`localhost` でも動きます。サイトキー `1x00000000000000000000AA` とシークレットキー `1x0000000000000000000000000000000AA` の組み合わせは必ず成功するので、フォームは保護されません。テスト用キーの返事には操作の名前がなく、ホスト名は `example.com` になるので、`expectedAction` と `allowedHostnames` は省いてください。
 
 ウィジェットは、画面に近づいたときに読み込まれます。場所は先に確保されるので、ページの表示はずれません。
 
@@ -2836,16 +2829,65 @@ export const actions = {
 
 ### `@marsidev/react-turnstile` からの移行
 
-| React                                                                                  | Svelte                                                           |
-| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `import { Turnstile } from '@marsidev/react-turnstile'`                                | `import { Turnstile } from 'svelte-third-parties/turnstile'`     |
-| `ref={ref}` と `ref.current?.reset()`                                                  | `bind:this={turnstile}` と `turnstile?.reset()`                  |
-| `scriptOptions={{ nonce }}`                                                            | `nonce`                                                          |
-| `scriptOptions={{ onError }}`                                                          | `onError`。`script-error` を受け取ります                         |
-| `getResponsePromise(timeout, retry)`                                                   | `getResponsePromise(timeout)`。確かめる間隔の指定は不要          |
-| `remove()` と `render()`                                                               | コンポーネントを囲む `{#if}`                                     |
-| `injectScript`、`onLoadScript`、`rerenderOnCallbackChange`、そのほかの `scriptOptions` | 不要                                                             |
-| `as`、`scriptOptions.region`                                                           | ありません。知らない prop は要素の属性になるので、消してください |
+| React                                                                                  | Svelte                                                                                                                                  |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `import { Turnstile } from '@marsidev/react-turnstile'`                                | `import { Turnstile } from 'svelte-third-parties/turnstile'`                                                                            |
+| `ref={ref}` と `ref.current?.reset()`                                                  | `bind:this={turnstile}` と `turnstile?.reset()`                                                                                         |
+| `import { verifyTurnstileToken } from '@marsidev/react-turnstile/server'`              | `import { verifyTurnstileToken } from 'svelte-third-parties/turnstile/server'`。`http-error` でも Cloudflare のエラーコードが分かります |
+| `scriptOptions={{ nonce }}`                                                            | `nonce`                                                                                                                                 |
+| `scriptOptions={{ onError }}`                                                          | `onError`。`script-error` を受け取ります                                                                                                |
+| `getResponsePromise(timeout, retry)`                                                   | `getResponsePromise(timeout)`。確かめる間隔の指定は不要                                                                                 |
+| `remove()` と `render()`                                                               | コンポーネントを囲む `{#if}`                                                                                                            |
+| `injectScript`、`onLoadScript`、`rerenderOnCallbackChange`、そのほかの `scriptOptions` | 不要                                                                                                                                    |
+| `as`、`scriptOptions.region`                                                           | ありません。知らない prop は要素の属性になるので、消してください                                                                        |
+| `verifyTurnstileToken` の `region` と、`/server` の定数とエラーコードの型              | ありません。`region` を渡すと、誰も通れなくなります                                                                                     |
+
+## サーバーでトークンを確かめる
+
+`ReCAPTCHA`、`HCaptcha`、`Turnstile` は、訪問者にトークンを渡すだけです。そのトークンが本物かどうかは、次の関数でサービスに問い合わせます。
+
+| 関数                   | import 元                                      | キー                                                                       |
+| ---------------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
+| `verifyReCaptchaToken` | `svelte-third-parties/google-recaptcha/server` | `projectId`、`apiKey`、`siteKey`。以前からのキーでは、代わりに `secretKey` |
+| `verifyHCaptchaToken`  | `svelte-third-parties/hcaptcha/server`         | `secretKey`                                                                |
+| `verifyTurnstileToken` | `svelte-third-parties/turnstile/server`        | `secretKey`                                                                |
+
+関数は、実際の処理をするフォームアクションやエンドポイントの中で呼んでください。確認だけのエンドポイントを別に作ると、ボットはそこを通らずに済みます。SvelteKit は必須ではなく、`fetch` の使えるサーバーなら動きます。
+
+この関数は例外を投げません。サービスが認めたときの結果は `{ ok: true, data }` で、`data` はサービスの返事です。サービスにつながらない場合も含め、それ以外は `{ ok: false, reason, errorCodes }` になります。
+
+| `reason`                                                                               | 意味                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-token`                                                                        | フォームにトークンがありません。                                                                                                                                                                        |
+| `siteverify-rejected`                                                                  | 使用済みや期限切れなどの理由で、サービスがトークンを認めませんでした。理由は `errorCodes` にあります。hCaptcha と Google の以前からのキーでは、シークレットキーが間違っているときもこの理由になります。 |
+| `action-mismatch`、`hostname-mismatch`、`cdata-mismatch`、`token-expired`、`low-score` | トークンは本物ですが、指定した条件に合いません。                                                                                                                                                        |
+| `invalid-secret`                                                                       | キーがありません。環境変数を設定し忘れたときなどに起こります。                                                                                                                                          |
+| `invalid-options`                                                                      | オプションの値が正しくないか、そのオプションがありません。名前は `errorCodes` にあります。                                                                                                              |
+| `http-error`                                                                           | サービスがエラーを返しました。番号は `httpStatus` にあります。Turnstile と Google の新しいキーでは、キーの間違いもこの形で届き、`errorCodes` に説明が入ります。                                         |
+| `timeout`、`network-error`、`invalid-response`、`aborted`                              | 使える返事がありませんでした。                                                                                                                                                                          |
+
+キーが間違っていると、誰も通れなくなります。気付けるように、理由をログに残してください。
+
+```js
+if (!result.ok) {
+  console.error(result.reason, result.errorCodes);
+  return fail(400, { captcha: false });
+}
+```
+
+| オプション         | 対象                 | 説明                                                                                                                                                |
+| ------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`            | すべて               | 必須。フォームの値です。`data.get()` の結果をそのまま渡します。                                                                                     |
+| `remoteIp`         | すべて               | 訪問者の IP アドレス。hCaptcha が指定を勧めています。SvelteKit では `getClientAddress()` です。訪問者が自分で書けるヘッダーから取らないでください。 |
+| `timeoutMs`        | すべて               | サービスの返事を待つ時間。既定値は `10000` です。                                                                                                   |
+| `signal`、`fetch`  | すべて               | `AbortSignal` と、グローバルの `fetch` の代わりに使う関数。                                                                                         |
+| `expectedAction`   | reCAPTCHA、Turnstile | ウィジェットの `action` や、`executeRecaptcha('signup')` に渡した名前。別のフォームで受け取ったトークンは通らなくなります。                         |
+| `allowedHostnames` | reCAPTCHA、Turnstile | `['example.com', 'www.example.com']` のような、サイトのホスト名。キーの側でホスト名を制限していないときだけ必要です。                               |
+| `minScore`         | reCAPTCHA            | 通してよい最低の点数。0 から 1 の値です。省くと、点数は判定に使われません。                                                                         |
+| `sitekey`          | hCaptcha             | ウィジェットのキー。省くと、同じアカウントのもっと簡単なウィジェットで受け取ったトークンも通ります。                                                |
+| `expectedCdata`    | Turnstile            | ウィジェットの `cData`。                                                                                                                            |
+| `maxAgeSeconds`    | Turnstile            | これより古いトークンを通しません。Cloudflare が受け付けるのは 5 分以内のものです。                                                                  |
+| `idempotencyKey`   | Turnstile            | UUID。同じトークンと同じ UUID でもう一度呼ぶと、同じ結果が返ります。                                                                                |
 
 ## Google ログイン
 
